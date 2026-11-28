@@ -2,7 +2,7 @@ import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { BLIND_PANEL_WIDTH, isCarcassCabinet, cabinetBadges } from './formulaEngine'
 import { cabTextLayout, layoutPlan, needsFlip, isDarkFill, labelColors, BADGE_R } from './badgeLayout'
 import { useTranslation } from '../../i18n/LanguageContext'
-import { countertopOutline } from './countertopOverhang'
+import { countertopOutline, hasCountertop } from './countertopOverhang'
 import {
   computeWallBodies, getWallThickness, getWallLength, makeWallId,
   chooseDefaultThicknessSide, getWallMidlinePoint,
@@ -292,7 +292,7 @@ function findNearestCabinetEdge(px, py, cabinets, scale, threshold) {
     // countertop just like a regular base cabinet does (see isBase in
     // KitchenPlanner3D's Cabinet component) — they should be eligible for
     // backsplash too, not just category === 'base'.
-    if (!['base', 'vanity', 'corner'].includes(cab.category) && cab.subtype !== 'Freestanding Dishwasher') return
+    if (!hasCountertop(cab) && !['base', 'vanity', 'corner'].includes(cab.category) && cab.subtype !== 'Freestanding Dishwasher') return
     ;['top', 'bottom', 'left', 'right'].forEach(side => {
       const edge = getCabinetEdgePx(cab, side, scale)
       const d = distToSegment(px, py, edge.x1, edge.y1, edge.x2, edge.y2)

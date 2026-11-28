@@ -1040,6 +1040,9 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   // room (and shown on the project's room cards) always matches the current design
   // even when the room is saved without opening the Proposal tab. Falls back to the
   // same defaults ProposalTab seeds a fresh proposal with.
+  const skirtingByMaterial = useMemo(() => computeMasterCutList(cabinets, calculateCabinet).skirtingByMaterial, [cabinets])
+  const skirtingCab = cabinets.find(c => c.skirtingSides && c.skirtingSides.length > 0)
+  const skirtingHeight = ((skirtingCab && skirtingCab.baseHeight) || baseHeight) === 720 ? 150 : 80
   const grandTotal = useMemo(() => computeProposalTotals({
     cabinets,
     prices: proposalSettings?.prices,
@@ -1048,9 +1051,9 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     discount: proposalSettings?.discount,
     materialsMap: textureMap,
     drawerSystemsCatalog: availableDrawerSystems,
-    countertopMat, backsplashLm, backsplashHeight, t,
+    countertopMat, backsplashLm, backsplashHeight, skirting: skirtingByMaterial, skirtingHeight, t,
     production: productionPricing, sheetUsage,
-  }).grandTotal, [cabinets, proposalSettings, textureMap, availableDrawerSystems, countertopMat, backsplashLm, backsplashHeight, t, companyStandards, constructionKey, productionPricing, sheetUsage])
+  }).grandTotal, [cabinets, proposalSettings, textureMap, availableDrawerSystems, countertopMat, backsplashLm, backsplashHeight, skirtingByMaterial, skirtingHeight, t, companyStandards, constructionKey, productionPricing, sheetUsage])
 
   const buildPlannerData = () => ({ room, walls, stairs, wallThickness, elements, cabinets, projectName, baseHeight, projectDefaults: projectDefaults ? { ...projectDefaults } : null, grandTotal, countertopMat, countertopThickness, backsplashSegments, backsplashHeight, backsplashThickness, proposalSettings })
 
@@ -2426,7 +2429,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                   [t('kitchenPlannerModule.bomHandles'), bom.handles+' '+t('kitchenPlannerModule.unitPcs'), DARK],
                   [t('kitchenPlannerModule.bomCabinetHangers'), bom.cabinetHangers+' '+t('kitchenPlannerModule.unitPcs'), '#3498DB'],
                   ...(bom.ventGrilles > 0 ? [[t('kitchenPlannerModule.bomVentGrilles'), bom.ventGrilles+' '+t('kitchenPlannerModule.unitPcs'), '#34495E']] : []),
-                  [t('kitchenPlannerModule.bomBacksplash'), parseFloat(backsplashSegments.reduce((s, seg) => s + Math.hypot(seg.x2-seg.x1, seg.y2-seg.y1) / SCALE / 1000, 0).toFixed(2))+' '+t('kitchenPlannerModule.unitM'), '#8B5E3C'],
+                  [t('kitchenPlannerModule.bomBacksplash'), parseFloat(backsplashLm.toFixed(2))+' '+t('kitchenPlannerModule.unitM'), '#8B5E3C'],
                 ].map(([label, val, color]) => (
                   <div key={label} style={{ background: '#fff', borderRadius: 10, padding: '14px 16px', borderLeft: '4px solid '+color, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
                     <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>{label}</div>
@@ -2572,6 +2575,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     drawerSystemsCatalog={availableDrawerSystems}
     backsplashLm={backsplashLm}
     backsplashHeight={backsplashHeight}
+    skirting={skirtingByMaterial}
+    skirtingHeight={skirtingHeight}
     projectName={projectName}
     initialSettings={proposalSettings}
     onSettingsChange={setProposalSettings}
