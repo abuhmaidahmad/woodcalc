@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import MaterialLibrary from './MaterialLibrary'
+import { planProjectDefaultsApply } from './projectDefaultsApply'
 import { authFetch, withCompanyParam } from '../../api/auth'
 import { COUNTERTOP_MATERIALS, COUNTERTOP_CATEGORIES, COUNTERTOP_BRANDS, MATERIAL_DB, lamToCt } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
@@ -383,7 +384,7 @@ export function CountertopPicker({ selected, onSelect, companySlug }) {
   )
 }
 
-function ProjectSetup({ onConfirm, initial, companySlug }) {
+function ProjectSetup({ onConfirm, initial, companySlug, getCabinets }) {
   const { t } = useTranslation()
   const [baseHeight, setBaseHeight]     = useState(initial?.baseHeight || null)
   const [doorStyle, setDoorStyle]       = useState(initial?.doorStyle || null)
@@ -396,6 +397,9 @@ function ProjectSetup({ onConfirm, initial, companySlug }) {
   const [carcassTextureUrl, setCarcassTextureUrl] = useState(initial?.carcassTextureUrl || null)
   const [frontColor, setFrontColor]     = useState(initial?.frontColor || '#FFFFFF')
   const [frontMaterialCode, setFrontMaterialCode] = useState(initial?.frontMaterialCode || null)
+  const [frontMaterialName, setFrontMaterialName] = useState(initial?.frontMaterialName || null)
+  const [frontTextureUrl, setFrontTextureUrl] = useState(initial?.frontTextureUrl || null)
+  const [resetFronts, setResetFronts] = useState(false)
   const [drawerSystems, setDrawerSystems] = useState([])
   const [drawerSystem, setDrawerSystem] = useState(null)
   useEffect(() => {
@@ -414,6 +418,17 @@ function ProjectSetup({ onConfirm, initial, companySlug }) {
   const [frontFinish, setFrontFinish]   = useState(initial?.frontFinish || 'matt')
   const [skirtingMaterial, setSkirtingMaterial] = useState(initial?.skirtingMaterial || 'match_countertop')
   const ready = baseHeight && doorStyle
+  const nextSetup = { baseHeight, doorStyle, golaColor, handlePos, carcassColor, carcassMaterial, carcassMaterialCode, carcassMaterialName, carcassTextureUrl, frontColor, frontFinish, frontMaterialCode, frontMaterialName, frontTextureUrl, frontMaterialThickness, skirtingMaterial, drawerSystem: drawerSystem?.name || 'Local Bearing', drawerBoxConstruction: drawerSystem?.box_construction || 'wood_box' }
+  // Preview of what saving pushes onto the cabinets already in the room.
+  const applyPlan = initial && getCabinets ? planProjectDefaultsApply(initial, nextSetup, getCabinets(), { resetFronts }) : null
+  const otherChanges = applyPlan ? [
+    applyPlan.diff.baseHeight && t('cabinetCatalog.baseCabinetHeight'),
+    applyPlan.diff.doorStyle && t('cabinetCatalog.defaultDoorStyle'),
+    applyPlan.diff.handlePos && t('cabinetCatalog.handlePosition'),
+    applyPlan.diff.golaColor && t('cabinetCatalog.golaColor'),
+    applyPlan.diff.drawer && t('cabinetCatalog.drawerSystem'),
+    applyPlan.diff.skirtingMaterial && t('cabinetCatalog.skirtingBoardMaterial'),
+  ].filter(Boolean) : []
 
   const SKIRTING_OPTIONS = [
     { id: 'match_countertop', label: t('cabinetCatalog.skirtingMatchCountertop'), swatch: null },
@@ -511,6 +526,8 @@ function ProjectSetup({ onConfirm, initial, companySlug }) {
             setFrontColor(mat.hex)
             setFrontFinish(mat.finish)
             setFrontMaterialCode(mat.code)
+            setFrontMaterialName(mat.name || null)
+            setFrontTextureUrl(mat.textureUrl || null)
             setFrontMaterialThickness(mat.thickness || (mat.finish === 'wood' ? 22 : 18))
           }}
         />
@@ -547,7 +564,33 @@ function ProjectSetup({ onConfirm, initial, companySlug }) {
           ))}
         </div>
 
-        <button onClick={() => ready && onConfirm({ baseHeight, doorStyle, golaColor, handlePos, carcassColor, carcassMaterial, carcassMaterialCode, carcassMaterialName, carcassTextureUrl, frontColor, frontFinish, frontMaterialCode, frontMaterialThickness, skirtingMaterial, drawerSystem: drawerSystem?.name || 'Local Bearing', drawerBoxConstruction: drawerSystem?.box_construction || 'wood_box' })}
+        {applyPlan && applyPlan.total > 0 && (
+          <div style={{ marginBottom: 14, padding: '10px 12px', background: '#FAF7F2', border: '1px solid #E8E0D4', borderRadius: 8, fontSize: 11, color: '#555', lineHeight: 1.5 }}>
+            {applyPlan.diff.carcass && (
+              <div>
+                {t('cabinetCatalog.applyCarcass', { name: carcassMaterialName || carcassMaterialCode || carcassColor, count: applyPlan.carcassCount })}
+                {applyPlan.carcassKeptCount > 0 && ' ' + t('cabinetCatalog.applyKeptCustom', { count: applyPlan.carcassKeptCount })}
+              </div>
+            )}
+            {applyPlan.frontCount > 0 ? (
+              <div>
+                {t('cabinetCatalog.applyFront', { name: frontMaterialName || frontMaterialCode || frontColor, count: applyPlan.frontCount })}
+                {applyPlan.frontKeptCount > 0 && ' ' + t('cabinetCatalog.applyKeptCustom', { count: applyPlan.frontKeptCount })}
+              </div>
+            ) : (
+              <div>{t('cabinetCatalog.applyFrontsUnchanged')}</div>
+            )}
+            {otherChanges.length > 0 && (
+              <div>{t('cabinetCatalog.applyOther', { fields: otherChanges.join(', '), count: applyPlan.total })}</div>
+            )}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, cursor: 'pointer', color: DARK }}>
+              <input type="checkbox" checked={resetFronts} onChange={e => setResetFronts(e.target.checked)} />
+              {t('cabinetCatalog.alsoResetFronts')}
+            </label>
+          </div>
+        )}
+
+        <button onClick={() => ready && onConfirm({ ...nextSetup, resetFronts })}
           disabled={!ready}
           style={{ width: '100%', padding: '13px', background: ready ? ACCENT : '#E0DAD4', color: '#fff', border: 'none', borderRadius: 8, cursor: ready ? 'pointer' : 'not-allowed', fontSize: 14, fontWeight: 700 }}>
           {t('cabinetCatalog.startDesigning')}
@@ -679,14 +722,14 @@ function MyLibraryPanel({ companySlug, onAdd }) {
 // stutter. Requires baseHeight/projectDefaults/companySlug/onAddCabinet/
 // onSetupComplete to all stay referentially stable across drag frames (see
 // handleSetupComplete in KitchenPlannerModule).
-function CabinetCatalog({ baseHeight, projectDefaults, onSetupComplete, onAddCabinet, companySlug }) {
+function CabinetCatalog({ baseHeight, projectDefaults, onSetupComplete, onAddCabinet, companySlug, getCabinets }) {
   const { t } = useTranslation()
   const [activeCategory, setActiveCategory] = useState('base')
   const [wallHeightFilter, setWallHeightFilter] = useState(null)
   const [subtypeFilter, setSubtypeFilter] = useState(null)
   const [search, setSearch] = useState('')
 
-  if (!baseHeight || !projectDefaults) return <ProjectSetup onConfirm={onSetupComplete} initial={projectDefaults ? { ...projectDefaults, baseHeight: baseHeight || projectDefaults.baseHeight } : null} companySlug={companySlug} />
+  if (!baseHeight || !projectDefaults) return <ProjectSetup onConfirm={onSetupComplete} initial={projectDefaults ? { ...projectDefaults, baseHeight: baseHeight || projectDefaults.baseHeight } : null} companySlug={companySlug} getCabinets={getCabinets} />
 
   const library = buildLibrary(baseHeight)
   const items = library[activeCategory] || []
