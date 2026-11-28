@@ -32,7 +32,7 @@ WALL_SNAP_MARGIN_MM = 200
 SCALARS = (str, int, float, bool, type(None))
 HARDWARE_KEYS = (
     "hinges", "handles", "tip_on", "legs", "cabinet_hangers", "shelf_pins", "confirmats", "dowels", "back_screws",
-    "drawer_runner_sets",
+    "vent_grilles", "drawer_runner_sets",
 )
 HARDWARE_SUMMARY_KEY = "hardwareSummary"
 
