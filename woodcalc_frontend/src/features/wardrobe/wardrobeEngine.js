@@ -1,7 +1,7 @@
 import { MACHINING_CONFIG } from '../kitchen_planner/machining/config'
 import { getHingeCount } from '../kitchen_planner/formulaEngine'
 import { createKit, opList } from './wardrobeMachining'
-import { slidingStyle, slidingSpec, doorLayout } from './slidingDoors'
+import { slidingStyle, slidingSpec, doorLayout, boughtDoorPrice } from './slidingDoors'
 
 export const ZONE_TYPES = ['shelves', 'hang', 'hang2', 'drawers', 'open']
 export const PRESET_IDS = ['longHang', 'doubleHang', 'shelves', 'hangDrawers', 'shelvesDrawers']
@@ -821,13 +821,12 @@ export function computeWardrobe(design, std) {
     if (sd.supply === 'bought') {
       const wide = doorW > maxW + 0.01
       if (wide) warn('slidingDoorWide', { w: r1(doorW), max: maxW })
-      const unit = num(wide ? std.slidingWideDoorPrice : std.slidingDoorPrice)
       const byStyle = new Map()
       layouts.forEach((l, k) => {
         const style = slidingStyle(design, k)
         byStyle.set(style, (byStyle.get(style) || 0) + 1)
       })
-      byStyle.forEach((qty, style) => bought.push({ key: 'slidingDoor', style, W: r1(doorW), H: r1(doorH), qty, wide, unit }))
+      byStyle.forEach((qty, style) => bought.push({ key: 'slidingDoor', style, W: r1(doorW), H: r1(doorH), qty, wide, unit: boughtDoorPrice(style, wide, std) }))
       const mirrorArea = layouts.reduce((a, l) => a + l.panels.filter((p) => p.kind === 'mirror' && p.h > 0).reduce((b, p) => b + p.h * l.insertW, 0), 0)
       const mirrorDoors = layouts.filter((l) => l.panels.some((p) => p.kind === 'mirror')).length
       if (mirrorArea > 0) bought.push({ key: 'slidingMirror', W: r1(doorW), H: r1(doorH), qty: mirrorDoors, areaM2: Math.round(mirrorArea / 1e4) / 100, unit: num(std.slidingMirrorPriceM2) })

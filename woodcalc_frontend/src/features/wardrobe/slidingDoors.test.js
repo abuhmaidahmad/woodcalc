@@ -4,7 +4,7 @@ import { computeWardrobe, defaultDesign, slidingDoorWidth, slidingDoorCount } fr
 import { defaultCloset, computeCloset, withUnits } from './closetEngine'
 import { priceWardrobe } from './wardrobePricing'
 import { piecesFromParts } from './wardrobePieces'
-import { doorLayout, slidingStyle, slidingSpec } from './slidingDoors'
+import { doorLayout, slidingStyle, slidingSpec, boughtDoorPrice } from './slidingDoors'
 
 const sliding = { ...defaultDesign(STD), doorType: 'sliding', loft: false, width: 2400 }
 const bought = (extra = {}, sd = {}) => ({ ...defaultDesign(STD), doorType: 'sliding', ...extra, slidingDoors: { supply: 'bought', ...sd } })
@@ -190,5 +190,30 @@ describe('sliding doors in closets and work orders', () => {
   it('puts the cover panel in the cut list pieces', () => {
     const ps = piecesFromParts(computeWardrobe(bought({ slidingCover: true }), STD).rawParts, { woNumber: 'WO1' })
     expect(ps.find((p) => p.name === 'Cover panel')).toEqual(expect.objectContaining({ id: 'WO1-R0-00-CV1', length: 2364, width: 100, kind: 'front' }))
+  })
+})
+
+describe('bought-in price per door style', () => {
+  it('falls back to the melamine price when a style has none', () => {
+    expect(boughtDoorPrice('mirror', false, STD)).toBe(60)
+    expect(boughtDoorPrice('split', true, STD)).toBe(70)
+    expect(boughtDoorPrice('panel', false, { ...STD, slidingDoorPriceMirror: 90 })).toBe(60)
+  })
+
+  it('uses each style\'s own standard and wide price', () => {
+    const std = { ...STD, slidingDoorPriceMirror: 90, slidingWideDoorPriceMirror: 110, slidingDoorPriceFramed: 0 }
+    expect(boughtDoorPrice('mirror', false, std)).toBe(90)
+    expect(boughtDoorPrice('mirror', true, std)).toBe(110)
+    expect(boughtDoorPrice('framed', false, std)).toBe(0)
+    const r = computeWardrobe(bought({}, { style: 'framed', doors: ['mirror'] }), std)
+    const doors = r.bought.filter((b) => b.key === 'slidingDoor').map((b) => [b.style, b.qty, b.unit])
+    expect(doors).toEqual([['mirror', 1, 90], ['framed', 2, 0]])
+    const wide = computeWardrobe(bought({ slidingDoorCount: 2 }, { style: 'mirror' }), std)
+    expect(wide.bought[0]).toEqual(expect.objectContaining({ wide: true, unit: 110 }))
+  })
+
+  it('maps the company style prices and keeps blanks empty', () => {
+    expect(slidingStd({ mirror_door_price: '85.00', framed_wide_door_price: null, split_door_price: '' })).toEqual({ slidingDoorPriceMirror: 85 })
+    expect(normalizeStandard({}).slidingDoorPriceMirror).toBeNull()
   })
 })

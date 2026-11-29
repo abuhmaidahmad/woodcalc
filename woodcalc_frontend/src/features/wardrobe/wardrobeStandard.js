@@ -44,6 +44,12 @@ export const DEFAULT_WARDROBE_STANDARD = {
   slidingMaxDoorH: 2750,
   slidingDoorPrice: 60,
   slidingWideDoorPrice: 70,
+  slidingDoorPriceFramed: null,
+  slidingWideDoorPriceFramed: null,
+  slidingDoorPriceSplit: null,
+  slidingWideDoorPriceSplit: null,
+  slidingDoorPriceMirror: null,
+  slidingWideDoorPriceMirror: null,
   slidingMirrorPriceM2: 15,
   slidingChannelW: 80,
   slidingCoverT: 18,
@@ -183,6 +189,12 @@ export const TENANT_SLIDING_FIELDS = {
   max_door_height_mm: 'slidingMaxDoorH',
   standard_door_price: 'slidingDoorPrice',
   wide_door_price: 'slidingWideDoorPrice',
+  framed_door_price: 'slidingDoorPriceFramed',
+  framed_wide_door_price: 'slidingWideDoorPriceFramed',
+  split_door_price: 'slidingDoorPriceSplit',
+  split_wide_door_price: 'slidingWideDoorPriceSplit',
+  mirror_door_price: 'slidingDoorPriceMirror',
+  mirror_wide_door_price: 'slidingWideDoorPriceMirror',
   mirror_price_m2: 'slidingMirrorPriceM2',
   channel_width_mm: 'slidingChannelW',
   cover_panel_thickness_mm: 'slidingCoverT',
@@ -195,6 +207,7 @@ export function slidingStd(settings) {
   const out = {}
   if (!settings) return out
   Object.entries(TENANT_SLIDING_FIELDS).forEach(([api, key]) => {
+    if (settings[api] === null || settings[api] === undefined || settings[api] === '') return
     const n = Number(settings[api])
     if (Number.isFinite(n) && n >= 0) out[key] = n
   })
