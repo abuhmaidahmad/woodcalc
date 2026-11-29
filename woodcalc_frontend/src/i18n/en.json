@@ -2473,6 +2473,11 @@
   },
   "wardrobe": {
     "sliding": {
+      "boughtHint": "Bought-in doors are priced per door from Settings › Sliding doors, plus their mirror per m². They stay off the cut list; the style shows in 3D and on the order.",
+      "supply": {
+        "made": "Made in-house",
+        "bought": "Bought in"
+      },
       "title": "Sliding doors",
       "allDoors": "Style for all doors",
       "styles": {
@@ -2486,7 +2491,18 @@
       "perDoor": "Per door",
       "door": "Door {{n}}",
       "sameAsAll": "Same as all",
-      "hint": "Framed doors use an aluminium profile; the inserts and mirrors are listed in the cut list. Frame sizes and prices are in the construction standard."
+      "hint": "Framed doors use an aluminium profile; the inserts and mirrors are listed in the cut list. Frame sizes and prices are in the construction standard.",
+      "cover": "Cover panel over the channel",
+      "doors": "Sliding doors",
+      "row": {
+        "slidingDoor": "Sliding door",
+        "slidingMirror": "Mirror on doors"
+      },
+      "standardPrice": "standard price",
+      "widePrice": "wider than max: wide door price",
+      "mirrorOnDoors": "mirror area",
+      "boughtRow": "Bought-in sliding doors",
+      "boughtTitle": "Bought-in items"
     },
     "acc": {
       "title": "Accessories",
@@ -2630,6 +2646,7 @@
     },
     "hardwareTitle": "Hardware",
     "hw": {
+      "slidingKit": "Sliding door kits",
       "confirmat": "Confirmat screws",
       "hinge": "Hinges",
       "handle": "Door handles",
@@ -2640,7 +2657,6 @@
       "railMeters": "Rail length (m)",
       "runnerPair": "Drawer runners (pairs)",
       "drawerHandle": "Drawer handles",
-      "slidingKit": "Sliding door kits",
       "slidingTrack": "Sliding tracks",
       "backRail": "Back rails",
       "carcassConnector": "Carcass connectors"
@@ -2666,6 +2682,7 @@
       "cnc": "CNC drilling"
     },
     "std": {
+      "priceSlidingKit": "Sliding door roller kit",
       "slidingFrameDeduct": "Door frame width (per side)",
       "slidingTransomH": "Door frame rail height",
       "slidingInsertT": "Door insert thickness",
@@ -2715,10 +2732,7 @@
       "drawerBottomT": "Drawer bottom thickness",
       "runnerClearance": "Runner clearance (each side)",
       "drawerBoxHDeduction": "Box height deduction",
-      "slidingOverlap": "Door overlap",
-      "slidingTrackDepth": "Track depth",
       "slidingHDeduction": "Height deduction",
-      "maxSlidingDoorW": "Max sliding door width",
       "sideJoin": "Outer side joint",
       "partitionJoin": "Partition joint",
       "backRailCount": "Back rails per bay",
@@ -2735,7 +2749,6 @@
       "priceRailSocket": "Rail socket",
       "priceLeg": "Leg",
       "priceSlidingTrackSet": "Sliding track set",
-      "priceSlidingKit": "Sliding door roller kit",
       "priceHandle": "Handle",
       "priceConfirmat": "Confirmat screw",
       "priceShelfPin": "Shelf pin",
@@ -2773,6 +2786,7 @@
       "minFrontH": "Min front height"
     },
     "warn": {
+      "slidingDoorTooWide": "Sliding doors are {{w}} mm, over the {{max}} mm maximum.",
       "slidingMirrorTooSmall": "The wood panels leave {{h}} mm for the mirror. Make them shorter.",
       "deskKneeNarrow": "Knee space is {{w}} mm, under {{min}} mm.",
       "unitsOverlap": "{{a}} and {{b}} overlap.",
@@ -2796,7 +2810,6 @@
       "doubleHangShort": "{{section}}: double hang is {{h}} mm, under {{min}} mm.",
       "drawersDontFit": "{{section}}: drawers need {{need}} mm but the zone is {{h}} mm.",
       "doorTooWide": "{{section}}: doors are {{w}} mm, over the {{max}} mm maximum.",
-      "slidingDoorTooWide": "Sliding doors are {{w}} mm, over the {{max}} mm maximum.",
       "panelTooLong": "{{part}} is longer than the sheet ({{max}} mm) and has no partition to split on. Add a section.",
       "backRailsDontFit": "Back rails ({{n}} × {{railH}} mm) do not fit in a {{h}} mm carcass.",
       "runTooShort": "Run {{run}} is only {{length}} mm long.",
@@ -2806,6 +2819,8 @@
       "grooveStaggerSmall": "The back groove stagger {{stagger}} mm is less than the groove width {{min}} mm, so the grooves on the two faces of a partition overlap.",
       "confirmatCrowded": "Confirmat holes on a {{length}} mm joint into a partition are only {{spacing}} mm apart across its faces (min {{min}}).",
       "railStaggerSmall": "Back rail stagger {{stagger}} mm leaves rail holes on the two faces of a partition {{gap}} mm apart (min {{min}}).",
+      "slidingDoorTooTall": "Sliding doors are {{h}} mm tall, over the {{max}} mm maximum.",
+      "slidingDoorWide": "Sliding doors are {{w}} mm wide, over {{max}} mm: priced as wide doors. Add a door to stay within the standard width.",
       "frontsTooTall": "{{section}}: front rows add up to {{h}} mm, over the {{max}} mm body.",
       "frontRowTooSmall": "{{section}}: a front row is {{h}} mm, under the {{min}} mm minimum.",
       "fixedFrontNoSupport": "{{section}}: the {{h}} mm fixed front has no fixed shelf at its top or bottom edge. Add a rail behind it."
@@ -2873,6 +2888,7 @@
       "costsMore": "Shared partitions cost {{amount}} JD more",
       "compareHint": "Same design, materials, labour and margin. Only the construction changes.",
       "hw": {
+        "slidingKit": "Sliding door kits",
         "slidingFrameM": "Aluminium door frame (m)",
         "ledMeters": "LED strip (m)",
         "doorSensor": "Door sensors",
@@ -2883,7 +2899,6 @@
         "railBracket": "Rail sockets",
         "leg": "Legs",
         "slidingTrackSet": "Sliding track sets",
-        "slidingKit": "Sliding door kits",
         "handles": "Handles",
         "confirmat": "Confirmat screws",
         "shelfPin": "Shelf pins",
@@ -3020,6 +3035,39 @@
       "matchZones": "Match zones",
       "hint": "Rows run top to bottom across the body. One row fills the rest. Two pieces in a row hinge on the left and right walls."
     }
+  },
+  "slidingSettings": {
+    "title": "Sliding doors",
+    "subtitle": "Sizes and prices used for sliding wardrobe doors in every design. Saved for your company.",
+    "cardDesc": "Door limits, bought-in door and mirror prices, the upper channel and the cover panel.",
+    "open": "Edit sliding door settings",
+    "back": "← Settings",
+    "group": {
+      "doors": "Door sizes",
+      "prices": "Prices",
+      "channel": "Channel and cover panel"
+    },
+    "field": {
+      "max_door_width_mm": "Standard door max width",
+      "max_door_height_mm": "Standard door max height",
+      "door_overlap_mm": "Door overlap",
+      "standard_door_price": "Price per standard door",
+      "wide_door_price": "Price per door wider than max width",
+      "mirror_price_m2": "Mirror on bought-in doors, per m²",
+      "channel_width_mm": "Upper sliding channel width",
+      "cover_panel_thickness_mm": "Cover panel thickness",
+      "cover_panel_height_mm": "Cover panel height",
+      "partition_tolerance_mm": "Partition tolerance"
+    },
+    "preview": "Partition depth reduction",
+    "reduction": "Without cover panel: {{mm}} mm (channel + tolerance)",
+    "reductionCover": "With cover panel: {{mm}} mm (channel + cover panel + tolerance)",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved.",
+    "saveError": "Could not save. Check the values marked in red.",
+    "loadError": "Could not load the settings.",
+    "readOnly": "Only the owner or an admin can change these settings."
   },
   "wardrobeShare": {
     "wardrobe": "Wardrobe",

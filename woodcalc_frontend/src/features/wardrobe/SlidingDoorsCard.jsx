@@ -1,7 +1,7 @@
 import React from 'react'
 import { useTranslation } from '../../i18n/LanguageContext'
 import NumField from './NumField'
-import { SLIDING_STYLES, slidingStyle } from './slidingDoors'
+import { SLIDING_STYLES, SLIDING_SUPPLIES, slidingSpec, slidingStyle } from './slidingDoors'
 import { ACCENT, DARK, card, ghost, input, label } from './ui'
 
 function Swatch({ style }) {
@@ -19,9 +19,9 @@ function Swatch({ style }) {
 
 export default function SlidingDoorsCard({ design, result, onChange }) {
   const { t } = useTranslation()
-  const sd = design.slidingDoors || {}
+  const sd = slidingSpec(design)
   const count = (result?.geometry || []).filter((g) => g.kind === 'slidingDoor').length
-  const set = (patch) => onChange({ ...sd, ...patch })
+  const set = (patch) => onChange({ slidingDoors: { ...sd, ...patch } })
   const doors = Array.from({ length: count }, (_, k) => (Array.isArray(sd.doors) ? sd.doors[k] || null : null))
   const setDoor = (k, v) => set({ doors: doors.map((d, i) => (i === k ? v || null : d)) })
   const anySplit = Array.from({ length: count }, (_, k) => slidingStyle(design, k)).includes('split')
@@ -29,6 +29,23 @@ export default function SlidingDoorsCard({ design, result, onChange }) {
   return (
     <div style={card}>
       <div style={{ fontWeight: 700, fontSize: 13, marginBottom: 10 }}>{t('wardrobe.sliding.title')}</div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, marginBottom: 10 }}>
+        {SLIDING_SUPPLIES.map((k) => (
+          <button key={k} onClick={() => set({ supply: k })}
+            style={{ ...ghost, padding: '7px 4px', fontSize: 12, fontWeight: 700, borderColor: sd.supply === k ? ACCENT : '#ddd6cc', color: sd.supply === k ? ACCENT : DARK }}>
+            {t(`wardrobe.sliding.supply.${k}`)}
+          </button>
+        ))}
+      </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginBottom: 10, alignItems: 'end' }}>
+        <NumField title={t('wardrobe.sliding.doors')} value={design.slidingDoorCount} min={2}
+          placeholder={`${t('wardrobe.auto')} ${count || ''}`}
+          onChange={(v) => onChange({ slidingDoorCount: v == null ? null : Math.max(2, Math.round(v)) })} />
+        <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, paddingBottom: 8 }}>
+          <input type="checkbox" checked={!!design.slidingCover} onChange={(e) => onChange({ slidingCover: e.target.checked })} />
+          {t('wardrobe.sliding.cover')}
+        </label>
+      </div>
       <span style={label}>{t('wardrobe.sliding.allDoors')}</span>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
         {SLIDING_STYLES.map((s) => (
@@ -61,7 +78,7 @@ export default function SlidingDoorsCard({ design, result, onChange }) {
           </div>
         </>
       )}
-      <div style={{ fontSize: 11, color: '#999', marginTop: 8 }}>{t('wardrobe.sliding.hint')}</div>
+      <div style={{ fontSize: 11, color: '#999', marginTop: 8 }}>{t(sd.supply === 'bought' ? 'wardrobe.sliding.boughtHint' : 'wardrobe.sliding.hint')}</div>
     </div>
   )
 }

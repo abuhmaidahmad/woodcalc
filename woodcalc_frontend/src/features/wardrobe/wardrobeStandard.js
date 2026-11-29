@@ -39,10 +39,17 @@ export const DEFAULT_WARDROBE_STANDARD = {
   minDrawerBoxH: 70,
   spacerBoardSku: '',
   runnerLengths: [250, 300, 350, 400, 450, 500, 550],
-  slidingOverlap: 40,
-  slidingTrackDepth: 100,
   slidingHDeduction: 50,
-  maxSlidingDoorW: 1100,
+  slidingMaxDoorW: 1000,
+  slidingMaxDoorH: 2750,
+  slidingDoorPrice: 60,
+  slidingWideDoorPrice: 70,
+  slidingMirrorPriceM2: 15,
+  slidingChannelW: 80,
+  slidingCoverT: 18,
+  slidingCoverH: 100,
+  slidingTolerance: 1,
+  slidingOverlap: 45,
   slidingFrameDeduct: 22,
   slidingTransomH: 20,
   slidingInsertT: 18,
@@ -91,7 +98,6 @@ export const DEFAULT_WARDROBE_STANDARD = {
   priceRailSocket: 0.4,
   priceLeg: 0.8,
   priceSlidingTrackSet: 25,
-  priceSlidingKit: 6,
   priceHandle: 3.5,
   priceConfirmat: 0.1,
   priceShelfPin: 0.05,
@@ -123,7 +129,7 @@ export const STANDARD_FIELD_GROUPS = [
   { id: 'sizes', fields: ['maxSectionW', 'minSectionW', 'maxDoorW', 'doorGap', 'minFrontH', 'maxShelfSpan', 'shelfSpacing', 'minShelfGap'] },
   { id: 'interior', fields: ['shelfFrontSetback', 'shelfBackClearance', 'shelfSideClearance', 'minHangDepth', 'railDrop', 'railDeduction', 'minLongHangH', 'minDoubleHangH'] },
   { id: 'drawers', fields: ['drawerH', 'drawerFrontGap', 'drawerSpacerT', 'drawerBoxT', 'drawerBottomT', 'runnerClearance', 'drawerBoxHDeduction', 'minDrawerBoxH', 'spacerBoardSku'] },
-  { id: 'sliding', fields: ['slidingOverlap', 'slidingTrackDepth', 'slidingHDeduction', 'maxSlidingDoorW', 'slidingFrameDeduct', 'slidingTransomH', 'slidingInsertT'] },
+  { id: 'sliding', fields: ['slidingHDeduction', 'slidingFrameDeduct', 'slidingTransomH', 'slidingInsertT'] },
   { id: 'shared', fields: ['sideJoin', 'partitionJoin', 'backRailCount', 'backRailH', 'wallClearance', 'partitionStagger', 'grooveStagger', 'minGrooveBacking', 'minConfirmatEdge', 'minConfirmatSpacing', 'railStagger', 'connectorsPerJoint', 'connectorDiameter', 'connectorEdge', 'connectorInset'] },
   { id: 'closet', fields: ['closetCornerGap', 'minWalkway', 'islandTopOverhang'] },
   { id: 'desk', fields: ['deskTopH', 'deskModestyH', 'minKneeW', 'mirrorT'] },
@@ -170,4 +176,27 @@ export function saveStandard(std) {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(std))
   } catch {}
+}
+
+export const TENANT_SLIDING_FIELDS = {
+  max_door_width_mm: 'slidingMaxDoorW',
+  max_door_height_mm: 'slidingMaxDoorH',
+  standard_door_price: 'slidingDoorPrice',
+  wide_door_price: 'slidingWideDoorPrice',
+  mirror_price_m2: 'slidingMirrorPriceM2',
+  channel_width_mm: 'slidingChannelW',
+  cover_panel_thickness_mm: 'slidingCoverT',
+  cover_panel_height_mm: 'slidingCoverH',
+  partition_tolerance_mm: 'slidingTolerance',
+  door_overlap_mm: 'slidingOverlap',
+}
+
+export function slidingStd(settings) {
+  const out = {}
+  if (!settings) return out
+  Object.entries(TENANT_SLIDING_FIELDS).forEach(([api, key]) => {
+    const n = Number(settings[api])
+    if (Number.isFinite(n) && n >= 0) out[key] = n
+  })
+  return out
 }

@@ -258,7 +258,7 @@ export default function ClosetEditor({ design, setDesign, result, std, readOnly,
           )}
 
           {unit?.kind === 'wardrobe' && d.doorType === 'sliding' && out && (
-            <SlidingDoorsCard design={d} result={out.result} onChange={(slidingDoors) => setUnitDesign({ slidingDoors })} />
+            <SlidingDoorsCard design={d} result={out.result} onChange={(patch) => setUnitDesign(patch)} />
           )}
 
           {unit?.kind === 'wardrobe' && (

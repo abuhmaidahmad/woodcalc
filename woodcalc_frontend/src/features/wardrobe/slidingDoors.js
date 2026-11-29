@@ -1,4 +1,5 @@
 export const SLIDING_STYLES = ['panel', 'framed', 'split', 'mirror']
+export const SLIDING_SUPPLIES = ['made', 'bought']
 
 const num = (v, fallback = 0) => {
   const n = Number(v)
@@ -6,8 +7,13 @@ const num = (v, fallback = 0) => {
 }
 const r1 = (n) => Math.round(n * 10) / 10
 
+export function slidingSpec(design) {
+  const sd = design?.slidingDoors && typeof design.slidingDoors === 'object' ? design.slidingDoors : {}
+  return { ...sd, supply: SLIDING_SUPPLIES.includes(sd.supply) ? sd.supply : 'made' }
+}
+
 export function slidingStyle(design, k) {
-  const sd = design.slidingDoors || {}
+  const sd = slidingSpec(design)
   const own = Array.isArray(sd.doors) ? sd.doors[k] : null
   const style = own || sd.style
   return SLIDING_STYLES.includes(style) ? style : 'panel'
