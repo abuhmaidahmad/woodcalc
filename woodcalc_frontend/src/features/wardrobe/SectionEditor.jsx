@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react'
 import { useTranslation } from '../../i18n/LanguageContext'
-import { presetZones, newZone, sectionWidths, PRESET_IDS, ZONE_TYPES, MAX_DOORS_PER_SECTION } from './wardrobeEngine'
+import { presetZones, newZone, sectionWidths, usesExternalDrawers, PRESET_IDS, ZONE_TYPES, MAX_DOORS_PER_SECTION } from './wardrobeEngine'
 import NumField from './NumField'
 import FrontsEditor from './FrontsEditor'
 import { ACCENT, DARK, card, label, input, ghost } from './ui'
@@ -48,7 +48,7 @@ export default function SectionEditor({ design, setDesign, result, std, selected
           placeholder={`${t('wardrobe.auto')} ${secOut?.doors ?? ''}`} onChange={(v) => setSection(si, { doors: v == null ? null : Math.min(MAX_DOORS_PER_SECTION, Math.max(1, Math.round(v))) })} />
       </div>
       {design.doorType === 'hinged' && (
-        <FrontsEditor sec={sec} si={si} secOut={secOut} bodyH={result.summary.bodyH} T={std.carcassT} setSection={setSection}
+        <FrontsEditor sec={sec} si={si} secOut={secOut} bodyH={result.summary.bodyH} T={std.carcassT} setSection={setSection} externalDrawers={usesExternalDrawers(design)}
           selectedRow={selected.row} onSelectRow={(ri) => setSelected({ section: si, zone: null, row: ri })} />
       )}
       <div style={{ marginTop: 10 }}>
