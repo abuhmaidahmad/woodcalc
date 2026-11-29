@@ -197,6 +197,17 @@ export function rowsFromZones(zones, bodyH, T) {
   return hs.map((h, i) => ({ h: i === 0 ? null : h, items: [{ type: 'door' }] }))
 }
 
+export function matchZoneFronts(zones, bodyH, T, hinge = 'left', externalDrawers = false) {
+  return rowsFromZones(zones, bodyH, T).map((r, i) => ({
+    ...r,
+    items: [externalDrawers && zones[i]?.type === 'drawers' ? { type: 'open' } : { type: 'door', hinge }],
+  }))
+}
+
+export function usesExternalDrawers(design) {
+  return design?.drawerStyle === 'external' && design?.doorType !== 'sliding'
+}
+
 export function hingedDoorCount(section, w, std) {
   const forced = Math.round(num(section.doors))
   const n = forced > 0 ? forced : Math.ceil(w / std.maxDoorW)
@@ -347,7 +358,7 @@ export function computeWardrobe(design, std) {
   const shared = construction === 'shared'
   const noBack = backType === 'none'
   const railCount = noBack ? Math.max(0, Math.round(num(std.backRailCount))) : 0
-  const externalDrawers = design.drawerStyle === 'external'
+  const externalDrawers = usesExternalDrawers(design)
   const runnerClear = num(design.drawerSystem?.runnerSideClearance, std.runnerClearance)
   const runnerPattern = {
     front: num(design.drawerSystem?.runnerHoleFront, RUNNER_DEFAULTS.runnerHoleFront),
@@ -405,6 +416,7 @@ export function computeWardrobe(design, std) {
     warn('heightTooSmall', { h: r1(bodyH) }, 'error')
     return { parts: [], rawParts: [], hardware, geometry, warnings, summary: { bodyH: r1(bodyH), carcassW: cw, construction, backType }, sections: [], materials: [], edgeBanding: [] }
   }
+  if (design.drawerStyle === 'external' && sliding) warn('externalDrawersSliding')
   if (bodyH > std.maxCarcassH) warn('bodyTooTall', { h: r1(bodyH), max: std.maxCarcassH })
   if (design.loft && loftH < std.minLoftH) warn('loftTooSmall', { h: loftH, min: std.minLoftH })
   const widthSum = r1(widths.reduce((a, w) => a + w, 0))
@@ -582,7 +594,7 @@ export function computeWardrobe(design, std) {
     })
   }
 
-  const customFronts = (section, si, x, w, fronts, zones) => {
+  const customFronts = (section, si, x, w, fronts, zones, drawerSpans) => {
     const y0 = std.plinthH
     const { rows, overflow, fixedSum } = resolveFrontRows(fronts, bodyH)
     if (overflow) warn('frontsTooTall', { section, h: fixedSum, max: r1(bodyH) }, 'error')
@@ -596,6 +608,10 @@ export function computeWardrobe(design, std) {
     let fixed = 0
     rows.forEach((row, ri) => {
       if (row.h < std.minFrontH) warn('frontRowTooSmall', { section, h: row.h, min: std.minFrontH })
+      const tol = std.doorGap + 0.01
+      const covers = row.items.some((it) => it.type === 'door' || it.type === 'fixed')
+        && drawerSpans.some(([lo, hi]) => row.bottom < hi - tol && row.bottom + row.h > lo + tol)
+      if (covers) warn('frontCoversDrawers', { section, row: ri + 1 }, 'error')
       const n = row.items.length
       const itemW = w / n - std.doorGap
       const itemH = row.h - std.doorGap
@@ -773,8 +789,12 @@ export function computeWardrobe(design, std) {
     let doors = 0
     let fixedFronts = 0
     const singleHinge = s.hinge === 'right' ? 'right' : 'left'
+    const drawerSpans = externalDrawers
+      ? zones.filter((z) => z.type === 'drawers').map((z) => [T + z.bottom - T / 2, T + z.top + T / 2])
+      : []
+    if (hinged && !hasCustomFronts(s) && drawerSpans.length) warn('externalDrawersBehindDoor', { section }, 'error')
     if (hinged && hasCustomFronts(s)) {
-      const out = customFronts(section, si, x, w, s.fronts, zones)
+      const out = customFronts(section, si, x, w, s.fronts, zones, drawerSpans)
       doors = out.doors
       fixedFronts = out.fixed
     } else if (hinged) {

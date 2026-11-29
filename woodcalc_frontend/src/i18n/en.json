@@ -2801,7 +2801,10 @@
       "railStaggerSmall": "Back rail stagger {{stagger}} mm leaves rail holes on the two faces of a partition {{gap}} mm apart (min {{min}}).",
       "frontsTooTall": "{{section}}: front rows add up to {{h}} mm, over the {{max}} mm body.",
       "frontRowTooSmall": "{{section}}: a front row is {{h}} mm, under the {{min}} mm minimum.",
-      "fixedFrontNoSupport": "{{section}}: the {{h}} mm fixed front has no fixed shelf at its top or bottom edge. Add a rail behind it."
+      "fixedFrontNoSupport": "{{section}}: the {{h}} mm fixed front has no fixed shelf at its top or bottom edge. Add a rail behind it.",
+      "externalDrawersBehindDoor": "{{section}}: external drawers need Door layout set to Custom with an Open row in front of them.",
+      "frontCoversDrawers": "{{section}}: a front in row {{row}} covers the external drawers. Set that row to Open.",
+      "externalDrawersSliding": "External drawers cannot sit behind sliding doors. Internal drawers are used instead."
     },
     "construction": "Construction",
     "constructionTypes": {
