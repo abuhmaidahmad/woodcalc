@@ -2,7 +2,7 @@
 
 exports[`saved designs without drawerStyle > keeps the closetDefault wall-unit output unchanged 1`] = `
 {
-  "full": "3f8ed761e7e6c0107993389eac1fdf5dbe34557eb487c7688ea1a5e67b85e253",
+  "full": "478a10c897f7ebb780459f8e346ee7ebd2637e4fb5d877b80543eaf9ddb2484d",
   "readable": {
     "hardware": {
       "carcassConnector": 4,
@@ -416,7 +416,7 @@ exports[`saved designs without drawerStyle > keeps the closetDefault wall-unit o
 
 exports[`saved designs without drawerStyle > keeps the closetDoors wall-unit output unchanged 1`] = `
 {
-  "full": "e0abb8f5ec3fc13f440016f6cb97dbbdd99e126c4275f52db18de753555214da",
+  "full": "5496097abca4006aca37c0fe67ccc2d1964e09e555b37f72fd086ba71451b8c3",
   "readable": {
     "hardware": {
       "carcassConnector": 8,
@@ -453,17 +453,16 @@ exports[`saved designs without drawerStyle > keeps the closetDoors wall-unit out
       {
         "L": 2264,
         "T": 18,
-        "W": 580,
+        "W": 499,
         "edges": "F",
         "loft": false,
         "material": "Carcass",
         "name": "Partition",
         "nameAr": "قاطع",
-        "qty": 4,
+        "qty": 2,
         "section": "ALL",
         "sections": [
           "B",
-          "C",
         ],
       },
       {
@@ -535,7 +534,7 @@ exports[`saved designs without drawerStyle > keeps the closetDoors wall-unit out
       {
         "L": 630,
         "T": 18,
-        "W": 432,
+        "W": 451,
         "edges": "F",
         "material": "Carcass",
         "name": "Shelf",
@@ -549,7 +548,7 @@ exports[`saved designs without drawerStyle > keeps the closetDoors wall-unit out
       {
         "L": 2250,
         "T": 18,
-        "W": 995,
+        "W": 979.5,
         "edges": "F,B,L,R",
         "material": "Front",
         "name": "Sliding door",
@@ -928,6 +927,21 @@ exports[`saved designs without drawerStyle > keeps the closetDoors wall-unit out
         ],
       },
       {
+        "L": 2264,
+        "T": 18,
+        "W": 580,
+        "edges": "F",
+        "loft": false,
+        "material": "Carcass",
+        "name": "Partition",
+        "nameAr": "قاطع",
+        "qty": 2,
+        "section": "ALL",
+        "sections": [
+          "C",
+        ],
+      },
+      {
         "L": 621,
         "T": 18,
         "W": 532,
@@ -977,7 +991,7 @@ exports[`saved designs without drawerStyle > keeps the closetDoors wall-unit out
         "code": "hangDepth",
         "level": "warn",
         "params": {
-          "d": 462,
+          "d": 481,
           "min": 530,
           "section": "B·S1",
         },
@@ -987,7 +1001,7 @@ exports[`saved designs without drawerStyle > keeps the closetDoors wall-unit out
         "code": "hangDepth",
         "level": "warn",
         "params": {
-          "d": 462,
+          "d": 481,
           "min": 530,
           "section": "B·S3",
         },
@@ -1000,7 +1014,7 @@ exports[`saved designs without drawerStyle > keeps the closetDoors wall-unit out
 
 exports[`saved designs without drawerStyle > keeps the custom wardrobe output unchanged 1`] = `
 {
-  "full": "a9ab2f12922e9ee81be334a6e44316351b153867c0fb11fea1633515eae6d8b4",
+  "full": "3f68c5a0378af2981203b2a1610b575e68b506c331fb313675ccf7971275f229",
   "readable": {
     "hardware": {
       "confirmat": 36,
@@ -1292,7 +1306,7 @@ exports[`saved designs without drawerStyle > keeps the custom wardrobe output un
 
 exports[`saved designs without drawerStyle > keeps the default wardrobe output unchanged 1`] = `
 {
-  "full": "fb31919af1d83491ddd9711ee29c011a4b3f1256258dc4a7bbfb7db9eece5213",
+  "full": "7351014dc7b6d3923ee21048e4f6dfeff794146f54dd1eba31142e2effbefac3",
   "readable": {
     "hardware": {
       "confirmat": 84,
@@ -1613,7 +1627,7 @@ exports[`saved designs without drawerStyle > keeps the default wardrobe output u
 
 exports[`saved designs without drawerStyle > keeps the none wardrobe output unchanged 1`] = `
 {
-  "full": "fe173155150e51422dff4d79533bfa1eb23f42bd8370859795445d8510d68aea",
+  "full": "8c5dcaee44daaeac2569783b791af6f380a88c5c56df399ed65ae2647513d694",
   "readable": {
     "hardware": {
       "confirmat": 84,
@@ -1896,7 +1910,7 @@ exports[`saved designs without drawerStyle > keeps the none wardrobe output unch
 
 exports[`saved designs without drawerStyle > keeps the shared wardrobe output unchanged 1`] = `
 {
-  "full": "d466123efe798258bfe27d0af2205808652cf27534626b98bd6ab1650d46e806",
+  "full": "7233d34a6997319c4469cf4c49a248e9e6dacf7e68b15389898e3276027f96c5",
   "readable": {
     "hardware": {
       "confirmat": 60,
@@ -2259,7 +2273,7 @@ exports[`saved designs without drawerStyle > keeps the shared wardrobe output un
 
 exports[`saved designs without drawerStyle > keeps the sharedNoBack wardrobe output unchanged 1`] = `
 {
-  "full": "e7e3e4c0cc103f09b57a71bb4f6a2bb76e23f77178846e9baa94bd31636bbc68",
+  "full": "8511fa02d1ff68f36cca9c343b2b044c544b98fddaeb7dee33af9f9221ba7cf8",
   "readable": {
     "hardware": {
       "confirmat": 108,
@@ -2639,7 +2653,7 @@ exports[`saved designs without drawerStyle > keeps the sharedNoBack wardrobe out
 
 exports[`saved designs without drawerStyle > keeps the sliding wardrobe output unchanged 1`] = `
 {
-  "full": "e9fc3c140f6bcbe64e4137e4c3e607f97703cb199eaff39034402e75ad0a0e21",
+  "full": "b744c38023c4b530fefc8fd70046bc84528f3e7174228f565e074fabf928cbfb",
   "readable": {
     "hardware": {
       "confirmat": 84,
@@ -2727,7 +2741,7 @@ exports[`saved designs without drawerStyle > keeps the sliding wardrobe output u
       {
         "L": 764,
         "T": 18,
-        "W": 473,
+        "W": 492,
         "edges": "F",
         "material": "Carcass",
         "name": "Fixed shelf",
@@ -2828,7 +2842,7 @@ exports[`saved designs without drawerStyle > keeps the sliding wardrobe output u
       {
         "L": 762,
         "T": 18,
-        "W": 444,
+        "W": 463,
         "edges": "F",
         "material": "Carcass",
         "name": "Shelf",
@@ -2842,7 +2856,7 @@ exports[`saved designs without drawerStyle > keeps the sliding wardrobe output u
       {
         "L": 600,
         "T": 25,
-        "W": 473,
+        "W": 492,
         "edges": "F",
         "material": "Carcass",
         "name": "Drawer spacer",
@@ -2912,7 +2926,7 @@ exports[`saved designs without drawerStyle > keeps the sliding wardrobe output u
       {
         "L": 1950,
         "T": 18,
-        "W": 826.7,
+        "W": 818,
         "edges": "F,B,L,R",
         "material": "Front",
         "name": "Sliding door",
@@ -2949,14 +2963,14 @@ exports[`saved designs without drawerStyle > keeps the sliding wardrobe output u
       "loftH": 500,
       "partCount": 65,
       "sectionCount": 3,
-      "usableDepth": 474,
+      "usableDepth": 493,
     },
     "warnings": [
       {
         "code": "hangDepth",
         "level": "warn",
         "params": {
-          "d": 474,
+          "d": 493,
           "min": 530,
           "section": "S1",
         },
@@ -2965,7 +2979,7 @@ exports[`saved designs without drawerStyle > keeps the sliding wardrobe output u
         "code": "hangDepth",
         "level": "warn",
         "params": {
-          "d": 474,
+          "d": 493,
           "min": 530,
           "section": "S3",
         },

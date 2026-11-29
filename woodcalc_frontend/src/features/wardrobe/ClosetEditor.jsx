@@ -264,7 +264,7 @@ export default function ClosetEditor({ design, setDesign, result, std, readOnly,
           )}
 
           {unit?.kind === 'wardrobe' && d.doorType === 'sliding' && out && (
-            <SlidingDoorsCard design={d} result={out.result} onChange={(slidingDoors) => setUnitDesign({ slidingDoors })} />
+            <SlidingDoorsCard design={d} result={out.result} onChange={(patch) => setUnitDesign(patch)} />
           )}
 
           {unit?.kind === 'wardrobe' && (
@@ -373,7 +373,7 @@ export default function ClosetEditor({ design, setDesign, result, std, readOnly,
                   selected={canvasSel} setSelected={setCanvasSel} selectedType={canvasType} setSelectedType={setCanvasType}
                   wallThickness={wallThickness} setWallThickness={setWallThickness}
                   walls={room.walls} setWalls={setRoomPart('walls')}
-                  readOnly={readOnly} hideBacksplashTool hideWallsElements hideStairTool fitOnMount hideBadges
+                  readOnly={readOnly} hideBacksplashTool hideWallsElements selectableWalls hideStairTool fitOnMount hideBadges
                   renderCabinet={renderCabinet} />
               </div>
             )}

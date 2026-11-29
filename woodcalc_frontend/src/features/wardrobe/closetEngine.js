@@ -204,6 +204,19 @@ function addHardware(into, hw) {
   Object.entries(hw).forEach(([k, v]) => { into[k] = k === 'mirrorM2' ? Math.round(((into[k] || 0) + v) * 100) / 100 : r1((into[k] || 0) + v) })
 }
 
+function mergeBought(items) {
+  const map = new Map()
+  items.forEach((b) => {
+    const key = [b.key, b.style || '', b.W, b.H, b.wide ? 1 : 0].join('|')
+    const e = map.get(key)
+    if (e) {
+      e.qty += b.qty
+      if (b.areaM2 != null) e.areaM2 = Math.round((e.areaM2 + b.areaM2) * 100) / 100
+    } else map.set(key, { ...b })
+  })
+  return [...map.values()]
+}
+
 function islandTop(island, std, label) {
   const ov = num(std.islandTopOverhang)
   return { name: 'Island top', nameAr: PART_NAMES_AR['Island top'], L: r1(num(island.width) + 2 * ov), W: r1(num(island.depth) + 2 * ov), T: std.frontT, qty: 1, material: 'Front', edges: 'F,B,L,R', sections: [label], loft: false }
@@ -238,6 +251,7 @@ export function unitLabel(unit, index) {
 export function computeUnits(closet, std, room = null) {
   let parts = []
   let rawParts = []
+  const bought = []
   const hardware = {}
   const warnings = []
   const units = (closet.units || []).map((unit, i) => {
@@ -248,6 +262,7 @@ export function computeUnits(closet, std, room = null) {
       parts = parts.concat(lab.parts)
       rawParts = rawParts.concat(lab.rawParts)
       warnings.push(...lab.warnings)
+      bought.push(...(result.bought || []))
       addHardware(hardware, result.hardware)
     }
     if (unit.kind === 'island') {
@@ -284,7 +299,7 @@ export function computeUnits(closet, std, room = null) {
   const { materials, edgeBanding } = summarizeParts(merged, std)
   const size = room?.room ? { width: num(room.room.width), depth: num(room.room.depth) } : { width: num(closet.width), depth: num(closet.roomDepth) }
   const summary = closetSummary(units, merged, closet, size)
-  return { mode: 'closet', parts: merged, rawParts, hardware, materials, edgeBanding, warnings, summary, units, layout: { width: size.width, depth: size.depth }, geometry: [], sections: [] }
+  return { mode: 'closet', parts: merged, rawParts, bought: mergeBought(bought), hardware, materials, edgeBanding, warnings, summary, units, layout: { width: size.width, depth: size.depth }, geometry: [], sections: [] }
 }
 
 export function unitsFromRuns(closet, std) {
@@ -328,6 +343,7 @@ export function computeCloset(closet, std, room = null) {
   const runs = []
   let parts = []
   let rawParts = []
+  const bought = []
   const hardware = {}
   const warnings = layout.warnings.map((w) => ({ ...w }))
 
@@ -339,6 +355,7 @@ export function computeCloset(closet, std, room = null) {
     const lab = relabel(result, id)
     parts = parts.concat(lab.parts)
     rawParts = rawParts.concat(lab.rawParts)
+    bought.push(...result.bought)
     warnings.push(...lab.warnings)
     addHardware(hardware, result.hardware)
     runs.push({ id, design, result, place })
@@ -381,7 +398,7 @@ export function computeCloset(closet, std, room = null) {
     depth: layout.depth,
     height: num(closet.height),
   }
-  return { mode: 'closet', parts: merged, rawParts, hardware, materials, edgeBanding, warnings, summary, runs, island, layout, geometry: [], sections: [], units: legacyUnits(runs, island, closet) }
+  return { mode: 'closet', parts: merged, rawParts, bought: mergeBought(bought), hardware, materials, edgeBanding, warnings, summary, runs, island, layout, geometry: [], sections: [], units: legacyUnits(runs, island, closet) }
 }
 
 export function computeDesign(design, std) {

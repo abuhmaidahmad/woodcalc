@@ -28,6 +28,7 @@ import LeadCaptureModal from './LeadCaptureModal'
 import ErrorBoundary from '../../components/ErrorBoundary'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { partNameAr } from './partNamesAr'
+import { applyProjectDefaults, backfillOverrideFlags } from './projectDefaultsApply'
 import OnboardingTour from '../../components/OnboardingTour'
 import configuratorSteps from '../../onboardingSteps/configurator'
 
@@ -710,6 +711,14 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   const [baseHeight, setBaseHeightState]           = useState(null)
   const [projectDefaults, setProjectDefaultsState] = useState(null)
   const [leftPanelMode, setLeftPanelMode]     = useState('catalog') // 'catalog' | 'designerAgent'
+  // Read by the stable handleSetupComplete / getCabinets callbacks.
+  const projectDefaultsRef = useRef(projectDefaults)
+  projectDefaultsRef.current = projectDefaults
+  const cabinetsRef = useRef(cabinets)
+  cabinetsRef.current = cabinets
+  // Stable so CabinetCatalog's memo survives drag frames; the setup modal
+  // only calls it while open to preview how many cabinets a change touches.
+  const getCabinets = useCallback(() => cabinetsRef.current, [])
 
   const ensureConfiguratorSetup = () => {
     if (baseHeight && projectDefaults) return
@@ -868,7 +877,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
       if (initialData.backsplashHeight) setBacksplashHeightState(initialData.backsplashHeight)
       if (initialData.backsplashThickness) setBacksplashThicknessState(initialData.backsplashThickness)
       if (initialData.elements) setElementsState(initialData.elements)
-      if (initialData.cabinets) setCabinetsState(initialData.cabinets.map(syncLabelToWidth))
+      if (initialData.cabinets) setCabinetsState(backfillOverrideFlags(initialData.cabinets.map(syncLabelToWidth), initialData.projectDefaults))
       if (initialData.baseHeight) setBaseHeightState(initialData.baseHeight)
       if (initialData.projectDefaults) setProjectDefaultsState(initialData.projectDefaults)
       if (initialData.countertopMat) setCountertopMatState(initialData.countertopMat)
@@ -925,48 +934,39 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   // forcing the whole catalog panel to re-render on every cabinet drag frame
   // even though nothing in it actually changes while dragging.
   const handleSetupComplete = useCallback((setup) => {
-    setBaseHeight(setup.baseHeight)
-    setProjectDefaults({
-      doorStyle:         setup.doorStyle,
-      golaColor:         setup.golaColor,
-      handlePos:         setup.handlePos,
-      carcassColor:      setup.carcassColor,
-      carcassMaterial:      setup.carcassMaterial      || 'matt',
-      carcassMaterialCode:  setup.carcassMaterialCode  || null,
-      carcassMaterialName:  setup.carcassMaterialName  || null,
-      carcassTextureUrl:    setup.carcassTextureUrl    || null,
-      frontColor:        setup.frontColor,
-      frontFinish:       setup.frontFinish,
-      frontMaterialCode: setup.frontMaterialCode || null,
-      frontMaterialThickness: setup.frontMaterialThickness || 18,
-      drawerSystem: setup.drawerSystem || 'Local Bearing',
-      drawerBoxConstruction: setup.drawerBoxConstruction || 'wood_box',
-      skirtingMaterial:  setup.skirtingMaterial  || 'match_countertop',
-    })
-    // Retroactively resize all existing base cabinets to the new height,
-    // and stamp baseHeight onto ALL cabinets (base + tall) so the 3D view
-    // can derive correct leg height (720->150mm legs, 800->80mm legs)
-    // regardless of the cabinet's own box height.
-    setCabinets(prev => prev.map(c => ({
-      ...c,
-      ...(c.category === 'base' ? { height: setup.baseHeight } : {}),
-      baseHeight: setup.baseHeight,
-      doorStyle: setup.doorStyle,
-      golaColor: setup.golaColor,
-      handlePos: setup.handlePos,
-      carcassColor: setup.carcassColor,
-      carcassMaterial: setup.carcassMaterial || 'matt',
-      carcassMaterialCode: setup.carcassMaterialCode || null,
-      carcassMaterialName: setup.carcassMaterialName || null,
-      carcassTextureUrl: setup.carcassTextureUrl || null,
-      frontColor: setup.frontColor,
-      frontMaterial: setup.frontFinish,
-      frontMaterialCode: setup.frontMaterialCode || null,
-      frontMaterialThickness: setup.frontMaterialThickness || 18,
-      drawerSystem: c.drawerSystemOverridden ? c.drawerSystem : (setup.drawerSystem || c.drawerSystem),
-      drawerBoxConstruction: c.drawerSystemOverridden ? c.drawerBoxConstruction : (setup.drawerBoxConstruction || c.drawerBoxConstruction),
-      skirtingMaterial: setup.skirtingMaterial || c.skirtingMaterial,
-    })))
+    const { resetFronts = false, ...rest } = setup
+    const prevDefaults = projectDefaultsRef.current
+    const nextDefaults = {
+      doorStyle:         rest.doorStyle,
+      golaColor:         rest.golaColor,
+      handlePos:         rest.handlePos,
+      carcassColor:      rest.carcassColor,
+      carcassMaterial:      rest.carcassMaterial      || 'matt',
+      carcassMaterialCode:  rest.carcassMaterialCode  || null,
+      carcassMaterialName:  rest.carcassMaterialName  || null,
+      carcassTextureUrl:    rest.carcassTextureUrl    || null,
+      frontColor:        rest.frontColor,
+      frontFinish:       rest.frontFinish,
+      frontMaterialCode: rest.frontMaterialCode || null,
+      frontMaterialName: rest.frontMaterialName || null,
+      frontTextureUrl:   rest.frontTextureUrl   || null,
+      frontMaterialThickness: rest.frontMaterialThickness || 18,
+      drawerSystem: rest.drawerSystem || 'Local Bearing',
+      drawerBoxConstruction: rest.drawerBoxConstruction || 'wood_box',
+      skirtingMaterial:  rest.skirtingMaterial  || 'match_countertop',
+    }
+    setBaseHeight(rest.baseHeight)
+    setProjectDefaults(nextDefaults)
+    // Only the groups the user changed in the modal are pushed onto existing
+    // cabinets/accessories, and individually picked fronts/carcasses
+    // (frontOverridden / carcassOverridden) are kept -- see projectDefaultsApply.
+    // prevDefaults carries the old baseHeight (the ⚙ button stashes it there).
+    setCabinets(prev => applyProjectDefaults(
+      prevDefaults,
+      { ...nextDefaults, baseHeight: rest.baseHeight },
+      prev,
+      { resetFronts },
+    ))
   }, [])
 
   const addElement = (t) => {
@@ -1807,6 +1807,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               projectDefaults={projectDefaults}
               companySlug={publicCompanySlug}
               onSetupComplete={handleSetupComplete}
+              getCabinets={getCabinets}
               onAddCabinet={addCabinet}
             />
             )}
@@ -1851,6 +1852,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     frontMaterialName: mat.name,
                     frontMaterialThickness: mat.thickness || (mat.finish === 'wood' ? 22 : 18),
                     frontTextureUrl: mat.textureUrl || null,
+                    frontOverridden: true,
                   })}
                 />
                 <div style={s.propSection}>{t('kitchenPlannerModule.carcassMaterial')}</div>
@@ -1864,6 +1866,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     carcassMaterialCode: mat.code,
                     carcassMaterialName: mat.name,
                     carcassTextureUrl: mat.textureUrl || null,
+                    carcassOverridden: true,
                   })}
                 />
               </div>
@@ -2358,6 +2361,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                         updateCab('frontMaterialCode', mat.code)
                         updateCab('frontMaterialName', mat.name); updateCab('frontMaterialThickness', mat.thickness || (mat.finish === 'wood' ? 22 : 18))
                         updateCab('frontTextureUrl', mat.textureUrl || null)
+                        updateCab('frontOverridden', true)
                       }}
                     />
                   </>
@@ -2375,6 +2379,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
         updateCab('carcassMaterialCode', mat.code)
         updateCab('carcassMaterialName', mat.name)
         updateCab('carcassTextureUrl', mat.textureUrl || null)
+        updateCab('carcassOverridden', true)
       }}
     />
   </>
