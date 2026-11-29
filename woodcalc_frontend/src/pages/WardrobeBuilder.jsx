@@ -4,7 +4,7 @@ import Logo from '../components/Logo'
 import ErrorBoundary from '../components/ErrorBoundary'
 import { useTranslation } from '../i18n/LanguageContext'
 import { DEFAULT_WARDROBE_STANDARD, STANDARD_FIELD_GROUPS, STANDARD_ENUMS, STANDARD_STRINGS, DECIMAL_FIELDS, loadStandard, saveStandard, normalizeStandard } from '../features/wardrobe/wardrobeStandard'
-import { defaultDesign, withSectionCount, autoSectionCount, sectionWidths, DOOR_TYPES, CONSTRUCTION_TYPES, BACK_TYPES } from '../features/wardrobe/wardrobeEngine'
+import { defaultDesign, withSectionCount, autoSectionCount, sectionWidths, DOOR_TYPES, CONSTRUCTION_TYPES, BACK_TYPES, DRAWER_STYLES, usesExternalDrawers } from '../features/wardrobe/wardrobeEngine'
 import WardrobeElevation from '../features/wardrobe/WardrobeElevation'
 import SectionEditor from '../features/wardrobe/SectionEditor'
 import ChecksCard from '../features/wardrobe/ChecksCard'
@@ -318,6 +318,21 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
               </div>
               <div style={{ marginTop: 10 }}>
                 <DrawerSystemPicker value={design.drawerSystem} onChange={(v) => setField('drawerSystem', v)} std={std} />
+              </div>
+              <div style={{ marginTop: 10 }}>
+                <span style={label}>{t('wardrobe.closet.drawerStyle')}</span>
+                <div style={{ display: 'flex', gap: 6 }}>
+                  {DRAWER_STYLES.map((ds) => {
+                    const active = (usesExternalDrawers(design) ? 'external' : 'internal') === ds
+                    const off = ds === 'external' && design.doorType === 'sliding'
+                    return (
+                      <button key={ds} disabled={off} onClick={() => setField('drawerStyle', ds)}
+                        style={{ ...ghost, flex: 1, background: active ? DARK : '#fff', color: active ? '#fff' : DARK, ...(off ? { opacity: 0.4, cursor: 'not-allowed' } : {}) }}>
+                        {t(`wardrobe.closet.drawerStyles.${ds}`)}
+                      </button>
+                    )
+                  })}
+                </div>
               </div>
               <div style={{ marginTop: 10 }}>
                 <span style={label}>{t('wardrobe.construction')}</span>

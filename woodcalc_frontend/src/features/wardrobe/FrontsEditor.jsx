@@ -1,6 +1,6 @@
 import React from 'react'
 import { useTranslation } from '../../i18n/LanguageContext'
-import { FRONT_ITEM_TYPES, MAX_DOORS_PER_SECTION, hasCustomFronts, resolveFrontRows, rowsFromZones, frontItemHinge } from './wardrobeEngine'
+import { FRONT_ITEM_TYPES, MAX_DOORS_PER_SECTION, hasCustomFronts, resolveFrontRows, matchZoneFronts, frontItemHinge } from './wardrobeEngine'
 import NumField from './NumField'
 import { ACCENT, DARK, label, input, ghost } from './ui'
 
@@ -17,7 +17,7 @@ function Toggle({ options, value, onChange, labelOf }) {
   )
 }
 
-export default function FrontsEditor({ sec, si, secOut, bodyH, T, setSection, selectedRow, onSelectRow }) {
+export default function FrontsEditor({ sec, si, secOut, bodyH, T, setSection, selectedRow, onSelectRow, externalDrawers = false }) {
   const { t } = useTranslation()
   const custom = hasCustomFronts(sec)
   const singleHinge = sec.hinge === 'right' ? 'right' : 'left'
@@ -56,7 +56,7 @@ export default function FrontsEditor({ sec, si, secOut, bodyH, T, setSection, se
   }
   const matchZones = () => {
     if (!secOut?.zones?.length) return
-    setFronts(rowsFromZones(secOut.zones, bodyH, T).map((r) => ({ ...r, items: [{ type: 'door', hinge: singleHinge }] })))
+    setFronts(matchZoneFronts(secOut.zones, bodyH, T, singleHinge, externalDrawers))
   }
   const hingeLabel = (o) => t(`wardrobe.fronts.${o}`)
 

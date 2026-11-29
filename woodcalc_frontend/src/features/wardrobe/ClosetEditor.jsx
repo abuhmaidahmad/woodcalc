@@ -1,7 +1,7 @@
 import React, { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from '../../i18n/LanguageContext'
 import ErrorBoundary from '../../components/ErrorBoundary'
-import { DOOR_TYPES, CONSTRUCTION_TYPES, BACK_TYPES, DRAWER_STYLES, withSectionCount, autoSectionCount } from './wardrobeEngine'
+import { DOOR_TYPES, CONSTRUCTION_TYPES, BACK_TYPES, DRAWER_STYLES, withSectionCount, autoSectionCount, usesExternalDrawers } from './wardrobeEngine'
 import { runSectionCount } from './closetEngine'
 import WardrobeElevation from './WardrobeElevation'
 import SectionEditor from './SectionEditor'
@@ -26,11 +26,12 @@ import { DESK_SIDES } from './deskEngine'
 const Closet3D = lazy(() => import('./Closet3D'))
 const ROTATIONS = [0, 90, 180, 270]
 
-function Seg({ options, value, onChange, labelOf }) {
+function Seg({ options, value, onChange, labelOf, disabledOf = () => false }) {
   return (
     <div style={{ display: 'flex', gap: 6 }}>
       {options.map((o) => (
-        <button key={o} onClick={() => onChange(o)} style={{ ...ghost, flex: 1, background: value === o ? DARK : '#fff', color: value === o ? '#fff' : DARK }}>{labelOf(o)}</button>
+        <button key={o} disabled={disabledOf(o)} onClick={() => onChange(o)}
+          style={{ ...ghost, flex: 1, background: value === o ? DARK : '#fff', color: value === o ? '#fff' : DARK, ...(disabledOf(o) ? { opacity: 0.4, cursor: 'not-allowed' } : {}) }}>{labelOf(o)}</button>
       ))}
     </div>
   )
@@ -244,6 +245,11 @@ export default function ClosetEditor({ design, setDesign, result, std, readOnly,
               </div>
               <div style={{ marginTop: 10 }}>
                 <DrawerSystemPicker value={d.drawerSystem} onChange={(v) => setUnitDesign({ drawerSystem: v })} std={std} />
+              </div>
+              <div style={{ marginTop: 10 }}>
+                <span style={label}>{t('wardrobe.closet.drawerStyle')}</span>
+                <Seg options={DRAWER_STYLES} value={usesExternalDrawers(d) ? 'external' : 'internal'} onChange={(v) => setUnitDesign({ drawerStyle: v })}
+                  disabledOf={(o) => o === 'external' && d.doorType === 'sliding'} labelOf={(o) => t(`wardrobe.closet.drawerStyles.${o}`)} />
               </div>
               <div style={{ marginTop: 10 }}>
                 <span style={label}>{t('wardrobe.sections')}</span>
