@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("tenants", "0007_backfill_company_settings"),
+        ("tenants", "0008_company_logo"),
     ]
 
     operations = [

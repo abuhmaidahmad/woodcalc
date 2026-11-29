@@ -18,6 +18,7 @@ export const WARDROBE_PART_CODES = {
   'Shelf': 'SH',
   'Door': 'D',
   'Sliding door': 'SLD',
+  'Sliding door panel': 'SLP',
   'Drawer spacer': 'SP',
   'Drawer front': 'DF',
   'Drawer side': 'DS',
@@ -27,10 +28,15 @@ export const WARDROBE_PART_CODES = {
   'Filler': 'FIL',
   'Top filler': 'TF',
   'Cover panel': 'CV',
+  'Fixed front': 'FXF',
   'Island top': 'IT',
+  'Mirror': 'MR',
+  'Desk top': 'DT',
+  'Desk end panel': 'DE',
+  'Desk modesty panel': 'DM',
 }
 
-const KIND = { Carcass: 'carcass', Front: 'front', Back: 'back', 'Drawer box': 'drawer' }
+const KIND = { Carcass: 'carcass', Front: 'front', Back: 'back', 'Drawer box': 'drawer', Mirror: 'mirror' }
 const NONE = 'None'
 
 export function pieceGroup(section) {

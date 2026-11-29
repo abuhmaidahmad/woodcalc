@@ -16,6 +16,7 @@ export const DEFAULT_WARDROBE_STANDARD = {
   minSectionW: 300,
   maxDoorW: 600,
   doorGap: 3,
+  minFrontH: 100,
   minHangDepth: 530,
   railDrop: 50,
   railDeduction: 2,
@@ -49,6 +50,9 @@ export const DEFAULT_WARDROBE_STANDARD = {
   slidingCoverH: 100,
   slidingTolerance: 1,
   slidingOverlap: 45,
+  slidingFrameDeduct: 22,
+  slidingTransomH: 20,
+  slidingInsertT: 18,
   edgeCarcass: 1,
   edgeFront: 1,
   sheetL: 2440,
@@ -102,6 +106,14 @@ export const DEFAULT_WARDROBE_STANDARD = {
   closetCornerGap: 50,
   minWalkway: 700,
   islandTopOverhang: 20,
+  mirrorT: 4,
+  deskTopH: 750,
+  deskModestyH: 300,
+  minKneeW: 600,
+  priceLedM: 6,
+  priceDoorSensor: 4,
+  priceMirrorM2: 18,
+  priceSlidingFrameM: 7,
 }
 
 export const STANDARD_STRINGS = new Set(['spacerBoardSku'])
@@ -114,17 +126,18 @@ export const STANDARD_ENUMS = {
 export const STANDARD_FIELD_GROUPS = [
   { id: 'materials', fields: ['carcassT', 'frontT', 'backT', 'edgeCarcass', 'edgeFront', 'sheetL', 'sheetW', 'wasteFactor'] },
   { id: 'construction', fields: ['grooveDepth', 'grooveSetback', 'backClearance', 'plinthH', 'plinthSetback', 'legsPerSection', 'maxCarcassH', 'minLoftH'] },
-  { id: 'sizes', fields: ['maxSectionW', 'minSectionW', 'maxDoorW', 'doorGap', 'maxShelfSpan', 'shelfSpacing', 'minShelfGap'] },
+  { id: 'sizes', fields: ['maxSectionW', 'minSectionW', 'maxDoorW', 'doorGap', 'minFrontH', 'maxShelfSpan', 'shelfSpacing', 'minShelfGap'] },
   { id: 'interior', fields: ['shelfFrontSetback', 'shelfBackClearance', 'shelfSideClearance', 'minHangDepth', 'railDrop', 'railDeduction', 'minLongHangH', 'minDoubleHangH'] },
   { id: 'drawers', fields: ['drawerH', 'drawerFrontGap', 'drawerSpacerT', 'drawerBoxT', 'drawerBottomT', 'runnerClearance', 'drawerBoxHDeduction', 'minDrawerBoxH', 'spacerBoardSku'] },
-  { id: 'sliding', fields: ['slidingHDeduction'] },
+  { id: 'sliding', fields: ['slidingHDeduction', 'slidingFrameDeduct', 'slidingTransomH', 'slidingInsertT'] },
   { id: 'shared', fields: ['sideJoin', 'partitionJoin', 'backRailCount', 'backRailH', 'wallClearance', 'partitionStagger', 'grooveStagger', 'minGrooveBacking', 'minConfirmatEdge', 'minConfirmatSpacing', 'railStagger', 'connectorsPerJoint', 'connectorDiameter', 'connectorEdge', 'connectorInset'] },
   { id: 'closet', fields: ['closetCornerGap', 'minWalkway', 'islandTopOverhang'] },
+  { id: 'desk', fields: ['deskTopH', 'deskModestyH', 'minKneeW', 'mirrorT'] },
   { id: 'cnc', fields: ['hingeStagger', 'hingePlateFront', 'hingePlateSpacing', 'hingePlateDiameter', 'hingePlateDepth', 'runnerHoleDiameter', 'runnerHoleDepth', 'runnerStagger', 'railSocketHoles', 'railSocketSpacing', 'railSocketDiameter', 'railSocketDepth', 'railSocketStagger'] },
-  { id: 'prices', fields: ['priceBoardCarcass', 'priceBoardFront', 'priceBoardBack', 'priceBoardDrawer', 'priceEdgeM', 'priceHinge', 'priceRunnerPair', 'priceRailM', 'priceRailSocket', 'priceLeg', 'priceSlidingTrackSet', 'priceHandle', 'priceConfirmat', 'priceShelfPin', 'priceCarcassConnector', 'labourPct', 'marginPct'] },
+  { id: 'prices', fields: ['priceBoardCarcass', 'priceBoardFront', 'priceBoardBack', 'priceBoardDrawer', 'priceEdgeM', 'priceHinge', 'priceRunnerPair', 'priceRailM', 'priceRailSocket', 'priceLeg', 'priceSlidingTrackSet', 'priceSlidingKit', 'priceHandle', 'priceConfirmat', 'priceShelfPin', 'priceCarcassConnector', 'priceLedM', 'priceDoorSensor', 'priceMirrorM2', 'priceSlidingFrameM', 'labourPct', 'marginPct'] },
 ]
 
-export const DECIMAL_FIELDS = new Set(['wasteFactor', 'priceCarcassConnector', 'priceBoardCarcass', 'priceBoardFront', 'priceBoardBack', 'priceBoardDrawer', 'priceEdgeM', 'priceHinge', 'priceRunnerPair', 'priceRailM', 'priceRailSocket', 'priceLeg', 'priceSlidingTrackSet', 'priceHandle', 'priceConfirmat', 'priceShelfPin'])
+export const DECIMAL_FIELDS = new Set(['wasteFactor', 'priceCarcassConnector', 'priceBoardCarcass', 'priceBoardFront', 'priceBoardBack', 'priceBoardDrawer', 'priceEdgeM', 'priceHinge', 'priceRunnerPair', 'priceRailM', 'priceRailSocket', 'priceLeg', 'priceSlidingTrackSet', 'priceSlidingKit', 'priceHandle', 'priceConfirmat', 'priceShelfPin', 'priceLedM', 'priceDoorSensor', 'priceMirrorM2', 'priceSlidingFrameM'])
 
 const STORAGE_KEY = 'woodcalc.wardrobeStandard.v1'
 

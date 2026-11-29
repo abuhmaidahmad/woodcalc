@@ -2,6 +2,7 @@ import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { BLIND_PANEL_WIDTH, isCarcassCabinet, cabinetBadges } from './formulaEngine'
 import { cabTextLayout, layoutPlan, needsFlip, isDarkFill, labelColors, BADGE_R } from './badgeLayout'
 import { useTranslation } from '../../i18n/LanguageContext'
+import { countertopOutline, hasCountertop } from './countertopOverhang'
 import {
   computeWallBodies, getWallThickness, getWallLength, makeWallId,
   chooseDefaultThicknessSide, getWallMidlinePoint,
@@ -15,6 +16,8 @@ import {
 const ACCENT = '#C8902A'
 const BULK_ACCENT = '#2AC87A'
 const EMPTY_BULK_IDS = new Set()
+const EMPTY_LIST = []
+const NOOP = () => {}
 const GRID = 50
 // Screen/view-space mouse-snap radius for the draw/drag UI -- a UX concern
 // about cursor proximity, unrelated to wallGeometry's mm-based join
@@ -289,7 +292,7 @@ function findNearestCabinetEdge(px, py, cabinets, scale, threshold) {
     // countertop just like a regular base cabinet does (see isBase in
     // KitchenPlanner3D's Cabinet component) — they should be eligible for
     // backsplash too, not just category === 'base'.
-    if (!['base', 'vanity', 'corner'].includes(cab.category) && cab.subtype !== 'Freestanding Dishwasher') return
+    if (!hasCountertop(cab) && !['base', 'vanity', 'corner'].includes(cab.category) && cab.subtype !== 'Freestanding Dishwasher') return
     ;['top', 'bottom', 'left', 'right'].forEach(side => {
       const edge = getCabinetEdgePx(cab, side, scale)
       const d = distToSegment(px, py, edge.x1, edge.y1, edge.x2, edge.y2)
@@ -445,6 +448,7 @@ const APPLIANCE_2D_COLORS = {
   'Fridge': '#d7dadd',
   'Oven Tower': '#2b2b2b',
   'Double Oven': '#2b2b2b',
+  'Oven + Microwave': '#2b2b2b',
   'Hob + Oven': '#2b2b2b',
 }
 
@@ -675,18 +679,42 @@ const StairShape2D = React.memo(function StairShape2D({ stair, scale, selected, 
   )
 })
 
+function WallHeightInput({ value, placeholder, onCommit, style }) {
+  const [text, setText] = useState(value != null ? String(value) : '')
+  useEffect(() => { setText(value != null ? String(value) : '') }, [value])
+  const commit = () => {
+    const trimmed = text.trim()
+    if (trimmed === '') { if (value != null) onCommit(null); return }
+    const n = Math.round(Number(trimmed))
+    if (Number.isFinite(n) && n > 0) { if (n !== value) onCommit(n) }
+    else setText(value != null ? String(value) : '')
+  }
+  return (
+    <input type="number" min={1} step={10} value={text} placeholder={placeholder}
+      onChange={e => setText(e.target.value)}
+      onBlur={commit}
+      onKeyDown={e => { if (e.key === 'Enter') e.currentTarget.blur(); e.stopPropagation() }}
+      style={style} />
+  )
+}
+
 export default function RoomCanvas({
   room, scale, showGrid, showDimensions,
-  elements, setElements, cabinets, setCabinets,
+  elements, setElements, cabinets = EMPTY_LIST, setCabinets = NOOP,
   selected, setSelected, selectedType, setSelectedType,
   wallThickness, setWallThickness,
   walls, setWalls,
   stairs = [], setStairs = () => {},
+  onUndo, onRedo, canUndo = false, canRedo = false,
   backsplashSegments = [], setBacksplashSegments = () => {},
   readOnly,
   hideToolbar,
   hideBacksplashTool,
   hideWallsElements,
+  hideStairTool = false,
+  fitOnMount = false,
+  renderCabinet = null,
+  hideBadges = false,
   bulkIds = EMPTY_BULK_IDS, onToggleBulk,
 }) {
   const { t } = useTranslation()
@@ -698,6 +726,7 @@ export default function RoomCanvas({
   const [mousePos, setMousePos] = useState(null)
   const [endpointSnap, setEndpointSnap] = useState(null)
   const [selectedWall, setSelectedWall] = useState(null)
+  useEffect(() => { if (selectedWall !== null && !walls[selectedWall]) setSelectedWall(null) }, [walls, selectedWall])
   const [editingWall, setEditingWall] = useState(null)
   const [editingLenVal, setEditingLenVal] = useState(null)
   const [editingAngleVal, setEditingAngleVal] = useState(null)
@@ -775,6 +804,9 @@ export default function RoomCanvas({
   const plan = useMemo(() => layoutPlan(cabinets, scale, showDimensions,
     wallBodies.map(b => [b.faceStart, b.faceEnd, b.outerEnd, b.outerStart].map(p => [p.x, p.y])), [0, 0, W, H]),
   [cabinets, scale, showDimensions, wallBodies, W, H])
+  const ctOutlinePath = useMemo(() => countertopOutline(cabinets)
+    .map(([a, b]) => `M${a[0] * scale},${a[1] * scale}L${b[0] * scale},${b[1] * scale}`).join(''),
+  [cabinets, scale])
 
   const cvw = vw ?? W
   const cvh = vh ?? H
@@ -1100,7 +1132,7 @@ export default function RoomCanvas({
         setSelected(null); setSelectedType(null)
         return
       }
-      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { undo(); return }
+      if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ') { if (!onUndo) undo(); return }
       if (isDuplicate && selected != null) {
         e.preventDefault()
         const OFFSET = 100 // mm — small nudge so the copy doesn't sit exactly on top of the original
@@ -1140,7 +1172,7 @@ export default function RoomCanvas({
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [mode, selected, selectedType, selectedWall, walls, stairs, pushHistory, undo, setCabinets, setElements, setBacksplashSegments, setStairs])
+  }, [mode, selected, selectedType, selectedWall, walls, stairs, pushHistory, undo, onUndo, setCabinets, setElements, setBacksplashSegments, setStairs])
 
   const handleCanvasClick = useCallback((e) => {
     if (isPanningRef.current) return
@@ -1612,6 +1644,14 @@ export default function RoomCanvas({
     applyViewBounds(minX, minY, maxX, maxY, 0.08)
   }
 
+  const fitRef = useRef(fitView)
+  fitRef.current = fitView
+  useEffect(() => {
+    if (!fitOnMount) return
+    const id = setTimeout(() => fitRef.current(), 120)
+    return () => clearTimeout(id)
+  }, [fitOnMount])
+
   const zoomToSelection = () => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity
     const addPt = (x, y) => { if (x < minX) minX = x; if (x > maxX) maxX = x; if (y < minY) minY = y; if (y > maxY) maxY = y }
@@ -1678,7 +1718,7 @@ export default function RoomCanvas({
               {t('roomCanvas.backsplashEdges')}
             </button>
           )}
-          {!hideWallsElements && (
+          {!hideWallsElements && !hideStairTool && (
             <button onClick={() => { setMode('stair'); setStartPoint(null); setSelectedWall(null); setMeasureStart(null); setMeasureEnd(null) }}
               style={{ padding: '6px 12px', borderRadius: 6, border: '1.5px solid', borderColor: mode === 'stair' ? ACCENT : '#E0DAD4', background: mode === 'stair' ? ACCENT+'18' : '#fff', color: mode === 'stair' ? ACCENT : '#555', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
               {t('roomCanvas.drawStair')}
@@ -1688,10 +1728,18 @@ export default function RoomCanvas({
             style={{ padding: '6px 12px', borderRadius: 6, border: '1.5px solid', borderColor: mode === 'measure' ? ACCENT : '#E0DAD4', background: mode === 'measure' ? ACCENT+'18' : '#fff', color: mode === 'measure' ? ACCENT : '#555', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
             {t('roomCanvas.measure')}
           </button>
-          <button onClick={undo} disabled={history.length <= 1}
-            style={{ padding: '6px 10px', borderRadius: 6, border: '1.5px solid #E0DAD4', background: '#fff', color: history.length <= 1 ? '#ccc' : '#555', fontSize: 14, cursor: history.length <= 1 ? 'not-allowed' : 'pointer' }}>
-            ↩
-          </button>
+          {(() => {
+            const undoOff = onUndo ? !canUndo : history.length <= 1
+            const btn = off => ({ padding: '6px 10px', borderRadius: 6, border: '1.5px solid #E0DAD4', background: '#fff', color: off ? '#ccc' : '#555', fontSize: 14, cursor: off ? 'not-allowed' : 'pointer' })
+            return (
+              <>
+                <button onClick={onUndo || undo} disabled={undoOff} title={t('roomCanvas.undoTip')} style={btn(undoOff)}>↶</button>
+                {onRedo && (
+                  <button onClick={onRedo} disabled={!canRedo} title={t('roomCanvas.redoTip')} style={btn(!canRedo)}>↷</button>
+                )}
+              </>
+            )
+          })()}
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, borderLeft: '1px solid #E0DAD4', paddingLeft: 10 }}>
             <button onClick={() => zoomAt(W/2, H/2, 0.77)} style={{ padding: '4px 8px', borderRadius: 5, border: '1px solid #E0DAD4', background: '#fff', cursor: 'pointer', fontSize: 14, fontWeight: 700 }}>+</button>
             <span style={{ fontSize: 10, color: '#888', minWidth: 36, textAlign: 'center' }}>{Math.round(zoom * 100)}%</span>
@@ -1739,6 +1787,27 @@ export default function RoomCanvas({
                 style={{ padding: '4px 8px', borderRadius: 5, border: '1.5px solid #E0DAD4', background: '#fff', color: '#555', fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
                 {t('roomCanvas.flipThicknessSide')}
               </button>
+              {(() => {
+                const ceilingH = room?.ceilingHeight || 2800
+                const wallH = walls[selectedWall]?.height > 0 ? walls[selectedWall].height : null
+                const setWallHeight = h => pushHistory(walls.map((w, i) => i === selectedWall ? { ...w, height: h } : w))
+                return (
+                  <>
+                    <span style={{ fontSize: 11, color: '#666', fontWeight: 600, marginInlineStart: 6 }}>{t('roomCanvas.wallHeightLabel')}</span>
+                    <WallHeightInput value={wallH} placeholder={String(ceilingH)} onCommit={setWallHeight}
+                      style={{ width: 64, padding: '3px 6px', borderRadius: 5, border: '1.5px solid', borderColor: wallH != null ? ACCENT : '#E0DAD4', fontSize: 11 }} />
+                    <span style={{ fontSize: 11, color: '#888' }}>mm</span>
+                    {wallH == null ? (
+                      <span style={{ fontSize: 10, color: '#888', background: '#f4f2ef', padding: '3px 6px', borderRadius: 5 }}>{t('roomCanvas.wallHeightStandard')}</span>
+                    ) : (
+                      <button onClick={() => setWallHeight(null)}
+                        style={{ padding: '4px 8px', borderRadius: 5, border: '1.5px solid #E0DAD4', background: '#fff', color: '#555', fontSize: 10, fontWeight: 600, cursor: 'pointer' }}>
+                        {t('roomCanvas.wallHeightReset')}
+                      </button>
+                    )}
+                  </>
+                )
+              })()}
             </div>
           )}
           {mode === 'select' && selectedWall !== null && (
@@ -1920,7 +1989,11 @@ export default function RoomCanvas({
           {/* Floor items first, then anything mounted above them -- wall units and also
               elevated accessories (wall side panels, wall fillers), which would otherwise
               be painted over by a base filler/cabinet added after them. */}
-          {[...cabinets.filter(c => !isMountedAbove(c)), ...cabinets.filter(isMountedAbove)].map(cab => (
+          {[...cabinets.filter(c => !isMountedAbove(c)), ...cabinets.filter(isMountedAbove)].map(cab => renderCabinet ? (
+            <React.Fragment key={cab.id}>
+              {renderCabinet({ cab, scale, isSelected: selected === cab.id && selectedType === 'cabinet', isColliding: collidingIds.has(cab.id), onMouseDown: handleCabinetMouseDown })}
+            </React.Fragment>
+          ) : (
             <CabinetShape2D
               key={cab.id}
               cab={cab}
@@ -1936,6 +2009,10 @@ export default function RoomCanvas({
               onMouseDown={handleCabinetMouseDown}
             />
           ))}
+          {ctOutlinePath && (
+            <path d={ctOutlinePath} fill="none" stroke="#334155" strokeWidth={1.25}
+              strokeDasharray="7,4" strokeLinecap="butt" style={{ pointerEvents: 'none' }} />
+          )}
           {backsplashSegments.map(seg => {
             const cab = cabinets.find(c => c.id === seg.cabinetId)
             if (!cab) return null
@@ -1990,7 +2067,7 @@ export default function RoomCanvas({
               confirmed, frozen from then on), the same "#" the Cabinet List / Fillers & Panels BOM
               tables and the Contract/Proposal tabs show. */}
           <g style={{ pointerEvents: 'none' }}>
-            {cabinets.map((cab) => {
+            {!hideBadges && cabinets.map((cab) => {
               const p = plan.badges.get(cab.id)
               if (!p) return null
               const num = badgeNums.get(cab.id)

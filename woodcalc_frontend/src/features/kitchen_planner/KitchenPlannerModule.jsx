@@ -1,17 +1,21 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import { CT_OVERHANG_DEFAULTS, CT_OVERHANG_SIDES, countertopOverhang } from './countertopOverhang'
+import { SINK_KINDS, SINK_FINISHES, resolveSink } from './sinkOptions'
 import { authFetch, withCompanyParam, isReadOnly, getRole } from '../../api/auth'
 import MaterialLibrary from './MaterialLibrary'
-import { calculateCabinet, setRoomBackPanel, cabinetBadges, setDrawerSystemCatalog, detectCornerJoins, isShelfEligible, getDefaultDoorCount, hasSingleDoorWidth, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, isOpenBox, hasGlassShelves, shelfCountFor, maxShelvesFor, panelFace, glassShelfSpec, getEdgeBanding, panelEdgeBanding, flatPieceEdgeBanding, edgeBandingByMaterialMm, flatPieceEdgeBandingByMaterialMm, getCompanyGlassDoor, glassOrderItems, APPLIANCE_NICHE, nicheDoorHeights, isHoodCabinet, hoodCabinetSpec } from './formulaEngine'
-import { useCompanyStandards } from '../../api/companySettings'
+import { calculateCabinet, ledStripMetersFor, setRoomBackPanel, cabinetBadges, setDrawerSystemCatalog, detectCornerJoins, isShelfEligible, getDefaultDoorCount, hasSingleDoorWidth, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, isOpenBox, hasGlassShelves, shelfCountFor, maxShelvesFor, panelFace, glassShelfSpec, getEdgeBanding, panelEdgeBanding, flatPieceEdgeBanding, edgeBandingByMaterialMm, flatPieceEdgeBandingByMaterialMm, getCompanyGlassDoor, glassOrderItems, APPLIANCE_NICHE, nicheDoorHeights, isHoodCabinet, hoodCabinetSpec, isOvenMicroTower, ovenMicroTowerSpec } from './formulaEngine'
+import { useCompanyStandards, useProductionPricing, useRoomSheetUsage } from '../../api/companySettings'
 import { useRoomLockActions } from '../rooms/useRoomLockActions'
 import LinkProjectModal from '../rooms/LinkProjectModal'
 import GlassOrderModal from './GlassOrderModal'
 import ZonePresetPicker from './ZonePresetPicker'
 import { activeTotal } from './revisions'
 import RoomHistoryPanel from './RoomHistoryPanel'
+import { useDesignHistory, isTypingTarget } from './designHistory'
 import KitchenPlanner3D , { useMaterialTextureMap } from './KitchenPlanner3D'
+import { ROOM_ELEMENTS, RoomElementPalette, ElementProperties } from './RoomElementsPanel'
 import RoomCanvas, { getCabinetEdgePx, resolveBacksplashSegmentPx } from './RoomCanvas'
-import { getWallThickness, migrateLegacyWalls } from './wallGeometry'
+import { migrateLegacyWalls } from './wallGeometry'
 import {
   computeStairSteps, checkStairWallSupport,
   DEFAULT_CONSTRUCTION_STYLE, DEFAULT_TREAD_THICKNESS, MIN_TREAD_THICKNESS, MAX_TREAD_THICKNESS, DEFAULT_SUPPORT_SIDE,
@@ -24,6 +28,7 @@ import LeadCaptureModal from './LeadCaptureModal'
 import ErrorBoundary from '../../components/ErrorBoundary'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { partNameAr } from './partNamesAr'
+import { applyProjectDefaults, backfillOverrideFlags } from './projectDefaultsApply'
 import OnboardingTour from '../../components/OnboardingTour'
 import configuratorSteps from '../../onboardingSteps/configurator'
 
@@ -67,15 +72,6 @@ const LIGHT = '#F7F4F0'
 // `label` stays in English — it's copied onto the placed element (addElement below)
 // and persisted as part of the saved room design, read back regardless of the
 // viewer's later language choice. `labelKey` is used only for the picker's display.
-const ROOM_ELEMENTS = [
-  { type: 'window',   label: 'Window',         labelKey: 'kitchenPlannerModule.elWindow',        icon: '🪟', color: '#87CEEB', w: 900,  h: 1200 },
-  { type: 'door',     label: 'Door',           labelKey: 'kitchenPlannerModule.elDoor',           icon: '🚪', color: '#DEB887', w: 900,  h: 2300 },
-  { type: 'electric', label: 'Electric Point', labelKey: 'kitchenPlannerModule.elElectricPoint',  icon: '⚡', color: '#FFD700', w: 100,  h: 100  },
-  { type: 'water',    label: 'Water Supply',   labelKey: 'kitchenPlannerModule.elWaterSupply',    icon: '💧', color: '#4FC3F7', w: 100,  h: 100  },
-  { type: 'drain',    label: 'Drain Point',    labelKey: 'kitchenPlannerModule.elDrainPoint',     icon: '🕳',  color: '#90A4AE', w: 100,  h: 100  },
-  { type: 'gas',      label: 'Gas Point',      labelKey: 'kitchenPlannerModule.elGasPoint',       icon: '🔥', color: '#FF7043', w: 100,  h: 100  },
-  { type: 'column',   label: 'Column',         labelKey: 'kitchenPlannerModule.elColumn',         icon: '⬛', color: '#9E9E9E', w: 300,  h: 300  },
-]
 
 // Catalog labels carry the width ("Wall 200", "Filler Wall 50mm"), so a width
 // edit also swaps that trailing number. Custom names without it stay as typed.
@@ -330,8 +326,7 @@ function computeMasterCutList(cabinets, calculateCabinet) {
   })
 
   cabinets.forEach(c => {
-    if (c.ledStripInterior) ledStripMeters += c.height / 1000
-    if (c.ledStripUnder) ledStripMeters += c.width / 1000
+    ledStripMeters += ledStripMetersFor(c)
     const { carcassMat, frontMat } = bandMaterialNames(c)
     if (!isCarcassCabinet(c)) {
       if (APPLIANCE_SUBTYPES.includes(c.subtype)) return // purchased appliance, not a manufactured piece
@@ -629,7 +624,7 @@ function MasterCutList({ cabinets, calculateCabinet, ACCENT, DARK }) {
 // every front material the cabinets use, so two fronts and one carcass give
 // three amounts.
 function aggregateBOM(cabinets) {
-  const totals = { sheet18: 0, hdf8: 0, hinges: 0, legs: 0, confirmats: 0, dowels: 0, backScrews: 0, handles: 0, cabinetHangers: 0 }
+  const totals = { sheet18: 0, hdf8: 0, hinges: 0, legs: 0, confirmats: 0, dowels: 0, backScrews: 0, handles: 0, cabinetHangers: 0, ventGrilles: 0 }
   const edgeByMaterial = {}
   const addEdge = (byMat) => Object.entries(byMat).forEach(([mat, mm]) => { edgeByMaterial[mat] = (edgeByMaterial[mat] || 0) + mm / 1000 })
   cabinets.forEach(cab => {
@@ -650,6 +645,7 @@ function aggregateBOM(cabinets) {
       totals.backScrews += r.hardware.back_screws
       totals.handles    += r.hardware.handles
       totals.cabinetHangers += (r.hardware.cabinet_hangers || 0)
+      totals.ventGrilles += (r.hardware.vent_grilles || 0)
     } catch {}
   })
   Object.keys(totals).forEach(k => { totals[k] = parseFloat(totals[k].toFixed(2)) })
@@ -715,6 +711,14 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   const [baseHeight, setBaseHeightState]           = useState(null)
   const [projectDefaults, setProjectDefaultsState] = useState(null)
   const [leftPanelMode, setLeftPanelMode]     = useState('catalog') // 'catalog' | 'designerAgent'
+  // Read by the stable handleSetupComplete / getCabinets callbacks.
+  const projectDefaultsRef = useRef(projectDefaults)
+  projectDefaultsRef.current = projectDefaults
+  const cabinetsRef = useRef(cabinets)
+  cabinetsRef.current = cabinets
+  // Stable so CabinetCatalog's memo survives drag frames; the setup modal
+  // only calls it while open to preview how many cabinets a change touches.
+  const getCabinets = useCallback(() => cabinetsRef.current, [])
 
   const ensureConfiguratorSetup = () => {
     if (baseHeight && projectDefaults) return
@@ -775,6 +779,27 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   // Company back panel + glass standards (Settings page) -- the cut list helpers
   // read them from formulaEngine; listing them in memo deps recomputes once loaded.
   const companyStandards = useCompanyStandards(!publicCompanySlug)
+  const { pricing: productionPricing } = useProductionPricing(!publicCompanySlug)
+  const sheetUsage = useRoomSheetUsage(roomId, !publicCompanySlug)
+  const [projectClient, setProjectClient] = useState(null)
+  useEffect(() => {
+    if (!projectId || publicCompanySlug) { setProjectClient(null); return }
+    const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
+    let cancelled = false
+    ;(async () => {
+      try {
+        const pRes = await authFetch(API + `/api/crm/projects/${projectId}/`)
+        if (!pRes.ok) return
+        const pData = await pRes.json()
+        if (!pData.client) return
+        const cRes = await authFetch(API + `/api/crm/clients/${pData.client}/`)
+        if (!cRes.ok) return
+        const cData = await cRes.json()
+        if (!cancelled) setProjectClient({ name: cData.name || '', phone: cData.phone || '', address: cData.address || '' })
+      } catch {}
+    })()
+    return () => { cancelled = true }
+  }, [projectId, publicCompanySlug])
   const [availableDrawerSystems, setAvailableDrawerSystems] = useState([])
   useEffect(() => {
     const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
@@ -798,8 +823,51 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   }, [publicCompanySlug])
 
 
+  const designSnapshot = {
+    cabinets, elements, room, wallThickness, walls, stairs, backsplashSegments, backsplashHeight, backsplashThickness,
+    baseHeight, projectDefaults, countertopMat, countertopThickness,
+  }
+  const applyDesignSnapshot = snap => {
+    setCabinetsState(snap.cabinets)
+    setElementsState(snap.elements)
+    setRoomState(snap.room)
+    setWallThicknessState(snap.wallThickness)
+    setWallsState(snap.walls)
+    setStairsState(snap.stairs)
+    setBacksplashSegmentsState(snap.backsplashSegments)
+    setBacksplashHeightState(snap.backsplashHeight)
+    setBacksplashThicknessState(snap.backsplashThickness)
+    setBaseHeightState(snap.baseHeight)
+    setProjectDefaultsState(snap.projectDefaults)
+    setCountertopMatState(snap.countertopMat)
+    setCountertopThicknessState(snap.countertopThickness)
+    const pool = { cabinet: snap.cabinets, element: snap.elements, backsplash: snap.backsplashSegments, stair: snap.stairs }[selectedType]
+    if (pool && !pool.some(x => x.id === selected)) { setSelected(null); setSelectedType(null) }
+    setBulkIds(prev => {
+      if (!prev.size) return prev
+      const ids = new Set(snap.cabinets.map(c => c.id))
+      const next = new Set([...prev].filter(id => ids.has(id)))
+      return next.size === prev.size ? prev : next
+    })
+  }
+  const { undo: designUndo, redo: designRedo, resetHistory: resetDesignHistory, canUndo: canDesignUndo, canRedo: canDesignRedo } =
+    useDesignHistory(designSnapshot, applyDesignSnapshot, { disabled: locked })
+  useEffect(() => {
+    const onKey = e => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey) return
+      if (e.code !== 'KeyZ' && e.code !== 'KeyY') return
+      if (isTypingTarget(e.target)) return
+      e.preventDefault()
+      if (e.code === 'KeyY' || e.shiftKey) designRedo()
+      else designUndo()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [designUndo, designRedo])
+
   // Restore saved data on mount
   React.useEffect(() => {
+    resetDesignHistory()
     if (initialData && Object.keys(initialData).length > 0) {
       if (initialData.walls) setWallsState(migrateLegacyWalls(initialData.walls, initialData.wallThickness || 120, SCALE))
       if (initialData.stairs) setStairsState(initialData.stairs)
@@ -809,7 +877,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
       if (initialData.backsplashHeight) setBacksplashHeightState(initialData.backsplashHeight)
       if (initialData.backsplashThickness) setBacksplashThicknessState(initialData.backsplashThickness)
       if (initialData.elements) setElementsState(initialData.elements)
-      if (initialData.cabinets) setCabinetsState(initialData.cabinets.map(syncLabelToWidth))
+      if (initialData.cabinets) setCabinetsState(backfillOverrideFlags(initialData.cabinets.map(syncLabelToWidth), initialData.projectDefaults))
       if (initialData.baseHeight) setBaseHeightState(initialData.baseHeight)
       if (initialData.projectDefaults) setProjectDefaultsState(initialData.projectDefaults)
       if (initialData.countertopMat) setCountertopMatState(initialData.countertopMat)
@@ -866,48 +934,39 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   // forcing the whole catalog panel to re-render on every cabinet drag frame
   // even though nothing in it actually changes while dragging.
   const handleSetupComplete = useCallback((setup) => {
-    setBaseHeight(setup.baseHeight)
-    setProjectDefaults({
-      doorStyle:         setup.doorStyle,
-      golaColor:         setup.golaColor,
-      handlePos:         setup.handlePos,
-      carcassColor:      setup.carcassColor,
-      carcassMaterial:      setup.carcassMaterial      || 'matt',
-      carcassMaterialCode:  setup.carcassMaterialCode  || null,
-      carcassMaterialName:  setup.carcassMaterialName  || null,
-      carcassTextureUrl:    setup.carcassTextureUrl    || null,
-      frontColor:        setup.frontColor,
-      frontFinish:       setup.frontFinish,
-      frontMaterialCode: setup.frontMaterialCode || null,
-      frontMaterialThickness: setup.frontMaterialThickness || 18,
-      drawerSystem: setup.drawerSystem || 'Local Bearing',
-      drawerBoxConstruction: setup.drawerBoxConstruction || 'wood_box',
-      skirtingMaterial:  setup.skirtingMaterial  || 'match_countertop',
-    })
-    // Retroactively resize all existing base cabinets to the new height,
-    // and stamp baseHeight onto ALL cabinets (base + tall) so the 3D view
-    // can derive correct leg height (720->150mm legs, 800->80mm legs)
-    // regardless of the cabinet's own box height.
-    setCabinets(prev => prev.map(c => ({
-      ...c,
-      ...(c.category === 'base' ? { height: setup.baseHeight } : {}),
-      baseHeight: setup.baseHeight,
-      doorStyle: setup.doorStyle,
-      golaColor: setup.golaColor,
-      handlePos: setup.handlePos,
-      carcassColor: setup.carcassColor,
-      carcassMaterial: setup.carcassMaterial || 'matt',
-      carcassMaterialCode: setup.carcassMaterialCode || null,
-      carcassMaterialName: setup.carcassMaterialName || null,
-      carcassTextureUrl: setup.carcassTextureUrl || null,
-      frontColor: setup.frontColor,
-      frontMaterial: setup.frontFinish,
-      frontMaterialCode: setup.frontMaterialCode || null,
-      frontMaterialThickness: setup.frontMaterialThickness || 18,
-      drawerSystem: c.drawerSystemOverridden ? c.drawerSystem : (setup.drawerSystem || c.drawerSystem),
-      drawerBoxConstruction: c.drawerSystemOverridden ? c.drawerBoxConstruction : (setup.drawerBoxConstruction || c.drawerBoxConstruction),
-      skirtingMaterial: setup.skirtingMaterial || c.skirtingMaterial,
-    })))
+    const { resetFronts = false, ...rest } = setup
+    const prevDefaults = projectDefaultsRef.current
+    const nextDefaults = {
+      doorStyle:         rest.doorStyle,
+      golaColor:         rest.golaColor,
+      handlePos:         rest.handlePos,
+      carcassColor:      rest.carcassColor,
+      carcassMaterial:      rest.carcassMaterial      || 'matt',
+      carcassMaterialCode:  rest.carcassMaterialCode  || null,
+      carcassMaterialName:  rest.carcassMaterialName  || null,
+      carcassTextureUrl:    rest.carcassTextureUrl    || null,
+      frontColor:        rest.frontColor,
+      frontFinish:       rest.frontFinish,
+      frontMaterialCode: rest.frontMaterialCode || null,
+      frontMaterialName: rest.frontMaterialName || null,
+      frontTextureUrl:   rest.frontTextureUrl   || null,
+      frontMaterialThickness: rest.frontMaterialThickness || 18,
+      drawerSystem: rest.drawerSystem || 'Local Bearing',
+      drawerBoxConstruction: rest.drawerBoxConstruction || 'wood_box',
+      skirtingMaterial:  rest.skirtingMaterial  || 'match_countertop',
+    }
+    setBaseHeight(rest.baseHeight)
+    setProjectDefaults(nextDefaults)
+    // Only the groups the user changed in the modal are pushed onto existing
+    // cabinets/accessories, and individually picked fronts/carcasses
+    // (frontOverridden / carcassOverridden) are kept -- see projectDefaultsApply.
+    // prevDefaults carries the old baseHeight (the ⚙ button stashes it there).
+    setCabinets(prev => applyProjectDefaults(
+      prevDefaults,
+      { ...nextDefaults, baseHeight: rest.baseHeight },
+      prev,
+      { resetFronts },
+    ))
   }, [])
 
   const addElement = (t) => {
@@ -962,7 +1021,10 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     sinkPrice: sink.price,
     sinkRoughness: sink.roughness,
     sinkMetalness: sink.metalness,
+    sinkKind: sink.cavity_count === 2 ? 'double' : 'single',
+    sinkFinish: null,
   } : c))
+  const setSinkQuick = (patch) => setCabinets(p => p.map(c => c.id === selected ? { ...c, ...patch, sinkId: null } : c))
 
   const selCab = cabinets.find(c => c.id === selected && selectedType === 'cabinet')
   const selEl  = elements.find(e => e.id === selected && selectedType === 'element')
@@ -978,15 +1040,20 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   // room (and shown on the project's room cards) always matches the current design
   // even when the room is saved without opening the Proposal tab. Falls back to the
   // same defaults ProposalTab seeds a fresh proposal with.
+  const skirtingByMaterial = useMemo(() => computeMasterCutList(cabinets, calculateCabinet).skirtingByMaterial, [cabinets])
+  const skirtingCab = cabinets.find(c => c.skirtingSides && c.skirtingSides.length > 0)
+  const skirtingHeight = ((skirtingCab && skirtingCab.baseHeight) || baseHeight) === 720 ? 150 : 80
   const grandTotal = useMemo(() => computeProposalTotals({
     cabinets,
     prices: proposalSettings?.prices,
     margin: proposalSettings?.margin ?? 30,
     extras: (proposalSettings?.extras || defaultProposalExtras(t, cabinets.length)).filter(e => e.id !== 1),
+    discount: proposalSettings?.discount,
     materialsMap: textureMap,
     drawerSystemsCatalog: availableDrawerSystems,
-    countertopMat, backsplashLm, backsplashHeight, t,
-  }).grandTotal, [cabinets, proposalSettings, textureMap, availableDrawerSystems, countertopMat, backsplashLm, backsplashHeight, t, companyStandards, constructionKey])
+    countertopMat, backsplashLm, backsplashHeight, skirting: skirtingByMaterial, skirtingHeight, t,
+    production: productionPricing, sheetUsage,
+  }).grandTotal, [cabinets, proposalSettings, textureMap, availableDrawerSystems, countertopMat, backsplashLm, backsplashHeight, skirtingByMaterial, skirtingHeight, t, companyStandards, constructionKey, productionPricing, sheetUsage])
 
   const buildPlannerData = () => ({ room, walls, stairs, wallThickness, elements, cabinets, projectName, baseHeight, projectDefaults: projectDefaults ? { ...projectDefaults } : null, grandTotal, countertopMat, countertopThickness, backsplashSegments, backsplashHeight, backsplashThickness, proposalSettings })
 
@@ -1355,14 +1422,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
 
             <div id="onboarding-configurator-room-elements" style={s.panelSection}>
               <div style={s.panelLabel}>{t('kitchenPlannerModule.roomElements')}</div>
-              {ROOM_ELEMENTS.map(el => (
-                <div key={el.type} onClick={() => addElement(el)} style={s.elementItem}
-                  onMouseEnter={e => e.currentTarget.style.borderColor = ACCENT}
-                  onMouseLeave={e => e.currentTarget.style.borderColor = '#E0DAD4'}>
-                  <span style={{ fontSize: 18 }}>{el.icon}</span>
-                  <div><div style={s.elementLabel}>{t(el.labelKey)}</div><div style={s.elementSize}>{el.w}×{el.h}mm</div></div>
-                </div>
-              ))}
+              <RoomElementPalette items={ROOM_ELEMENTS} onAdd={addElement} styles={s} />
             </div>
             <div id="onboarding-configurator-floor-tiles" style={s.panelSection}>
               <div style={s.panelLabel}>{t('kitchenPlannerModule.floorTiles')}</div>
@@ -1414,6 +1474,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               wallThickness={wallThickness} setWallThickness={setWallThickness}
               walls={walls} setWalls={setWalls}
               stairs={stairs} setStairs={setStairs}
+              onUndo={designUndo} onRedo={designRedo} canUndo={canDesignUndo} canRedo={canDesignRedo}
               backsplashSegments={backsplashSegments} setBacksplashSegments={setBacksplashSegments} />
           </div>
           <div id="onboarding-configurator-room-properties" className="m-split-side" style={s.rightPanel}>
@@ -1708,102 +1769,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
             </div>
           )
         })() : selEl ? (
-  <div>
-    <div style={s.propTitle}>{selEl.icon} {selEl.label}</div>
-
-    <div style={s.propSection}>{t('kitchenPlannerModule.dimensions')}</div>
-    <div style={{ marginBottom: 10 }}><div style={s.propLabel}>{t('kitchenPlannerModule.widthLabel')}</div><input type="number" value={selEl.w} onChange={e => updateEl('w', +e.target.value)} style={s.propInput} /></div>
-    <div style={{ marginBottom: 10 }}><div style={s.propLabel}>{t('kitchenPlannerModule.heightLabel')}</div><input type="number" value={selEl.h} onChange={e => updateEl('h', +e.target.value)} style={s.propInput} /></div>
-
-    <div style={s.propSection}>{t('kitchenPlannerModule.position')}</div>
-
-    {/* Surface toggle */}
-    <div style={{ marginBottom: 10 }}>
-      <div style={s.propLabel}>{t('kitchenPlannerModule.surface')}</div>
-      <div style={{ display: 'flex', gap: 6 }}>
-        {['wall', 'floor'].map(surface => (
-          <button key={surface} onClick={() => updateEl('surface', surface)}
-            style={{ flex: 1, padding: '6px', border: `1.5px solid ${(selEl.surface || 'wall') === surface ? ACCENT : '#E0DAD4'}`,
-              borderRadius: 6, background: (selEl.surface || 'wall') === surface ? ACCENT+'18' : '#fff',
-              color: (selEl.surface || 'wall') === surface ? ACCENT : '#666',
-              fontSize: 11, fontWeight: 700, cursor: 'pointer' }}>
-            {surface === 'wall' ? t('kitchenPlannerModule.surfaceWall') : t('kitchenPlannerModule.surfaceFloor')}
-          </button>
-        ))}
-      </div>
-    </div>
-
-    {selEl.embeddedInWall && walls[selEl.wallIndex] !== undefined ? (() => {
-      const w = walls[selEl.wallIndex]
-      const dx = w.x2 - w.x1, dy = w.y2 - w.y1
-      const wallLenPx = Math.hypot(dx, dy)
-      const wallLenMm = Math.round(wallLenPx / SCALE)
-      const ux = dx / wallLenPx, uy = dy / wallLenPx
-      const ex = selEl.x * SCALE - w.x1, ey = selEl.y * SCALE - w.y1
-      const distMm = Math.round((ex * ux + ey * uy) / SCALE)
-      const wallThicknessLocal = getWallThickness(w)
-      const perpX = -uy, perpY = ux
-      const perpDistPx = ex * perpX + ey * perpY
-      return (
-        <>
-          <div style={{ marginBottom: 6, padding: '6px 8px', background: '#F0FFF4', borderRadius: 6, fontSize: 11, color: '#2AC87A', fontWeight: 600 }}>
-            {t('kitchenPlannerModule.wallInfo', { n: (selEl.wallIndex || 0) + 1, len: wallLenMm })}
-          </div>
-          <div style={{ marginBottom: 10 }}>
-            <div style={s.propLabel}>{t('kitchenPlannerModule.distFromWallStart')}</div>
-            <input type="number" value={distMm} min={0} max={Math.max(0, wallLenMm + wallThicknessLocal)}
-              onChange={e => {
-                const newDistPx = (+e.target.value) * SCALE
-                const newX = (w.x1 + ux * newDistPx + perpX * perpDistPx) / SCALE
-                const newY = (w.y1 + uy * newDistPx + perpY * perpDistPx) / SCALE
-                updateEl('x', newX)
-                updateEl('y', newY)
-              }}
-              style={s.propInput} />
-          </div>
-          <div style={{ marginBottom: 10 }}>
-            <div style={s.propLabel}>{t('kitchenPlannerModule.elevationFromFloor')}</div>
-            <input type="number" value={selEl.elevation || 0}
-              onChange={e => updateEl('elevation', +e.target.value)}
-              style={s.propInput} />
-          </div>
-        </>
-      )
-    })() : (
-      <>
-        <div style={{ marginBottom: 10 }}>
-          <div style={s.propLabel}>{t('kitchenPlannerModule.distFromLeft')}</div>
-          <input type="number" value={Math.round((selEl.x || 0))}
-            onChange={e => updateEl('x', +e.target.value)}
-            style={s.propInput} />
-        </div>
-        <div style={{ marginBottom: 10 }}>
-          <div style={s.propLabel}>{t('kitchenPlannerModule.distFromTop')}</div>
-          <input type="number" value={Math.round((selEl.y || 0))}
-            onChange={e => updateEl('y', +e.target.value)}
-            style={s.propInput} />
-        </div>
-        <div style={{ marginBottom: 10 }}>
-          <div style={s.propLabel}>{t('kitchenPlannerModule.elevationFromFloor')}</div>
-          <input type="number" value={selEl.elevation || 0}
-            onChange={e => updateEl('elevation', +e.target.value)}
-            style={s.propInput} />
-        </div>
-      </>
-    )}
-
-
-    {selEl.type !== 'window' && selEl.type !== 'door' && (
-      <div style={{ marginBottom: 10 }}>
-        <div style={s.propLabel}>{t('kitchenPlannerModule.rotationDeg')}</div>
-        <input type="number" min={0} max={359} value={selEl.rotation || 0}
-          onChange={e => updateEl('rotation', (+e.target.value + 360) % 360)} style={s.propInput} />
-      </div>
-    )}
-
-    <button onClick={() => { setElements(p => p.filter(e => e.id !== selected)); setSelected(null) }} style={s.deleteBtn}>{t('kitchenPlannerModule.deleteBtn')}</button>
-  </div>
-
+          <ElementProperties el={selEl} walls={walls} scale={SCALE} styles={s} onChange={updateEl}
+            onDelete={() => { setElements(p => p.filter(e => e.id !== selected)); setSelected(null) }} />
             ) : (
               <div style={s.emptyProp}><div style={{ fontSize: 28, marginBottom: 8 }}>👆</div>{t('kitchenPlannerModule.clickElementToEdit')}</div>
             )}
@@ -1840,6 +1807,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               projectDefaults={projectDefaults}
               companySlug={publicCompanySlug}
               onSetupComplete={handleSetupComplete}
+              getCabinets={getCabinets}
               onAddCabinet={addCabinet}
             />
             )}
@@ -1851,6 +1819,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               wallThickness={wallThickness} setWallThickness={setWallThickness}
               walls={walls} setWalls={setWalls}
               stairs={stairs} setStairs={setStairs}
+              onUndo={designUndo} onRedo={designRedo} canUndo={canDesignUndo} canRedo={canDesignRedo}
               backsplashSegments={backsplashSegments} setBacksplashSegments={setBacksplashSegments}
               readOnly={false}
               hideToolbar={false}
@@ -1883,6 +1852,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     frontMaterialName: mat.name,
                     frontMaterialThickness: mat.thickness || (mat.finish === 'wood' ? 22 : 18),
                     frontTextureUrl: mat.textureUrl || null,
+                    frontOverridden: true,
                   })}
                 />
                 <div style={s.propSection}>{t('kitchenPlannerModule.carcassMaterial')}</div>
@@ -1896,6 +1866,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     carcassMaterialCode: mat.code,
                     carcassMaterialName: mat.name,
                     carcassTextureUrl: mat.textureUrl || null,
+                    carcassOverridden: true,
                   })}
                 />
               </div>
@@ -1931,6 +1902,39 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                 {['Sink', 'Single Sink', 'Double Sink'].includes(selCab.subtype) && (
                   <>
                     <div style={s.propSection}>{t('kitchenPlannerModule.sink')}</div>
+                    {(() => {
+                      const sk = resolveSink(selCab)
+                      const chip = (active) => ({ padding: '6px 4px', borderRadius: 6, border: `1.5px solid ${active ? ACCENT : '#E0DAD4'}`, background: active ? ACCENT + '15' : '#FAFAFA', cursor: 'pointer', textAlign: 'center', fontSize: 10, fontWeight: 700, color: active ? ACCENT : '#666' })
+                      return (
+                        <div style={{ marginBottom: 10 }}>
+                          <div style={s.propLabel}>{t('kitchenPlannerModule.sinkType')}</div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 4, marginBottom: 8 }}>
+                            {SINK_KINDS.map(k => (
+                              <div key={k} onClick={() => setSinkQuick({ sinkKind: k })} style={chip(sk.kind === k)}>{t('kitchenPlannerModule.sinkKind_' + k)}</div>
+                            ))}
+                          </div>
+                          <div style={s.propLabel}>{t('kitchenPlannerModule.sinkColour')}</div>
+                          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4, marginBottom: 8 }}>
+                            {Object.entries(SINK_FINISHES).map(([k, f]) => (
+                              <div key={k} onClick={() => setSinkQuick({ sinkFinish: k, sinkColorHex: f.hex, sinkRoughness: f.roughness, sinkMetalness: f.metalness })} style={chip(sk.finish === k)}>
+                                <div style={{ width: 14, height: 14, borderRadius: '50%', background: f.hex, border: '1px solid rgba(0,0,0,0.2)', margin: '0 auto 4px' }} />
+                                {t('kitchenPlannerModule.sinkFinish_' + k)}
+                              </div>
+                            ))}
+                          </div>
+                          {(sk.kind === 'single_drainer' || sk.kind === 'one_half') && (
+                            <>
+                              <div style={s.propLabel}>{t('kitchenPlannerModule.sinkMainBowlSide')}</div>
+                              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 4 }}>
+                                {['left', 'right'].map(sd => (
+                                  <div key={sd} onClick={() => updateCab('sinkBowlSide', sd)} style={chip(sk.side === sd)}>{t(sd === 'left' ? 'kitchenPlannerModule.sideLeft' : 'kitchenPlannerModule.sideRight')}</div>
+                                ))}
+                              </div>
+                            </>
+                          )}
+                        </div>
+                      )
+                    })()}
                     {selCab.sinkId && (
                       <div style={{ marginBottom: 10, padding: '8px 10px', background: '#F5F0E8', borderRadius: 6 }}>
                         <div style={{ fontSize: 12, fontWeight: 700, color: DARK }}>{selCab.sinkBrand} {selCab.sinkModel}</div>
@@ -2006,6 +2010,24 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                   const isGlassMaterial = hasGlassShelves(selCab)
                   return (
                     <div style={{ marginBottom: 10 }}>
+                      {selCab.subtype === 'Open Shelf' && (
+                        // Open boxes: glass shelves (default) or 18mm shelves cut from the box's own board.
+                        <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                          {['glass', 'wood'].map(m => {
+                            const on = (selCab.shelfMaterial === 'wood' ? 'wood' : 'glass') === m
+                            return (
+                              <button key={m} onClick={() => updateCab('shelfMaterial', m)}
+                                style={{
+                                  flex: 1, padding: '6px 0', borderRadius: 6,
+                                  border: on ? '1.5px solid #C9A876' : '1.5px solid #E0DAD4',
+                                  background: on ? '#FBF3E7' : '#fff',
+                                  color: on ? '#8A6D3B' : '#666',
+                                  fontWeight: 700, fontSize: 12, cursor: 'pointer',
+                                }}>{m === 'glass' ? t('kitchenPlannerModule.shelfMaterialGlass') : t('kitchenPlannerModule.shelfMaterialWood')}</button>
+                            )
+                          })}
+                        </div>
+                      )}
                       <div style={s.propLabel}>{isGlassMaterial ? t('kitchenPlannerModule.shelvesGlass') : t('kitchenPlannerModule.shelvesWood')}</div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <button onClick={() => updateCab('shelfCount', Math.max(0, current - 1))}
@@ -2043,12 +2065,14 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     </div>
                   )
                 })()}
-                {isShelfEligible(selCab) && !['Blind', 'Open Shelf', APPLIANCE_NICHE].includes(selCab.subtype) && (() => {
+                {((isShelfEligible(selCab) && !['Blind', 'Open Shelf', APPLIANCE_NICHE, 'Oven + Microwave'].includes(selCab.subtype)) || ['Oven Tower', 'Double Oven'].includes(selCab.subtype)) && (() => {
                   // Open Shelf is an open-box cabinet with no door at all (isShelfEligible
                   // only gates the shelf-count control above, which Open Shelf legitimately
                   // needs) -- splitting a door count it doesn't have would be meaningless.
-                  const doorOptions = [1, 2, 4]
-                  const currentDoors = selCab.doorCount ?? getDefaultDoorCount(selCab.width)
+                  const isOvenTower = ['Oven Tower', 'Double Oven'].includes(selCab.subtype)
+                  const doorOptions = isOvenTower ? [2, 4] : [1, 2, 4]
+                  const rawDoors = selCab.doorCount ?? getDefaultDoorCount(selCab.width)
+                  const currentDoors = isOvenTower ? Math.max(1, Math.round(rawDoors / 2)) * 2 : rawDoors
                   return (
                     <div style={{ marginBottom: 10 }}>
                       <div style={s.propLabel}>{t('kitchenPlannerModule.doorCount')}</div>
@@ -2078,6 +2102,49 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                       <DimInput value={upper} onCommit={v => updateCab('nicheUpperDoorH', v)} style={s.propInput} />
                       <div style={{ marginTop: 8, padding: '6px 10px', borderRadius: 6, background: opening > 0 ? '#F5F0E8' : '#FEF2F2', fontSize: 12, fontWeight: 700, color: opening > 0 ? DARK : '#E74C3C' }}>
                         {opening > 0 ? t('kitchenPlannerModule.nicheOpening', { mm: opening }) : t('kitchenPlannerModule.nicheNoOpening')}
+                      </div>
+                    </div>
+                  )
+                })()}
+                {isOvenMicroTower(selCab) && (() => {
+                  const sp = ovenMicroTowerSpec(selCab)
+                  const canDoors = sp.sideW >= 100
+                  return (
+                    <div style={{ marginBottom: 10 }}>
+                      <div style={s.propLabel}>{t('kitchenPlannerModule.ovenMicroDrawerH')}</div>
+                      <DimInput value={sp.drawerH} onCommit={v => updateCab('ovenMicroDrawerH', v)} style={s.propInput} />
+                      <div style={{ ...s.propLabel, marginTop: 8 }}>{t('kitchenPlannerModule.ovenMicroGrillH')}</div>
+                      <DimInput value={sp.grillH} onCommit={v => updateCab('ovenMicroGrillH', v)} style={s.propInput} />
+                      <div style={{ ...s.propLabel, marginTop: 8 }}>{t('kitchenPlannerModule.ovenMicroH')}</div>
+                      <DimInput value={sp.microH} onCommit={v => updateCab('ovenMicroH', v)} style={s.propInput} />
+                      <div style={{ ...s.propLabel, marginTop: 8 }}>{t('kitchenPlannerModule.ovenMicroW')}</div>
+                      <DimInput value={sp.microW} onCommit={v => updateCab('ovenMicroW', v)} style={s.propInput} />
+                      {sp.hasSides && (
+                        <>
+                          <div style={{ ...s.propLabel, marginTop: 8 }}>{t('kitchenPlannerModule.ovenMicroSides')}</div>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            {[['filler', t('kitchenPlannerModule.ovenMicroSidesFiller')], ['doors', t('kitchenPlannerModule.ovenMicroSidesDoors')]].map(([id, label]) => {
+                              const active = sp.sideMode === id
+                              const disabled = id === 'doors' && !canDoors
+                              return (
+                                <button key={id} disabled={disabled} onClick={() => updateCab('ovenMicroSides', id)}
+                                  style={{
+                                    flex: 1, padding: '6px 0', borderRadius: 6,
+                                    border: active ? '1.5px solid #C9A876' : '1.5px solid #E0DAD4',
+                                    background: active ? '#FBF3E7' : '#fff',
+                                    color: disabled ? '#bbb' : active ? '#8A6D3B' : '#666',
+                                    fontWeight: 700, fontSize: 12, cursor: disabled ? 'not-allowed' : 'pointer',
+                                  }}>{label}</button>
+                              )
+                            })}
+                          </div>
+                          {!canDoors && <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>{t('kitchenPlannerModule.ovenMicroSidesTooNarrow')}</div>}
+                        </>
+                      )}
+                      <div style={{ marginTop: 8, padding: '6px 10px', borderRadius: 6, background: sp.upperH > 150 ? '#F5F0E8' : '#FEF2F2', fontSize: 12, fontWeight: 700, color: sp.upperH > 150 ? DARK : '#E74C3C' }}>
+                        {sp.upperH > 150
+                          ? t('kitchenPlannerModule.ovenMicroSummary', { oven: sp.ovenBottom, w: sp.microW, h: sp.microClearH, side: sp.hasSides ? sp.sideW : 0, door: sp.upperH - 3 })
+                          : t('kitchenPlannerModule.ovenMicroNoRoom')}
                       </div>
                     </div>
                   )
@@ -2157,6 +2224,14 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                       <div style={{ width: 16, height: 16, borderRadius: 4, border: `1.5px solid ${selCab.ledStripInterior ? ACCENT : '#ccc'}`, background: selCab.ledStripInterior ? ACCENT : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#fff' }}>{selCab.ledStripInterior ? '✓' : ''}</div>
                       <span style={{ fontSize: 12, fontWeight: 600, color: selCab.ledStripInterior ? ACCENT : '#666' }}>{t('kitchenPlannerModule.ledStripInterior')}</span>
                     </div>
+                    {selCab.subtype === 'Open Shelf' && (
+                      <div
+                        onClick={() => updateCab('ledStripShelves', !selCab.ledStripShelves)}
+                        style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', borderRadius: 6, border: `1.5px solid ${selCab.ledStripShelves ? ACCENT : '#E0DAD4'}`, background: selCab.ledStripShelves ? ACCENT + '12' : '#FAFAFA', cursor: 'pointer' }}>
+                        <div style={{ width: 16, height: 16, borderRadius: 4, border: `1.5px solid ${selCab.ledStripShelves ? ACCENT : '#ccc'}`, background: selCab.ledStripShelves ? ACCENT : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#fff' }}>{selCab.ledStripShelves ? '✓' : ''}</div>
+                        <span style={{ fontSize: 12, fontWeight: 600, color: selCab.ledStripShelves ? ACCENT : '#666' }}>{t('kitchenPlannerModule.ledStripShelves')}</span>
+                      </div>
+                    )}
                     {selCab.category === 'wall' && (
                       <div
                         onClick={() => updateCab('ledStripUnder', !selCab.ledStripUnder)}
@@ -2188,6 +2263,41 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     </div>
                   </div>
                 )}
+                {(((['base', 'vanity', 'corner'].includes(selCab.category) || selCab.subtype === 'Freestanding Dishwasher') && !['Shelf', 'Filler', 'Panel', 'Toe Kick'].includes(selCab.subtype) && !(selCab.subtype === 'Open Shelf' && selCab.category !== 'base')) || (selCab.subtype === 'Filler' && selCab.height === selCab.baseHeight)) && (() => {
+                  const ov = countertopOverhang(selCab)
+                  const isDefault = CT_OVERHANG_SIDES.every(k => ov[k] === CT_OVERHANG_DEFAULTS[k])
+                  const setSide = (side, raw) => {
+                    const v = raw === '' ? '' : Math.max(0, Math.min(1500, Math.round(+raw || 0)))
+                    updateCab('ctOverhang', { ...ov, ...(selCab.ctOverhang || {}), [side]: v })
+                  }
+                  return (
+                    <div style={{ marginBottom: 10 }}>
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                        <div style={s.propLabel}>{t('kitchenPlannerModule.countertopOverhang')}</div>
+                        {!isDefault && (
+                          <span onClick={() => updateCab('ctOverhang', null)}
+                            style={{ fontSize: 10, fontWeight: 700, color: ACCENT, cursor: 'pointer' }}>{t('kitchenPlannerModule.countertopOverhangReset')}</span>
+                        )}
+                      </div>
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 4 }}>
+                        {[['front', t('kitchenPlannerModule.sideFront')], ['back', t('kitchenPlannerModule.sideBack')], ['left', t('kitchenPlannerModule.sideLeft')], ['right', t('kitchenPlannerModule.sideRight')]].map(([side, sideLabel]) => {
+                          const raw = selCab.ctOverhang?.[side]
+                          const active = ov[side] !== CT_OVERHANG_DEFAULTS[side]
+                          return (
+                            <label key={side} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
+                              <span style={{ fontSize: 9, fontWeight: 700, color: active ? ACCENT : '#888' }}>{sideLabel}</span>
+                              <input type="number" min={0} max={1500} step={5}
+                                value={raw === '' ? '' : ov[side]}
+                                onChange={e => setSide(side, e.target.value)}
+                                onBlur={e => { if (e.target.value === '') setSide(side, CT_OVERHANG_DEFAULTS[side]) }}
+                                style={{ ...s.propInput, width: '100%', padding: '4px 2px', textAlign: 'center', borderColor: active ? ACCENT : undefined }} />
+                            </label>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )
+                })()}
                 {selCab.subtype === 'Side Panel' && (selCab.elevation || 0) === 0 && (() => {
                   const hasSkirt = (selCab.skirtingSides || []).includes('left')
                   return (
@@ -2251,6 +2361,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                         updateCab('frontMaterialCode', mat.code)
                         updateCab('frontMaterialName', mat.name); updateCab('frontMaterialThickness', mat.thickness || (mat.finish === 'wood' ? 22 : 18))
                         updateCab('frontTextureUrl', mat.textureUrl || null)
+                        updateCab('frontOverridden', true)
                       }}
                     />
                   </>
@@ -2268,6 +2379,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
         updateCab('carcassMaterialCode', mat.code)
         updateCab('carcassMaterialName', mat.name)
         updateCab('carcassTextureUrl', mat.textureUrl || null)
+        updateCab('carcassOverridden', true)
       }}
     />
   </>
@@ -2321,7 +2433,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                   [t('kitchenPlannerModule.bomDowels'), bom.dowels+' '+t('kitchenPlannerModule.unitPcs'), '#F39C12'], [t('kitchenPlannerModule.bomBackScrews'), bom.backScrews+' '+t('kitchenPlannerModule.unitPcs'), '#95A5A6'],
                   [t('kitchenPlannerModule.bomHandles'), bom.handles+' '+t('kitchenPlannerModule.unitPcs'), DARK],
                   [t('kitchenPlannerModule.bomCabinetHangers'), bom.cabinetHangers+' '+t('kitchenPlannerModule.unitPcs'), '#3498DB'],
-                  [t('kitchenPlannerModule.bomBacksplash'), parseFloat(backsplashSegments.reduce((s, seg) => s + Math.hypot(seg.x2-seg.x1, seg.y2-seg.y1) / SCALE / 1000, 0).toFixed(2))+' '+t('kitchenPlannerModule.unitM'), '#8B5E3C'],
+                  ...(bom.ventGrilles > 0 ? [[t('kitchenPlannerModule.bomVentGrilles'), bom.ventGrilles+' '+t('kitchenPlannerModule.unitPcs'), '#34495E']] : []),
+                  [t('kitchenPlannerModule.bomBacksplash'), parseFloat(backsplashLm.toFixed(2))+' '+t('kitchenPlannerModule.unitM'), '#8B5E3C'],
                 ].map(([label, val, color]) => (
                   <div key={label} style={{ background: '#fff', borderRadius: 10, padding: '14px 16px', borderLeft: '4px solid '+color, boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
                     <div style={{ fontSize: 11, color: '#888', marginBottom: 4 }}>{label}</div>
@@ -2467,9 +2580,13 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     drawerSystemsCatalog={availableDrawerSystems}
     backsplashLm={backsplashLm}
     backsplashHeight={backsplashHeight}
+    skirting={skirtingByMaterial}
+    skirtingHeight={skirtingHeight}
     projectName={projectName}
     initialSettings={proposalSettings}
     onSettingsChange={setProposalSettings}
+    sheetUsage={sheetUsage}
+    clientInfo={projectClient}
   />
 )}
 
@@ -2479,6 +2596,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     projectName={projectName}
     countertopId={countertopMat?.id}
     grandTotal={grandTotal}
+    customer={proposalSettings?.customer || projectClient || undefined}
   />
 )}
 

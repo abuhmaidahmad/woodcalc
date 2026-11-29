@@ -11,15 +11,20 @@ import ChecksCard from '../features/wardrobe/ChecksCard'
 import CutListPanel from '../features/wardrobe/CutListPanel'
 import NumField from '../features/wardrobe/NumField'
 import DrawerSystemPicker from '../features/wardrobe/DrawerSystemPicker'
-import SlidingOptions from '../features/wardrobe/SlidingOptions'
 import { useSlidingDoorSettings } from '../api/slidingDoorSettings'
 import { ACCENT, DARK, FIELDSET, card, label, input, btn, ghost } from '../features/wardrobe/ui'
 import WardrobePriceTab from '../features/wardrobe/WardrobePriceTab'
 import ClosetEditor from '../features/wardrobe/ClosetEditor'
-import { computeDesign, defaultCloset } from '../features/wardrobe/closetEngine'
+import { computeDesign, defaultCloset, withUnits } from '../features/wardrobe/closetEngine'
 import { useInventoryMaterials } from '../features/wardrobe/useInventoryMaterials'
 import { usePricing } from '../features/wardrobe/useWardrobePricing'
-import { savedWardrobe, buildWardrobePlannerData, contractRows, isWardrobeRoom, materialSnapshot } from '../features/wardrobe/wardrobeRoom'
+import { savedWardrobe, buildWardrobePlannerData, contractRows, isWardrobeRoom, materialSnapshot, DEFAULT_FRONT_COLOR } from '../features/wardrobe/wardrobeRoom'
+import { materialLook, hasDesignMaterials } from '../features/wardrobe/wardrobeMaterials'
+import { textureMapFrom } from '../features/kitchen_planner/textureMap'
+import WardrobeMaterialsCard from '../features/wardrobe/WardrobeMaterialsCard'
+import AccessoriesCard from '../features/wardrobe/AccessoriesCard'
+import SlidingDoorsCard from '../features/wardrobe/SlidingDoorsCard'
+import { withClosetRoom } from '../features/wardrobe/closetRoom'
 import { piecesFromParts, workOrderItems } from '../features/wardrobe/wardrobePieces'
 import WardrobeRoomBar from '../features/wardrobe/WardrobeRoomBar'
 import LinkProjectModal from '../features/rooms/LinkProjectModal'
@@ -33,15 +38,6 @@ const Wardrobe3D = lazy(() => import('../features/wardrobe/Wardrobe3D'))
 const DESIGN_KEY = 'woodcalc.wardrobeDesign.v1'
 const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
 
-const FRONT_COLORS = [
-  { id: 'white', hex: '#f3f1ec' },
-  { id: 'cashmere', hex: '#d8cbb8' },
-  { id: 'oak', hex: '#c49a6c' },
-  { id: 'walnut', hex: '#6e4b33' },
-  { id: 'grey', hex: '#8b8d8f' },
-  { id: 'green', hex: '#5d6b58' },
-  { id: 'black', hex: '#2c2c2c' },
-]
 
 function loadDesign(std) {
   try {
@@ -51,7 +47,7 @@ function loadDesign(std) {
   return defaultDesign(std)
 }
 
-export default function WardrobeBuilder({ roomId = null, room = null, lock = null, onRoomAction, onBack, onSaved }) {
+export default function WardrobeBuilder({ roomId = null, room = null, lock = null, onRoomAction, onBack, onSaved, shareToken = null, shareBusy, shareMsg, onShare, onRevokeShare }) {
   const { t, language } = useTranslation()
   const dir = language === 'ar' ? 'rtl' : 'ltr'
   const navigate = useNavigate()
@@ -61,10 +57,12 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
   const companySliding = useSlidingDoorSettings()
   const std = useMemo(() => (stdFrozen ? baseStd : { ...baseStd, ...slidingStd(companySliding) }), [baseStd, stdFrozen, companySliding])
   const [design, setDesign] = useState(() => {
-    if (saved?.design) return saved.design
-    if (!roomId) return loadDesign(loadStandard())
-    const fresh = defaultDesign(loadStandard())
-    return room?.room_type === 'closet' ? { ...fresh, mode: 'closet', closet: defaultCloset(loadStandard()) } : fresh
+    const s0 = saved?.standard ? normalizeStandard(saved.standard) : loadStandard()
+    const ready = (d) => withUnits(withClosetRoom(d), s0)
+    if (saved?.design) return ready(saved.design)
+    if (!roomId) return ready(loadDesign(s0))
+    const fresh = defaultDesign(s0)
+    return room?.room_type === 'closet' ? ready({ ...fresh, mode: 'closet', closet: defaultCloset(s0) }) : fresh
   })
   const [saving, setSaving] = useState(false)
   const [savedMsg, setSavedMsg] = useState('')
@@ -74,7 +72,7 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
   const [selected, setSelected] = useState({ section: 0, zone: null })
   const [view, setView] = useState('front')
   const [doorMode, setDoorMode] = useState('closed')
-  const [frontColor, setFrontColor] = useState(FRONT_COLORS[2].hex)
+  const [frontColor] = useState(() => saved?.frontColor || DEFAULT_FRONT_COLOR)
   const [showStd, setShowStd] = useState(false)
   const [stdDraft, setStdDraft] = useState(std)
   const [tab, setTab] = useState('design')
@@ -88,6 +86,9 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
   const result = useMemo(() => computeDesign(design, std), [design, std])
   const closetMode = design.mode === 'closet' && !!design.closet
   const { price, picked } = usePricing(design, std, materialsState.materials, result)
+  const textureMap = useMemo(() => textureMapFrom(materialsState.materials), [materialsState.materials])
+  const look = useMemo(() => materialLook(design, textureMap, frontColor), [design, textureMap, frontColor])
+  const pickedNames = useMemo(() => materialSnapshot(picked), [picked])
   const lockSt = roomLockState(lock)
   const readOnly = !!roomId && lockSt.readOnly
   const [localStd, setLocalStd] = useState(loadStandard)
@@ -103,7 +104,7 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
     setSaving(true)
     let ok = false
     try {
-      const planner_data = buildWardrobePlannerData({ design, std, price, result, picked })
+      const planner_data = buildWardrobePlannerData({ design, std, price, result, picked, frontColor })
       const grand_total = planner_data.grandTotal
       const res = await authFetch(API + `/api/crm/rooms/${targetRoomId}/`, { method: 'PATCH', body: JSON.stringify({ planner_data, grand_total }) })
       ok = res.ok
@@ -190,20 +191,14 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
     setSelected({ section: 0, zone: null })
   }
 
-  const setMode = (mode) => setDesign((d) => ({ ...d, mode, closet: mode === 'closet' ? d.closet || defaultCloset(std) : d.closet }))
+  const setMode = (mode) => setDesign((d) => withUnits(withClosetRoom({ ...d, mode, closet: mode === 'closet' ? d.closet || defaultCloset(std) : d.closet }), std))
 
   const constructionLabel = result.summary.construction === 'shared'
     ? `${t('wardrobe.constructionTypes.shared')} · ${t(`wardrobe.backTypes.${result.summary.backType}`)}`
     : t(`wardrobe.constructionTypes.${result.summary.construction}`)
-  const rows = contractRows(design, result, widths, t, picked.Carcass?.name || t('wardrobe.price.standardBoard'))
-  const colorPicker = (
-    <div style={{ display: 'flex', gap: 4, marginInlineStart: 6 }}>
-      {FRONT_COLORS.map((c) => (
-        <button key={c.id} title={t(`wardrobe.colors.${c.id}`)} onClick={() => setFrontColor(c.hex)}
-          style={{ width: 22, height: 22, borderRadius: 11, background: c.hex, cursor: 'pointer', border: frontColor === c.hex ? `2px solid ${ACCENT}` : '1px solid #ccc' }} />
-      ))}
-    </div>
-  )
+  const frontName = hasDesignMaterials(design) ? picked.Front?.name || t('wardrobe.price.standardBoard') : null
+  const rows = contractRows(design, result, widths, t, picked.Carcass?.name || t('wardrobe.price.standardBoard'), frontName)
+  const materialsCard = <WardrobeMaterialsCard design={design} setDesign={setDesign} readOnly={readOnly} />
 
   return (
     <div dir={dir} style={{ minHeight: '100vh', background: '#F7F4F0', fontFamily: "'Inter', sans-serif" }}>
@@ -236,7 +231,8 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           {roomId ? (
             <WardrobeRoomBar roomId={roomId} lock={lock} onRoomAction={onRoomAction} onSave={() => saveToRoom()} saving={saving} savedMsg={savedMsg}
-              canSave={!materialsState.loading} onSend={sendToProduction} sending={sending} sentMsg={sentMsg} />
+              canSave={!materialsState.loading} onSend={sendToProduction} sending={sending} sentMsg={sentMsg}
+              shareToken={shareToken} shareBusy={shareBusy} shareMsg={shareMsg} onShare={onShare} onRevokeShare={onRevokeShare} />
           ) : (
             <button onClick={() => setShowLink(true)} disabled={materialsState.loading}
               style={{ padding: '6px 14px', background: 'rgba(255,255,255,0.08)', border: `1px solid ${ACCENT}`, color: ACCENT, borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>
@@ -256,6 +252,11 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
         {readOnly && (
           <div className="wb-noprint" style={{ background: '#FFF6E5', color: '#8A6D3B', border: '1px solid #F0DDB5', borderRadius: 8, padding: '6px 12px', fontSize: 12, fontWeight: 600, textAlign: 'center', marginBottom: 12 }}>
             {lockSt.locked ? `🔒 ${t('wardrobe.room.lockedTip')}` : t('kitchenPlannerModule.viewOnlyTip')}
+          </div>
+        )}
+        {shareToken && !lockSt.auditor && (
+          <div className="wb-noprint" style={{ background: '#fff', border: '1px solid #eee7dd', borderRadius: 8, padding: '6px 12px', fontSize: 12, marginBottom: 12, color: '#5c5348' }}>
+            🔗 {t('wardrobe.room.shareNote')}
           </div>
         )}
         {stdDiffers && !readOnly && (
@@ -285,7 +286,7 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
             onOpenStandard={() => { setStdDraft(std); setShowStd(true) }} />
         ) : closetMode ? (
           <ClosetEditor design={design} setDesign={setDesign} result={result} std={std} readOnly={readOnly}
-            frontColor={frontColor} constructionLabel={constructionLabel} colorPicker={colorPicker} />
+            look={look} constructionLabel={constructionLabel} materialsCard={materialsCard} materialNames={pickedNames} />
         ) : (
         <div className="wb-grid">
           <fieldset className="wb-noprint" disabled={readOnly} style={FIELDSET}>
@@ -319,9 +320,6 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
                     </button>
                   ))}
                 </div>
-                {design.doorType === 'sliding' && (
-                  <SlidingOptions value={design} onChange={(patch) => setDesign((d) => ({ ...d, ...patch }))} autoDoors={result.bought?.find((b) => b.key === 'slidingDoor')?.qty} />
-                )}
               </div>
               <div style={{ marginTop: 10 }}>
                 <DrawerSystemPicker value={design.drawerSystem} onChange={(v) => setField('drawerSystem', v)} std={std} />
@@ -358,6 +356,12 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
 
             <SectionEditor design={design} setDesign={setDesign} result={result} std={std} selected={selected} setSelected={setSelected} />
 
+            {design.doorType === 'sliding' && <SlidingDoorsCard design={design} result={result} onChange={(patch) => setDesign((d) => ({ ...d, ...patch }))} />}
+
+            <AccessoriesCard accessories={design.accessories} onChange={(v) => setField('accessories', v)} />
+
+            {materialsCard}
+
             <ChecksCard warnings={result.warnings} />
           </fieldset>
 
@@ -374,7 +378,6 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
                     {['closed', 'open', 'hidden'].map((m) => (
                       <button key={m} onClick={() => setDoorMode(m)} style={{ ...ghost, borderColor: doorMode === m ? ACCENT : '#ddd6cc', color: doorMode === m ? ACCENT : DARK }}>{t(`wardrobe.doorMode.${m}`)}</button>
                     ))}
-                    {colorPicker}
                   </div>
                 )}
               </div>
@@ -382,11 +385,12 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
                 <WardrobeElevation result={result} design={design} std={std} selected={{ section: si, zone: selected.zone }}
                   onSelectSection={(i) => setSelected({ section: i, zone: null })}
                   onSelectZone={(i, zi) => setSelected({ section: i, zone: zi })}
+                  onSelectRow={(i, ri) => setSelected({ section: i, zone: null, row: ri })}
                   zoneLabel={zoneLabel} constructionLabel={constructionLabel} />
               ) : (
                 <ErrorBoundary>
                   <Suspense fallback={<div style={{ height: 520, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#999' }}>{t('wardrobe.loading3d')}</div>}>
-                    <Wardrobe3D result={result} design={design} frontColor={frontColor} carcassColor="#f1ede6" doorMode={doorMode} label={constructionLabel} />
+                    <Wardrobe3D result={result} design={design} look={look} doorMode={doorMode} label={constructionLabel} />
                   </Suspense>
                 </ErrorBoundary>
               )}
@@ -409,7 +413,7 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
               ))}
             </div>
 
-            <CutListPanel result={result} std={std}
+            <CutListPanel result={result} std={std} materials={pickedNames}
               subtitle={<>{t('wardrobe.construction')}: <b>{constructionLabel}</b> · {Math.round(design.width)} × {Math.round(design.height)} × {Math.round(design.depth)} · {t(`wardrobe.doorTypes.${design.doorType}`)}</>}
               csvName={`wardrobe-cut-list-${Math.round(design.width)}x${Math.round(design.height)}.csv`} />
           </div>
@@ -419,7 +423,7 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
 
       {showLink && (
         <LinkProjectModal onClose={() => setShowLink(false)} onLinked={onLinked}
-          defaultRoomName={t('wardrobe.room.defaultName')} defaultRoomType={closetMode ? 'closet' : 'wardrobe'} roomTypes={['wardrobe', 'closet', 'bedroom', 'other']}
+          defaultRoomName={closetMode ? t('wardrobe.closet.title') : t('wardrobe.room.defaultName')} defaultRoomType={closetMode ? 'closet' : 'wardrobe'} roomTypes={['wardrobe', 'closet', 'bedroom', 'other']}
           canUseRoom={(r) => isWardrobeRoom({ room_type: r.room_type, planner_data: {} })} />
       )}
 

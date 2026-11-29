@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react'
 import MaterialLibrary from './MaterialLibrary'
+import { planProjectDefaultsApply } from './projectDefaultsApply'
 import { authFetch, withCompanyParam } from '../../api/auth'
 import { COUNTERTOP_MATERIALS, COUNTERTOP_CATEGORIES, COUNTERTOP_BRANDS, MATERIAL_DB, lamToCt } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
@@ -54,9 +55,12 @@ const Icons = {
   tall_pantry: (<svg viewBox="0 0 48 48" fill="none"><rect x="10" y="2" width="28" height="44" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><line x1="24" y1="2" x2="24" y2="46" stroke="#2c3e50" strokeWidth="1"/><circle cx="21" cy="16" r="1.5" fill="#2c3e50"/><circle cx="27" cy="16" r="1.5" fill="#2c3e50"/><circle cx="21" cy="30" r="1.5" fill="#2c3e50"/><circle cx="27" cy="30" r="1.5" fill="#2c3e50"/><line x1="10" y1="24" x2="38" y2="24" stroke="#2c3e50" strokeWidth="0.75"/></svg>),
   tall_oven: (<svg viewBox="0 0 48 48" fill="none"><rect x="10" y="2" width="28" height="44" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><rect x="13" y="18" width="22" height="18" rx="1" stroke="#888" strokeWidth="1" fill="#e0e0e0"/><rect x="15" y="20" width="18" height="14" rx="1" fill="#555" opacity="0.3"/><line x1="10" y1="16" x2="38" y2="16" stroke="#2c3e50" strokeWidth="1"/><line x1="10" y1="38" x2="38" y2="38" stroke="#2c3e50" strokeWidth="1"/></svg>),
   base_hob_oven: (<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="14" width="40" height="28" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><rect x="4" y="4" width="40" height="10" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#2b2b2b"/><circle cx="12" cy="9" r="2.4" fill="#c0392b"/><circle cx="21" cy="9" r="2.4" fill="#555"/><circle cx="30" cy="9" r="2.4" fill="#555"/><circle cx="39" cy="9" r="2.4" fill="#555"/><rect x="10" y="20" width="28" height="18" rx="1" stroke="#888" strokeWidth="1" fill="#e0e0e0"/><rect x="12" y="22" width="24" height="14" rx="1" fill="#555" opacity="0.3"/><rect x="18" y="38" width="12" height="2" rx="1" fill="#888"/></svg>),
+  base_hob_drawers: (<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="14" width="40" height="28" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><rect x="4" y="4" width="40" height="10" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#2b2b2b"/><circle cx="12" cy="9" r="2.4" fill="#c0392b"/><circle cx="21" cy="9" r="2.4" fill="#555"/><circle cx="30" cy="9" r="2.4" fill="#555"/><circle cx="39" cy="9" r="2.4" fill="#555"/><line x1="4" y1="23" x2="44" y2="23" stroke="#2c3e50" strokeWidth="1"/><line x1="4" y1="32" x2="44" y2="32" stroke="#2c3e50" strokeWidth="1"/><rect x="18" y="17" width="12" height="3" rx="1" fill="#C8902A" opacity="0.4"/><rect x="18" y="26" width="12" height="3" rx="1" fill="#C8902A" opacity="0.4"/><rect x="18" y="35" width="12" height="3" rx="1" fill="#C8902A" opacity="0.4"/></svg>),
+  base_hob_doors: (<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="14" width="40" height="28" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><rect x="4" y="4" width="40" height="10" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#2b2b2b"/><circle cx="12" cy="9" r="2.4" fill="#c0392b"/><circle cx="21" cy="9" r="2.4" fill="#555"/><circle cx="30" cy="9" r="2.4" fill="#555"/><circle cx="39" cy="9" r="2.4" fill="#555"/><line x1="24" y1="14" x2="24" y2="42" stroke="#2c3e50" strokeWidth="1"/><circle cx="21" cy="28" r="1.5" fill="#2c3e50"/><circle cx="27" cy="28" r="1.5" fill="#2c3e50"/></svg>),
   tall_fridge: (<svg viewBox="0 0 48 48" fill="none"><rect x="10" y="2" width="28" height="44" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#e8f0f8"/><line x1="10" y1="20" x2="38" y2="20" stroke="#2c3e50" strokeWidth="1.5"/><circle cx="34" cy="11" r="1.5" fill="#2c3e50"/><circle cx="34" cy="30" r="1.5" fill="#2c3e50"/></svg>),
   tall_broom: (<svg viewBox="0 0 48 48" fill="none"><rect x="10" y="2" width="28" height="44" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><circle cx="24" cy="24" r="2" fill="#2c3e50"/><line x1="24" y1="6" x2="24" y2="42" stroke="#2c3e50" strokeWidth="0.75" strokeDasharray="3,3"/></svg>),
   tall_niche: (<svg viewBox="0 0 48 48" fill="none"><rect x="10" y="2" width="28" height="44" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><rect x="12" y="17" width="24" height="12" fill="#cfc8bd"/><line x1="10" y1="17" x2="38" y2="17" stroke="#2c3e50" strokeWidth="1"/><line x1="10" y1="29" x2="38" y2="29" stroke="#2c3e50" strokeWidth="1"/><rect x="19" y="19" width="10" height="10" rx="1" fill="#7fb3d5"/></svg>),
+  tall_oven_micro: (<svg viewBox="0 0 48 48" fill="none"><rect x="10" y="2" width="28" height="44" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><line x1="24" y1="2" x2="24" y2="15" stroke="#2c3e50" strokeWidth="1"/><line x1="10" y1="15" x2="38" y2="15" stroke="#2c3e50" strokeWidth="1"/><rect x="14" y="16" width="20" height="8" rx="1" fill="#555" opacity="0.6"/><line x1="14" y1="16" x2="14" y2="24" stroke="#2c3e50" strokeWidth="1"/><line x1="34" y1="16" x2="34" y2="24" stroke="#2c3e50" strokeWidth="1"/><rect x="12" y="25" width="24" height="12" rx="1" stroke="#888" strokeWidth="1" fill="#e0e0e0"/><rect x="14" y="27" width="20" height="8" rx="1" fill="#555" opacity="0.3"/><rect x="12" y="38" width="24" height="2" fill="#555"/><line x1="10" y1="41" x2="38" y2="41" stroke="#2c3e50" strokeWidth="1"/><rect x="20" y="42.5" width="8" height="1.2" rx="0.6" fill="#888"/></svg>),
   tall_double_oven: (<svg viewBox="0 0 48 48" fill="none"><rect x="10" y="2" width="28" height="44" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><rect x="13" y="6" width="22" height="14" rx="1" stroke="#888" strokeWidth="1" fill="#e0e0e0"/><rect x="15" y="8" width="18" height="10" rx="1" fill="#555" opacity="0.3"/><rect x="13" y="24" width="22" height="14" rx="1" stroke="#888" strokeWidth="1" fill="#e0e0e0"/><rect x="15" y="26" width="18" height="10" rx="1" fill="#555" opacity="0.3"/></svg>),
   vanity_sink: (<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="10" width="40" height="26" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><rect x="4" y="32" width="40" height="4" rx="1" fill="#e0d5c5" stroke="#2c3e50" strokeWidth="1.5"/><ellipse cx="24" cy="21" rx="10" ry="7" stroke="#4FC3F7" strokeWidth="1.5" fill="#e8f4fd"/><circle cx="24" cy="21" r="2" fill="#4FC3F7"/><rect x="6" y="36" width="4" height="6" rx="1" fill="#888"/><rect x="38" y="36" width="4" height="6" rx="1" fill="#888"/></svg>),
   vanity_drawers: (<svg viewBox="0 0 48 48" fill="none"><rect x="4" y="10" width="40" height="26" rx="1" stroke="#2c3e50" strokeWidth="1.5" fill="#f5f0e8"/><rect x="4" y="32" width="40" height="4" rx="1" fill="#e0d5c5" stroke="#2c3e50" strokeWidth="1.5"/><line x1="4" y1="22" x2="44" y2="22" stroke="#2c3e50" strokeWidth="1"/><rect x="16" y="14" width="16" height="6" rx="1" fill="#C8902A" opacity="0.4"/><rect x="16" y="24" width="16" height="6" rx="1" fill="#C8902A" opacity="0.4"/><rect x="6" y="36" width="4" height="6" rx="1" fill="#888"/><rect x="38" y="36" width="4" height="6" rx="1" fill="#888"/></svg>),
@@ -105,7 +109,9 @@ export function buildLibrary(baseHeight) {
     // special case added next to the Filler one in KitchenPlanner3D's Cabinet).
     ...baseWidths.map(w => ({ id: `base_open_${w}`, label: `Open ${w}`, subtype: 'Open Shelf', width: w, height: baseHeight, depth: 560, icon: 'wall_open', category: 'base' })),
     ...baseWidths.filter(w => w >= 400).map(w => ({ id: `base_sink_${w}`, label: `Sink ${w}`, subtype: 'Sink', width: w, height: baseHeight, depth: 560, icon: 'base_sink', category: 'base' })),
-    { id: 'base_hob_oven_900', label: 'Hob + Oven 900', subtype: 'Hob + Oven', width: 900, height: baseHeight, depth: 560, icon: 'base_hob_oven', category: 'base' },
+    { id: 'base_hob_oven_900', label: 'Hob + Oven 900', subtype: 'Hob + Oven', filterGroup: 'Hob', width: 900, height: baseHeight, depth: 560, icon: 'base_hob_oven', category: 'base' },
+    ...[600, 800, 900].map(w => ({ id: `base_hob_drw_${w}`, label: `Hob Drawers ${w}`, subtype: 'Drawers', hob: true, filterGroup: 'Hob', width: w, height: baseHeight, depth: 560, icon: 'base_hob_drawers', category: 'base' })),
+    ...[600, 800, 900].map(w => ({ id: `base_hob_door_${w}`, label: `Hob Doors ${w}`, subtype: 'Standard', hob: true, filterGroup: 'Hob', width: w, height: baseHeight, depth: 560, icon: 'base_hob_doors', category: 'base' })),
     ...[300, 400, 450, 500, 600].map(w => ({ id: `base_drw_${w}`, label: `Drawers ${w}`, subtype: 'Drawers', width: w, height: baseHeight, depth: 560, icon: 'base_drawers', category: 'base' })),
     ...[400, 500, 600, 700, 800].map(w => ({ id: `base_dd_${w}`, label: `2Drw+Door ${w}`, subtype: '2Drw+Door', width: w, height: baseHeight, depth: 560, icon: 'base_drawer_door', category: 'base' })),
     ...islandWidths.map(w => ({ id: `base_isl_${w}`, label: `Island ${w}`, subtype: 'Island', width: w, height: baseHeight, depth: 600, icon: 'base_island', category: 'base' })),
@@ -141,6 +147,7 @@ export function buildLibrary(baseHeight) {
     ...tallWidths.map(w => ({ id: `tall_open_${w}`,  label: `Open ${w}`,  subtype: 'Open Shelf', width: w, height: 2220, depth: 560, icon: 'wall_open',  category: 'tall' })),
     ...tallWidths.filter(w => w >= 600).map(w => ({ id: `tall_oven_${w}`, label: `Oven Tower ${w}`, subtype: 'Oven Tower', width: w, height: 2220, depth: 560, icon: 'tall_oven', category: 'tall' })),
     ...tallWidths.filter(w => w >= 600).map(w => ({ id: `tall_doven_${w}`,label: `Dbl Oven ${w}`,   subtype: 'Double Oven',width: w, height: 2220, depth: 560, icon: 'tall_double_oven', category: 'tall' })),
+    ...tallWidths.filter(w => w >= 600).map(w => ({ id: `tall_ovenmicro_${w}`, label: `Oven + Micro ${w}`, subtype: 'Oven + Microwave', width: w, height: 2220, depth: 560, icon: 'tall_oven_micro', category: 'tall' })),
     // Door below + door above an open niche for a free-standing appliance (water
     // dispenser etc.); both door heights are typed in the properties panel.
     ...tallWidths.map(w => ({ id: `tall_niche_${w}`, label: `Appliance Niche ${w}`, subtype: 'Appliance Niche', width: w, height: 2220, depth: 560, icon: 'tall_niche', category: 'tall' })),
@@ -377,7 +384,7 @@ export function CountertopPicker({ selected, onSelect, companySlug }) {
   )
 }
 
-function ProjectSetup({ onConfirm, initial, companySlug }) {
+function ProjectSetup({ onConfirm, initial, companySlug, getCabinets }) {
   const { t } = useTranslation()
   const [baseHeight, setBaseHeight]     = useState(initial?.baseHeight || null)
   const [doorStyle, setDoorStyle]       = useState(initial?.doorStyle || null)
@@ -390,6 +397,9 @@ function ProjectSetup({ onConfirm, initial, companySlug }) {
   const [carcassTextureUrl, setCarcassTextureUrl] = useState(initial?.carcassTextureUrl || null)
   const [frontColor, setFrontColor]     = useState(initial?.frontColor || '#FFFFFF')
   const [frontMaterialCode, setFrontMaterialCode] = useState(initial?.frontMaterialCode || null)
+  const [frontMaterialName, setFrontMaterialName] = useState(initial?.frontMaterialName || null)
+  const [frontTextureUrl, setFrontTextureUrl] = useState(initial?.frontTextureUrl || null)
+  const [resetFronts, setResetFronts] = useState(false)
   const [drawerSystems, setDrawerSystems] = useState([])
   const [drawerSystem, setDrawerSystem] = useState(null)
   useEffect(() => {
@@ -408,6 +418,17 @@ function ProjectSetup({ onConfirm, initial, companySlug }) {
   const [frontFinish, setFrontFinish]   = useState(initial?.frontFinish || 'matt')
   const [skirtingMaterial, setSkirtingMaterial] = useState(initial?.skirtingMaterial || 'match_countertop')
   const ready = baseHeight && doorStyle
+  const nextSetup = { baseHeight, doorStyle, golaColor, handlePos, carcassColor, carcassMaterial, carcassMaterialCode, carcassMaterialName, carcassTextureUrl, frontColor, frontFinish, frontMaterialCode, frontMaterialName, frontTextureUrl, frontMaterialThickness, skirtingMaterial, drawerSystem: drawerSystem?.name || 'Local Bearing', drawerBoxConstruction: drawerSystem?.box_construction || 'wood_box' }
+  // Preview of what saving pushes onto the cabinets already in the room.
+  const applyPlan = initial && getCabinets ? planProjectDefaultsApply(initial, nextSetup, getCabinets(), { resetFronts }) : null
+  const otherChanges = applyPlan ? [
+    applyPlan.diff.baseHeight && t('cabinetCatalog.baseCabinetHeight'),
+    applyPlan.diff.doorStyle && t('cabinetCatalog.defaultDoorStyle'),
+    applyPlan.diff.handlePos && t('cabinetCatalog.handlePosition'),
+    applyPlan.diff.golaColor && t('cabinetCatalog.golaColor'),
+    applyPlan.diff.drawer && t('cabinetCatalog.drawerSystem'),
+    applyPlan.diff.skirtingMaterial && t('cabinetCatalog.skirtingBoardMaterial'),
+  ].filter(Boolean) : []
 
   const SKIRTING_OPTIONS = [
     { id: 'match_countertop', label: t('cabinetCatalog.skirtingMatchCountertop'), swatch: null },
@@ -505,6 +526,8 @@ function ProjectSetup({ onConfirm, initial, companySlug }) {
             setFrontColor(mat.hex)
             setFrontFinish(mat.finish)
             setFrontMaterialCode(mat.code)
+            setFrontMaterialName(mat.name || null)
+            setFrontTextureUrl(mat.textureUrl || null)
             setFrontMaterialThickness(mat.thickness || (mat.finish === 'wood' ? 22 : 18))
           }}
         />
@@ -541,7 +564,33 @@ function ProjectSetup({ onConfirm, initial, companySlug }) {
           ))}
         </div>
 
-        <button onClick={() => ready && onConfirm({ baseHeight, doorStyle, golaColor, handlePos, carcassColor, carcassMaterial, carcassMaterialCode, carcassMaterialName, carcassTextureUrl, frontColor, frontFinish, frontMaterialCode, frontMaterialThickness, skirtingMaterial, drawerSystem: drawerSystem?.name || 'Local Bearing', drawerBoxConstruction: drawerSystem?.box_construction || 'wood_box' })}
+        {applyPlan && applyPlan.total > 0 && (
+          <div style={{ marginBottom: 14, padding: '10px 12px', background: '#FAF7F2', border: '1px solid #E8E0D4', borderRadius: 8, fontSize: 11, color: '#555', lineHeight: 1.5 }}>
+            {applyPlan.diff.carcass && (
+              <div>
+                {t('cabinetCatalog.applyCarcass', { name: carcassMaterialName || carcassMaterialCode || carcassColor, count: applyPlan.carcassCount })}
+                {applyPlan.carcassKeptCount > 0 && ' ' + t('cabinetCatalog.applyKeptCustom', { count: applyPlan.carcassKeptCount })}
+              </div>
+            )}
+            {applyPlan.frontCount > 0 ? (
+              <div>
+                {t('cabinetCatalog.applyFront', { name: frontMaterialName || frontMaterialCode || frontColor, count: applyPlan.frontCount })}
+                {applyPlan.frontKeptCount > 0 && ' ' + t('cabinetCatalog.applyKeptCustom', { count: applyPlan.frontKeptCount })}
+              </div>
+            ) : (
+              <div>{t('cabinetCatalog.applyFrontsUnchanged')}</div>
+            )}
+            {otherChanges.length > 0 && (
+              <div>{t('cabinetCatalog.applyOther', { fields: otherChanges.join(', '), count: applyPlan.total })}</div>
+            )}
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 8, cursor: 'pointer', color: DARK }}>
+              <input type="checkbox" checked={resetFronts} onChange={e => setResetFronts(e.target.checked)} />
+              {t('cabinetCatalog.alsoResetFronts')}
+            </label>
+          </div>
+        )}
+
+        <button onClick={() => ready && onConfirm({ ...nextSetup, resetFronts })}
           disabled={!ready}
           style={{ width: '100%', padding: '13px', background: ready ? ACCENT : '#E0DAD4', color: '#fff', border: 'none', borderRadius: 8, cursor: ready ? 'pointer' : 'not-allowed', fontSize: 14, fontWeight: 700 }}>
           {t('cabinetCatalog.startDesigning')}
@@ -579,7 +628,7 @@ function WallHeightFilter({ baseHeight, selected, onChange }) {
 
 function SubtypeFilter({ items, selected, onChange }) {
   const { t } = useTranslation()
-  const subtypes = ['All', ...new Set(items.map(i => i.subtype).filter(Boolean))]
+  const subtypes = ['All', ...new Set(items.map(i => i.filterGroup || i.subtype).filter(Boolean))]
   return (
     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
       {subtypes.map(s => <button key={s} onClick={() => onChange(s === 'All' ? null : s)} style={{ padding: '3px 7px', borderRadius: 10, border: `1px solid ${(selected === s || (!selected && s === 'All')) ? ACCENT : '#E0DAD4'}`, background: (selected === s || (!selected && s === 'All')) ? ACCENT : '#fff', color: (selected === s || (!selected && s === 'All')) ? '#fff' : '#666', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>{s === 'All' ? t('cabinetCatalog.all') : s}</button>)}
@@ -673,26 +722,26 @@ function MyLibraryPanel({ companySlug, onAdd }) {
 // stutter. Requires baseHeight/projectDefaults/companySlug/onAddCabinet/
 // onSetupComplete to all stay referentially stable across drag frames (see
 // handleSetupComplete in KitchenPlannerModule).
-function CabinetCatalog({ baseHeight, projectDefaults, onSetupComplete, onAddCabinet, companySlug }) {
+function CabinetCatalog({ baseHeight, projectDefaults, onSetupComplete, onAddCabinet, companySlug, getCabinets }) {
   const { t } = useTranslation()
   const [activeCategory, setActiveCategory] = useState('base')
   const [wallHeightFilter, setWallHeightFilter] = useState(null)
   const [subtypeFilter, setSubtypeFilter] = useState(null)
   const [search, setSearch] = useState('')
 
-  if (!baseHeight || !projectDefaults) return <ProjectSetup onConfirm={onSetupComplete} initial={projectDefaults ? { ...projectDefaults, baseHeight: baseHeight || projectDefaults.baseHeight } : null} companySlug={companySlug} />
+  if (!baseHeight || !projectDefaults) return <ProjectSetup onConfirm={onSetupComplete} initial={projectDefaults ? { ...projectDefaults, baseHeight: baseHeight || projectDefaults.baseHeight } : null} companySlug={companySlug} getCabinets={getCabinets} />
 
   const library = buildLibrary(baseHeight)
   const items = library[activeCategory] || []
   let filtered = items
   if (activeCategory === 'wall' && wallHeightFilter) filtered = filtered.filter(i => i.wallHeight === wallHeightFilter)
-  if (subtypeFilter) filtered = filtered.filter(i => i.subtype === subtypeFilter)
+  if (subtypeFilter) filtered = filtered.filter(i => (i.filterGroup || i.subtype) === subtypeFilter)
   if (search.trim()) filtered = filtered.filter(i => i.label.toLowerCase().includes(search.toLowerCase()) || String(i.width).includes(search))
   const displayItems = activeCategory === 'wall' && !subtypeFilter
     ? filtered.filter((item, idx, arr) => arr.findIndex(x => x.label === item.label && x.wallHeight === item.wallHeight) === idx)
     : filtered
 
-  const handleAdd = (item) => onAddCabinet({
+  const handleAdd = ({ filterGroup, ...item }) => onAddCabinet({
     ...item,
     doorStyle:    projectDefaults.doorStyle,
     golaColor:    projectDefaults.golaColor,

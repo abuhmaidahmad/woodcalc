@@ -104,13 +104,18 @@ describe('rules and warnings', () => {
   })
 
   it('sizes bought-in sliding doors from the opening, overlap and max width', () => {
-    const d = { ...defaultDesign(STD), doorType: 'sliding' }
+    const d = { ...defaultDesign(STD), doorType: 'sliding', slidingDoors: { supply: 'bought' } }
     const res = computeWardrobe(d, STD)
     expect(find(res, 'Sliding door')).toHaveLength(0)
-    expect(res.bought).toEqual([expect.objectContaining({ key: 'slidingDoor', qty: 3, W: 818, H: 1950, wide: false, unit: 60 })])
+    expect(res.bought).toEqual([expect.objectContaining({ key: 'slidingDoor', style: 'panel', qty: 3, W: 818, H: 1950, wide: false, unit: 60 })])
     expect(find(res, 'Door', { loft: false })).toHaveLength(0)
     expect(res.summary.usableDepth).toBe(600 - 81 - 26)
     expect(res.hardware.slidingKit).toBeUndefined()
+    const made = computeWardrobe({ ...d, slidingDoors: {} }, STD)
+    expect(made.bought).toEqual([])
+    expect(find(made, 'Sliding door')).toEqual([expect.objectContaining({ L: 1950, W: 818, qty: 3 })])
+    expect(made.hardware.slidingKit).toBe(3)
+    expect(made.summary.usableDepth).toBe(res.summary.usableDepth)
   })
 
   it('counts confirmat screws per joint like the machining rules', () => {

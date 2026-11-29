@@ -1,14 +1,22 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH, detectCornerJoins, isShelfEligible, getDefaultDoorCount, resolveZonePreset, golaNeedsChannelAbove, golaFrontReductionMm, DOUBLE_OVEN_BOTTOM, shelfCountFor, OPEN_BOX_BACK_GAP, hasBoxBoardBack, isGolaBaseFiller, APPLIANCE_NICHE, nicheDoorHeights, nicheShelfSplit, isHoodCabinet, hoodCabinetSpec } from './formulaEngine'
+import { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH, detectCornerJoins, isShelfEligible, getDefaultDoorCount, resolveZonePreset, golaNeedsChannelAbove, golaFrontReductionMm, DOUBLE_OVEN_BOTTOM, shelfCountFor, OPEN_BOX_BACK_GAP, hasBoxBoardBack, hasGlassShelves, isGolaBaseFiller, APPLIANCE_NICHE, nicheDoorHeights, nicheShelfSplit, isHoodCabinet, hoodCabinetSpec, hasHob, isOvenMicroTower, ovenMicroTowerSpec, ovenTowerShelves } from './formulaEngine'
 import { OrbitControls, ContactShadows, Environment, RoundedBox, AdaptiveDpr, AdaptiveEvents } from '@react-three/drei'
 import { EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import * as THREE from 'three'
+import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
+
+RectAreaLightUniformsLib.init()
 import React, { useMemo, Suspense, useState, useEffect, useCallback, useContext, useRef, createContext } from 'react'
 import { COUNTERTOP_MATERIALS } from './CabinetCatalog'
+import { CT_OVERHANG_DEFAULTS, countertopOverhang, hasCountertop } from './countertopOverhang'
+import { sinkRenderProps } from './sinkOptions'
 import { MATERIAL_DB, lamToCt } from './materialData'
-import { authFetch, withCompanyParam } from '../../api/auth'
 import { useTranslation } from '../../i18n/LanguageContext'
+import { Wall3D, WindowElement, DoorElement, OtherElement } from './roomShell3D'
+import { LAMINATE_PROPS, useMaterialTextureMap, configureTextureQuality, capTextureSize, PhotoPanelMaterial, PhotoTexturedBox } from './photoTextures'
+
+export { useMaterialTextureMap }
 
 // Phones and tablets (touch-first, or few CPU cores) can't afford the full
 // pipeline below: 4 point-light cube shadow maps (~24 extra shadow passes),
@@ -20,7 +28,7 @@ const LOW_POWER = typeof window !== 'undefined' && (
   !!window.matchMedia?.('(pointer: coarse)').matches ||
   (navigator.hardwareConcurrency || 8) <= 4
 )
-import { computeWallBodies, getWallThickness } from './wallGeometry'
+import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
 
 const ALL_CT_MATS = [
@@ -41,12 +49,6 @@ const FLOOR_TILES = {
   concrete:     { color: '#9E9E9E', roughness: 0.9,  metalness: 0.0  },
 }
 
-const LAMINATE_PROPS = {
-  gloss:  { roughness: 0.02, metalness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.02 },
-  matt:   { roughness: 0.85, metalness: 0.0,  clearcoat: 0.0, clearcoatRoughness: 0.0  },
-  wood:   { roughness: 0.70, metalness: 0.0,  clearcoat: 0.15, clearcoatRoughness: 0.25 },
-  metal:  { roughness: 0.20, metalness: 0.8,  clearcoat: 0.3,  clearcoatRoughness: 0.1  },
-}
 
 function getMaterialProps(materialName) {
   if (!materialName) return LAMINATE_PROPS.matt
@@ -90,126 +92,6 @@ const WOOD_B64 = 'data:image/svg+xml;base64,' + btoa(`
   <path d="M10 340 Q50 318 80 345 Q120 372 155 342 Q185 318 245 350" stroke="#0d0500" stroke-width="1.5" fill="none" opacity="0.28"/>
 </svg>`)
 
-const API_BASE = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
-
-// Fetches all supplier-uploaded material textures once and returns a lookup by `code`.
-// Falls back gracefully (empty map) if the request fails, so flat colors still render.
-function forceHttps(url) {
-  if (!url) return url
-  return url.replace(/^http:\/\//i, 'https://')
-}
-
-function configureTextureQuality(texture, gl) {
-  texture.anisotropy = gl.capabilities.getMaxAnisotropy()
-  texture.minFilter = THREE.LinearMipmapLinearFilter
-  texture.magFilter = THREE.LinearFilter
-  texture.generateMipmaps = true
-  texture.colorSpace = THREE.SRGBColorSpace
-  texture.needsUpdate = true
-  return texture
-}
-
-export function useMaterialTextureMap(companySlug) {
-  const [textureMap, setTextureMap] = useState({})
-  useEffect(() => {
-    // The API pages its results (50 per page) -- follow every page so a catalog
-    // bigger than one page still prices/renders all of its materials.
-    const fetchAll = async (url, acc = []) => {
-      const data = await (await authFetch(url)).json()
-      const list = acc.concat(data.results || data || [])
-      return data.next ? fetchAll(data.next.replace(/^https?:/, new URL(API_BASE).protocol), list) : list
-    }
-    fetchAll(withCompanyParam(API_BASE + '/api/inventory/materials/', companySlug))
-      .then(results => {
-        const map = {}
-        results.forEach(t => {
-          if (t.sku) map[t.sku] = { ...t, texture_image: forceHttps(t.texture_image) }
-        })
-        setTextureMap(map)
-      })
-      .catch(() => setTextureMap({}))
-  }, [companySlug])
-  return textureMap
-}
-
-function PhotoPanelMaterial({ imageUrl, color, matProps, envMapIntensity = 1.0, repeatU = 1, repeatV = 1, offsetV = 0, rotate90 = false }) {
-  const { gl } = useThree()
-  const texture = useLoader(THREE.TextureLoader, imageUrl)
-  const t = useMemo(() => {
-    if (!texture) return null
-    // Clone so each panel (especially drawers) has independent repeat/offset settings.
-    // useLoader caches one shared object — mutating it directly would make all panels look the same.
-    const c = texture.clone()
-    c.wrapS = THREE.RepeatWrapping
-    c.wrapT = THREE.RepeatWrapping
-    c.repeat.set(repeatU, repeatV)
-    c.offset.set(0, offsetV)
-    // Side panel grain runs perpendicular to doors/drawers on this UV mapping;
-    // rotate 90° about the texture's own center to correct grain direction.
-    if (rotate90) {
-      c.center.set(0.5, 0.5)
-      c.rotation = Math.PI / 2
-    }
-    configureTextureQuality(c, gl)
-    return c
-  }, [texture, repeatU, repeatV, offsetV, rotate90, gl])
-  return (
-    <meshPhysicalMaterial
-      map={t}
-      roughness={matProps.roughness}
-      metalness={matProps.metalness}
-      clearcoat={matProps.clearcoat}
-      clearcoatRoughness={matProps.clearcoatRoughness}
-      envMapIntensity={envMapIntensity}
-    />
-  )
-}
-
-class TextureErrorBoundary extends React.Component {
-  constructor(props) { super(props); this.state = { error: false } }
-  static getDerivedStateFromError() { return { error: true } }
-  render() {
-    if (this.state.error) {
-      const { args, position, castShadow, receiveShadow, color, matProps } = this.props
-      return (
-        <mesh position={position} castShadow={castShadow} receiveShadow={receiveShadow}>
-          <boxGeometry args={args} />
-          <meshPhysicalMaterial color={color} roughness={matProps.roughness} metalness={matProps.metalness} />
-        </mesh>
-      )
-    }
-    return this.props.children
-  }
-}
-
-function PhotoTexturedBox({ args, position, castShadow, receiveShadow, imageUrl, color, matProps, envMapIntensity, repeatU, repeatV, offsetV = 0, radius = 0, rotate90 = false }) {
-  const flatMesh = (
-    <mesh position={position} castShadow={castShadow} receiveShadow={receiveShadow}>
-      <boxGeometry args={args} />
-      <meshStandardMaterial color={color} roughness={0.7} />
-    </mesh>
-  )
-  const photoMat = (
-    <PhotoPanelMaterial imageUrl={imageUrl} color={color} matProps={matProps} envMapIntensity={envMapIntensity} repeatU={repeatU} repeatV={repeatV} offsetV={offsetV} rotate90={rotate90} />
-  )
-  const inner = radius > 0 ? (
-    <RoundedBox args={args} radius={radius} smoothness={1} position={position} castShadow={castShadow} receiveShadow={receiveShadow}>
-      {photoMat}
-    </RoundedBox>
-  ) : (
-    <mesh position={position} castShadow={castShadow} receiveShadow={receiveShadow}>
-      <boxGeometry args={args} />
-      {photoMat}
-    </mesh>
-  )
-  return (
-    <TextureErrorBoundary args={args} position={position} castShadow={castShadow} receiveShadow={receiveShadow} color={color} matProps={matProps}>
-      <Suspense fallback={flatMesh}>
-        {inner}
-      </Suspense>
-    </TextureErrorBoundary>
-  )
-}
 
 function WoodPanelMaterial({ color, matProps, envMapIntensity = 1.0 }) {
   const { gl } = useThree()
@@ -335,11 +217,31 @@ function SidePanelSlab({ W, H, D, cab, frontColor, frontMaterial, textureMap, li
 // backInset: the back's distance in from the rear edge (open boxes set it 18mm in).
 // topRails: base cabinets have a front and back rail under the countertop instead
 // of a full top panel (used when an opened cabinet shows its inside).
-function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount = 1, glassShelf = false, openFront = false, isGola = false, texEntry = null, backInset = 0, topRails = false }) {
+function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount = 1, glassShelf = false, openFront = false, isGola = false, texEntry = null, backInset = 0, topRails = false, edge = null }) {
   const T = 0.018
   const shelfD = D - backInset - T - 0.01
   const shelfZ = backInset / 2 - 0.005
   const common = { color, materialName, matProps, envMapIntensity: 0.5, castShadow: true, receiveShadow: true }
+  // Gola base cabinets drop the separate top cap and instead notch both side
+  // panels' top band back from the front edge (the same milled recess
+  // GolaCarcass's own sides use), so the aluminum L-profile channel the glass
+  // door renders (see GlassDoor) seats in a real shadow gap, matching how a
+  // solid Gola door's carcass meets its own channel, instead of a flush glass-
+  // cabinet top cutting across it.
+  // A catalog material's real look is its photo texture -- its `color` is only
+  // the fallback hex -- so when one is given, panels render textured like door
+  // fronts do instead of a flat (fallback) color.
+  const panel = (args, position) => {
+    if (!texEntry) return <SmartBox args={args} position={position} {...common} />
+    const physW = (texEntry.texture_physical_width_mm || 600) / 1000
+    const physH = (texEntry.texture_physical_height_mm || 600) / 1000
+    const [a, b] = [...args].sort((m, n) => n - m)
+    return (
+      <PhotoTexturedBox args={args} position={position} castShadow receiveShadow
+        imageUrl={texEntry.texture_image} color={color} matProps={matProps}
+        envMapIntensity={0.8} repeatU={a / physW} repeatV={b / physH} />
+    )
+  }
   const shelfT = glassShelf ? 0.008 : T // 8mm clear glass, or standard 18mm wood panel
   const usableH = H - T * 2
   const shelves = []
@@ -361,36 +263,35 @@ function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount
           </mesh>
         </group>
       ) : (
-        <SmartBox key={i} args={[W - T * 2 - 0.004, shelfT, shelfD]} position={[0, y, shelfZ]} {...common} />
+        <React.Fragment key={i}>{panel([W - T * 2 - 0.004, shelfT, shelfD], [0, y, shelfZ])}</React.Fragment>
       )
     )
   }
-  // Gola base cabinets drop the separate top cap and instead notch both side
-  // panels' top band back from the front edge (the same milled recess
-  // GolaCarcass's own sides use), so the aluminum L-profile channel the glass
-  // door renders (see GlassDoor) seats in a real shadow gap, matching how a
-  // solid Gola door's carcass meets its own channel, instead of a flush glass-
-  // cabinet top cutting across it.
-  // A catalog material's real look is its photo texture -- its `color` is only
-  // the fallback hex -- so when one is given, panels render textured like door
-  // fronts do instead of a flat (fallback) color.
-  const panel = (args, position) => {
-    if (!texEntry) return <SmartBox args={args} position={position} {...common} />
-    const physW = (texEntry.texture_physical_width_mm || 600) / 1000
-    const physH = (texEntry.texture_physical_height_mm || 600) / 1000
-    const [a, b] = [...args].sort((m, n) => n - m)
+  const EB = 0.001
+  const band = (w, h, x, y) => {
+    if (!edge) return null
+    const args = [w, h, EB]
+    const position = [x, y, D / 2 + EB / 2]
+    if (!edge.texEntry) return <SmartBox args={args} position={position} color={edge.color} materialName={edge.materialName} matProps={edge.matProps} envMapIntensity={0.5} />
+    const physW = (edge.texEntry.texture_physical_width_mm || 600) / 1000
+    const physH = (edge.texEntry.texture_physical_height_mm || 600) / 1000
+    const [a, b] = [w, h].sort((m, n) => n - m)
     return (
-      <PhotoTexturedBox args={args} position={position} castShadow receiveShadow
-        imageUrl={texEntry.texture_image} color={color} matProps={matProps}
+      <PhotoTexturedBox args={args} position={position}
+        imageUrl={edge.texEntry.texture_image} color={edge.color} matProps={edge.matProps}
         envMapIntensity={0.8} repeatU={a / physW} repeatV={b / physH} />
     )
   }
   if (isGola) {
     const sideH = H - T
     const notches = [{ yBottom: sideH - GOLA_L_NOTCH_H, yTop: sideH }]
+    const sideEdgeH = sideH - GOLA_L_NOTCH_H
     return (
       <>
         {panel([W, T, D], [0, T / 2, 0])}
+        {band(W, T, 0, T / 2)}
+        {band(T, sideEdgeH, -W / 2 + T / 2, T + sideEdgeH / 2)}
+        {band(T, sideEdgeH, W / 2 - T / 2, T + sideEdgeH / 2)}
         <group position={[0, T, 0]}>
           <NotchedSidePanel H={sideH} D={D} T={T} x={-W / 2 + T} notches={notches} color={color} matProps={matProps} texEntry={texEntry} />
           <NotchedSidePanel H={sideH} D={D} T={T} x={W / 2} notches={notches} color={color} matProps={matProps} texEntry={texEntry} />
@@ -403,10 +304,17 @@ function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount
   return (
     <>
       {panel([W, T, D], [0, T / 2, 0])}
+      {band(W, T, 0, T / 2)}
       {topRails ? (<>
         {panel([W - T * 2, T, 0.1], [0, H - T / 2, D / 2 - 0.05])}
         {panel([W - T * 2, T, 0.1], [0, H - T / 2, -D / 2 + 0.05])}
-      </>) : panel([W, T, D], [0, H - T / 2, 0])}
+        {band(W - T * 2, T, 0, H - T / 2)}
+      </>) : (<>
+        {panel([W, T, D], [0, H - T / 2, 0])}
+        {band(W, T, 0, H - T / 2)}
+      </>)}
+      {band(T, H - T * (topRails ? 1 : 2), -W / 2 + T / 2, (H + (topRails ? T : 0)) / 2)}
+      {band(T, H - T * (topRails ? 1 : 2), W / 2 - T / 2, (H + (topRails ? T : 0)) / 2)}
       {/* With rails the sides run up to the top, the rails sitting between them. */}
       {panel([T, H - T * (topRails ? 1 : 2), D], [-W / 2 + T / 2, (H + (topRails ? T : 0)) / 2, 0])}
       {panel([T, H - T * (topRails ? 1 : 2), D], [W / 2 - T / 2, (H + (topRails ? T : 0)) / 2, 0])}
@@ -443,8 +351,7 @@ function CeilingLight({ x, z, roomH = DEFAULT_ROOM_H }) {
         <circleGeometry args={[0.08, 16]} />
         <meshStandardMaterial color="#fffde7" emissive="#fffde7" emissiveIntensity={3} />
       </mesh>
-      <pointLight intensity={1.2} color="#fff5e0" distance={4} decay={2} castShadow={!LOW_POWER}
-        shadow-mapSize={[512, 512]} shadow-bias={-0.001} />
+      <pointLight intensity={1.2} color="#fff5e0" distance={4} decay={2} />
     </group>
   )
 }
@@ -486,9 +393,11 @@ function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, chi
     progress.current = next
     group.current.rotation.y = sign * DOOR_OPEN_ANGLE * next
     group.current.position.z = frontZ + (hinge === 'drawer' ? slide * next : 0)
-    // Shadow maps update on demand only (ShadowMapOnDemand); keep them following the front.
-    state.gl.shadowMap.needsUpdate = true
-    if (next === target) { if (target === 0) setShowInside(false) } else state.invalidate()
+    if (next === target) {
+      state.gl.shadowMap.needsUpdate = true
+      state.invalidate()
+      if (target === 0) setShowInside(false)
+    } else state.invalidate()
   })
   const p0 = progress.current
   const handlers = enabled && hinge ? {
@@ -529,7 +438,7 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
 
   const { enabled: openMode, openKeys, carcassColor } = useContext(CabinetFrontsContext)
   const isOpen = openMode && frontKey != null && openKeys.includes(frontKey)
-  const canOpen = openMode && frontKey != null && hinge != null
+  const canOpen = frontKey != null && hinge != null
   // A drawer front pulls a plain box out with it (12mm sides, back and bottom).
   const renderDrawerBox = hinge === 'drawer' ? () => {
     const BT = 0.012
@@ -1185,13 +1094,82 @@ function SinkFaucet({ position = [0, 0, 0] }) {
   )
 }
 
-function Countertop({ W, D, material, thickness = 0.030, sinkType = null, sinkColorHex, sinkRoughness, sinkMetalness, textureMap = {} }) {
+const WORKTOP_UV_VERTEX = `#include <uv_vertex>
+#ifdef USE_MAP
+  vec3 wtWp = ( modelMatrix * vec4( position, 1.0 ) ).xyz;
+  vec3 wtAx = normalize( modelMatrix[0].xyz );
+  vec3 wtAy = normalize( modelMatrix[1].xyz );
+  vec3 wtAz = normalize( modelMatrix[2].xyz );
+  vec3 wtN = abs( normal );
+  vec2 wtUv = ( wtN.y >= wtN.x && wtN.y >= wtN.z )
+    ? vec2( dot( wtWp, wtAx ), -dot( wtWp, wtAz ) )
+    : ( wtN.z >= wtN.x ? vec2( dot( wtWp, wtAx ), dot( wtWp, wtAy ) ) : vec2( dot( wtWp, wtAz ), dot( wtWp, wtAy ) ) );
+  vMapUv = ( mapTransform * vec3( wtUv, 1.0 ) ).xy;
+#endif`
+
+function worktopSlabGeometry(w, T, d, r) {
+  const shape = new THREE.Shape()
+  shape.moveTo(-d / 2, -T / 2)
+  shape.lineTo(d / 2, -T / 2)
+  shape.lineTo(d / 2, T / 2 - r)
+  shape.absarc(d / 2 - r, T / 2 - r, r, 0, Math.PI / 2, false)
+  shape.lineTo(-d / 2, T / 2)
+  shape.lineTo(-d / 2, -T / 2)
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: w, bevelEnabled: false, curveSegments: 4 })
+  geo.rotateY(-Math.PI / 2)
+  geo.translate(w / 2, 0, 0)
+  return geo
+}
+
+function WorktopPhotoMaterial({ imageUrl, physW, physH, matProps, envMapIntensity }) {
+  const { gl } = useThree()
+  const texture = useLoader(THREE.TextureLoader, imageUrl)
+  const map = useMemo(() => {
+    const c = capTextureSize(texture).clone()
+    c.wrapS = THREE.RepeatWrapping
+    c.wrapT = THREE.RepeatWrapping
+    c.repeat.set(1 / physW, 1 / physH)
+    configureTextureQuality(c, gl)
+    return c
+  }, [texture, physW, physH, gl])
+  const onBeforeCompile = useCallback((shader) => {
+    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', WORKTOP_UV_VERTEX)
+  }, [])
+  return (
+    <meshPhysicalMaterial
+      map={map}
+      roughness={matProps.roughness}
+      metalness={matProps.metalness}
+      clearcoat={matProps.clearcoat}
+      clearcoatRoughness={matProps.clearcoatRoughness}
+      envMapIntensity={envMapIntensity}
+      onBeforeCompile={onBeforeCompile}
+      customProgramCacheKey={() => 'worktop-world-uv'}
+    />
+  )
+}
+
+function WorktopSlab({ w, T, d, radius, position, children }) {
+  const geometry = useMemo(() => worktopSlabGeometry(w, T, d, radius), [w, T, d, radius])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return (
+    <mesh geometry={geometry} position={position} castShadow receiveShadow>
+      {children}
+    </mesh>
+  )
+}
+
+function Countertop({ W, D, material, thickness = 0.030, sinkType = null, sinkColorHex, sinkRoughness, sinkMetalness, sinkBowlSide = 'left', textureMap = {}, overhang = CT_OVERHANG_DEFAULTS }) {
   const mat = material || { color: '#e8e2da', roughness: 0.18, metalness: 0.02 }
   const T = thickness
-  const totalW = W + 0.040
-  const frontOverhang = 0.040
-  const totalD = D + frontOverhang
-  const zOffset = frontOverhang / 2
+  const oF = (overhang.front ?? CT_OVERHANG_DEFAULTS.front) / 1000
+  const oB = (overhang.back ?? CT_OVERHANG_DEFAULTS.back) / 1000
+  const oL = (overhang.left ?? CT_OVERHANG_DEFAULTS.left) / 1000
+  const oR = (overhang.right ?? CT_OVERHANG_DEFAULTS.right) / 1000
+  const totalW = W + oL + oR
+  const totalD = D + oF + oB
+  const xOffset = (oR - oL) / 2
+  const zOffset = (oF - oB) / 2
   const EDGE_RADIUS = 0.002 // 2mm eased edge on all top edges — realistic fabricated-stone finish
 
   const texEntry = textureMap[mat.code || mat.id]
@@ -1201,68 +1179,108 @@ function Countertop({ W, D, material, thickness = 0.030, sinkType = null, sinkCo
   const physH = (texEntry?.texture_physical_height_mm || mat.physical_height_mm || 600) / 1000
 
   const hasPhoto = Boolean(imageUrl)
+  const liveRoughness = texEntry?.roughness ?? mat.roughness ?? 0.3
+  const liveMetalness = texEntry?.metalness ?? mat.metalness ?? 0
+  const isGloss = (texEntry?.finish || mat.finish) === 'gloss'
   const ctMatProps = hasPhoto
-    ? { roughness: mat.roughness ?? 0.3, metalness: mat.metalness ?? 0, clearcoat: 0.05, clearcoatRoughness: 0.4 }
+    ? isGloss
+      ? { roughness: Math.min(liveRoughness, 0.15), metalness: liveMetalness, clearcoat: 1, clearcoatRoughness: 0.04 }
+      : { roughness: liveRoughness, metalness: liveMetalness, clearcoat: 0.05, clearcoatRoughness: 0.4 }
     : { roughness: mat.roughness, metalness: mat.metalness, clearcoat: 0.5, clearcoatRoughness: 0.08 }
-  const envInt = hasPhoto ? 0.6 : 0.8
+  const envInt = hasPhoto ? (isGloss ? 1.0 : 0.6) : 0.8
 
-  const slab = (w, d, pos, idx = 0) => imageUrl ? (
-    <RoundedBox key={idx} args={[w, T, d]} radius={EDGE_RADIUS} smoothness={2} position={pos} castShadow receiveShadow>
-      <PhotoPanelMaterial imageUrl={imageUrl} color={mat.color} matProps={ctMatProps} envMapIntensity={envInt}
-        repeatU={w / physW} repeatV={d / physH} />
-    </RoundedBox>
-  ) : (
-    <RoundedBox key={idx} args={[w, T, d]} radius={EDGE_RADIUS} smoothness={2} position={pos} castShadow receiveShadow>
-      <meshPhysicalMaterial color={mat.color} roughness={mat.roughness} metalness={mat.metalness}
-        clearcoat={0.5} clearcoatRoughness={0.08} envMapIntensity={0.8} reflectivity={0.45} />
-    </RoundedBox>
+  const slab = (w, d, pos, idx = 0) => (
+    <WorktopSlab key={idx} w={w} T={T} d={d} radius={EDGE_RADIUS} position={pos}>
+      {imageUrl ? (
+        <WorktopPhotoMaterial imageUrl={imageUrl} physW={physW} physH={physH} matProps={ctMatProps} envMapIntensity={envInt} />
+      ) : (
+        <meshPhysicalMaterial color={mat.color} roughness={mat.roughness} metalness={mat.metalness}
+          clearcoat={0.5} clearcoatRoughness={0.08} envMapIntensity={0.8} reflectivity={0.45} />
+      )}
+    </WorktopSlab>
   )
 
   if (!sinkType) {
-    return slab(totalW, totalD, [0, T / 2, zOffset])
+    return slab(totalW, totalD, [xOffset, T / 2, zOffset])
   }
 
   const cutW = W - 0.100
   const cutD = 0.500
-  const borderW = (totalW - cutW) / 2
-  const frontD = (totalD - cutD) / 2
-  const backD = totalD - cutD - frontD
-  const faucetZ = -(cutD / 2 + frontD * 0.3)
+  const cx = -xOffset
+  const cz = 0.020 - zOffset
+  const leftW = Math.max(0.001, cx - cutW / 2 + totalW / 2)
+  const rightW = Math.max(0.001, totalW / 2 - (cx + cutW / 2))
+  const frontD = Math.max(0.001, totalD / 2 - (cz + cutD / 2))
+  const backD = Math.max(0.001, (cz - cutD / 2) + totalD / 2)
+  const leftX = -totalW / 2 + leftW / 2
+  const rightX = totalW / 2 - rightW / 2
+  const frontZ = cz + cutD / 2 + frontD / 2
+  const backZ = cz - cutD / 2 - backD / 2
+  const faucetZ = cz - (cutD / 2 + 0.015)
 
+  const dividerW = 0.04
+  const mainLeft = sinkBowlSide !== 'right'
+  const sgn = mainLeft ? 1 : -1
+  const bowls = []
+  const dividers = []
+  let drainer = null
   if (sinkType === 'double') {
-    const dividerW = 0.04
-    const bowlW = (cutW - dividerW) / 2
-    const bowlX = bowlW / 2 + dividerW / 2
-    return (
-      <group position={[0, T / 2, zOffset]}>
-        {slab(borderW, totalD, [-(cutW / 2 + borderW / 2), 0, 0], 0)}
-        {slab(borderW, totalD, [cutW / 2 + borderW / 2, 0, 0], 1)}
-        {slab(cutW, frontD, [0, 0, cutD / 2 + frontD / 2], 2)}
-        {slab(cutW, backD, [0, 0, -(cutD / 2 + backD / 2)], 3)}
-        {slab(dividerW, cutD, [0, 0, 0], 4)}
-        <group position={[-bowlX, T / 2, 0]}><SinkBasin w={bowlW - 0.001} d={cutD - 0.001} color={sinkColorHex} roughness={sinkRoughness} metalness={sinkMetalness} /></group>
-        <group position={[bowlX, T / 2, 0]}><SinkBasin w={bowlW - 0.001} d={cutD - 0.001} color={sinkColorHex} roughness={sinkRoughness} metalness={sinkMetalness} /></group>
-        <SinkFaucet position={[0, T / 2, faucetZ]} />
-      </group>
-    )
+    const bw = (cutW - dividerW) / 2
+    bowls.push({ x: -(bw / 2 + dividerW / 2), w: bw, depth: 0.18 }, { x: bw / 2 + dividerW / 2, w: bw, depth: 0.18 })
+    dividers.push(0)
+  } else if (sinkType === 'one_half') {
+    const bigW = (cutW - dividerW) * 0.62
+    const smallW = cutW - dividerW - bigW
+    bowls.push({ x: sgn * (-cutW / 2 + bigW / 2), w: bigW, depth: 0.18 }, { x: sgn * (cutW / 2 - smallW / 2), w: smallW, depth: 0.13 })
+    dividers.push(sgn * (-cutW / 2 + bigW + dividerW / 2))
+  } else if (sinkType === 'single_drainer') {
+    const bw = Math.min(cutW * 0.55, 0.45)
+    const dw = cutW - bw
+    bowls.push({ x: sgn * (-cutW / 2 + bw / 2), w: bw, depth: 0.18 })
+    drainer = { x: sgn * (cutW / 2 - dw / 2), w: dw }
+  } else {
+    bowls.push({ x: 0, w: cutW, depth: 0.18 })
   }
+  const faucetX = sinkType === 'double' ? 0 : bowls[0].x
+  const sinkMat = (
+    <meshPhysicalMaterial color={sinkColorHex || '#3a3a3a'} roughness={sinkRoughness ?? 0.35} metalness={sinkMetalness ?? 0.85} envMapIntensity={1.5} />
+  )
 
   return (
-    <group position={[0, T / 2, zOffset]}>
-      {slab(borderW, totalD, [-(cutW / 2 + borderW / 2), 0, 0], 0)}
-      {slab(borderW, totalD, [cutW / 2 + borderW / 2, 0, 0], 1)}
-      {slab(cutW, frontD, [0, 0, cutD / 2 + frontD / 2], 2)}
-      {slab(cutW, backD, [0, 0, -(cutD / 2 + backD / 2)], 3)}
-      <group position={[0, T / 2, 0]}><SinkBasin w={cutW - 0.001} d={cutD - 0.001} color={sinkColorHex} roughness={sinkRoughness} metalness={sinkMetalness} /></group>
-      <SinkFaucet position={[0, T / 2, faucetZ]} />
+    <group position={[xOffset, T / 2, zOffset]}>
+      {slab(leftW, totalD, [leftX, 0, 0], 0)}
+      {slab(rightW, totalD, [rightX, 0, 0], 1)}
+      {slab(cutW, frontD, [cx, 0, frontZ], 2)}
+      {slab(cutW, backD, [cx, 0, backZ], 3)}
+      {dividers.map((dx, i) => slab(dividerW, cutD, [cx + dx, 0, cz], 4 + i))}
+      {bowls.map((b, i) => (
+        <group key={'bowl' + i} position={[cx + b.x, T / 2, cz]}>
+          <SinkBasin w={b.w - 0.001} d={cutD - 0.001} depth={b.depth} color={sinkColorHex} roughness={sinkRoughness} metalness={sinkMetalness} />
+        </group>
+      ))}
+      {drainer && (
+        <group position={[cx + drainer.x, T / 2, cz]}>
+          <mesh position={[0, -0.001, 0]} castShadow receiveShadow>
+            <boxGeometry args={[drainer.w - 0.001, 0.006, cutD - 0.001]} />
+            {sinkMat}
+          </mesh>
+          {[-0.3, -0.15, 0, 0.15, 0.3].map(f => (
+            <mesh key={f} position={[f * drainer.w, 0.0025, 0]} castShadow>
+              <boxGeometry args={[0.008, 0.003, (cutD - 0.001) * 0.8]} />
+              {sinkMat}
+            </mesh>
+          ))}
+        </group>
+      )}
+      <SinkFaucet position={[cx + faucetX, T / 2, faucetZ]} />
     </group>
   )
 }
 
 // A glass door swings like any other door in open fronts mode; outside it the
 // door renders as-is.
-function GlassDoorOpening({ openMode, frontKey, hinge, doorW, frontZ, children }) {
-  if (!openMode) return children
+function GlassDoorOpening({ frontKey, hinge, doorW, frontZ, children }) {
+  if (frontKey == null || hinge == null) return children
   return <OpeningFront frontKey={frontKey} hinge={hinge} doorW={doorW} frontZ={frontZ}>{children}</OpeningFront>
 }
 
@@ -1291,7 +1309,6 @@ function GlassDoor({ W, H, D, numDoors, handlePosition, isWallCabinet, isTall = 
   const panelH = isGola ? (H - GAP * 2 + 0.025) : (H - GAP * 2)
   const doorGroupY = isGola ? -0.0125 : 0
   const pullY = -panelH / 2 + 0.01 + 0.006
-  const { enabled: openMode } = useContext(CabinetFrontsContext)
 
   return (
     <>
@@ -1299,7 +1316,7 @@ function GlassDoor({ W, H, D, numDoors, handlePosition, isWallCabinet, isTall = 
         const xOff = -W / 2 + doorW * i + doorW / 2
         return (
           <group key={i} position={[xOff, doorGroupY, 0]}>
-            <GlassDoorOpening openMode={openMode} frontKey={`g-${i}`} hinge={doorHinge(i, numDoors, hingeSide)} doorW={doorW} frontZ={frontZ}>
+            <GlassDoorOpening frontKey={`g-${i}`} hinge={doorHinge(i, numDoors, hingeSide)} doorW={doorW} frontZ={frontZ}>
             <mesh position={[0, panelH / 2 - FRAME_W / 2, frontZ - FRAME_T / 2]} castShadow>
               <boxGeometry args={[panelW, FRAME_W, FRAME_T]} />
               <meshPhysicalMaterial color={frameHex} roughness={frameMatProps.roughness} metalness={frameMatProps.metalness} clearcoat={frameMatProps.clearcoat} clearcoatRoughness={frameMatProps.clearcoatRoughness} envMapIntensity={frameMatProps.envMapIntensity} />
@@ -1588,38 +1605,34 @@ function FreestandingOvenAppliance({ W, H, D, finish = 'black' }) {
   )
 }
 
-function OvenTowerAppliance({ W, H, D, isDouble, baseHeight, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, finish = 'black' }) {
+function OvenTowerAppliance({ W, H, D, isDouble, shelves = { lower: 0, upper: 0 }, baseHeight, columns = 1, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, hingeSide = 'left', finish = 'black' }) {
   const { body: bodyColor, hardware, glass: doorGlass } = applianceFinish(finish)
+  const { enabled: openMode, openKeys } = useContext(CabinetFrontsContext)
+  const showInterior = openMode && openKeys.length > 0
   const matProps = getMaterialProps(frontMaterial)
-  const texEntry = frontMaterialCode ? textureMap[frontMaterialCode] : null
-  // Standard oven cavity: 595mm x 595mm, edge-to-edge on the cabinet (no
-  // left/right filler) with a small tolerance gap to the next cabinet.
   const edgeGap = 0.003
   const ovenW = W - edgeGap * 2
   const ovenH = 0.595
-  // Oven sits right on top of where the adjoining base cabinets' countertop
-  // lands (baseHeight, in the tower's own local frame — its box origin is
-  // already lifted by the leg height), so the oven "starts" at counter level
-  // instead of floating at an arbitrary fraction of the tower's height.
   const baseH = (baseHeight || 800) / 1000
   const stripT = 0.018
-  const stripZ = D / 2 + stripT / 2
   const doorZ0 = D / 2 + stripT + 0.002
   const doorZ1 = D / 2 + stripT + 0.0335
   const doorZ2 = D / 2 + stripT + 0.037
+  const ovenBottom = isDouble ? DOUBLE_OVEN_BOTTOM / 1000 : baseH
+  const ovenTop = ovenBottom + ovenH * (isDouble ? 2 : 1)
+  const front = { D, frontColor, frontMaterial, frontMaterialCode, textureMap, matProps, isWallCabinet: false, doorStyle: 'Push', hideHandle: true }
 
-  const frontPiece = (key, w, h, cx, cy) => texEntry ? (() => {
-    const physW = (texEntry.texture_physical_width_mm || 600) / 1000
-    const physH = (texEntry.texture_physical_height_mm || 600) / 1000
-    return (
-      <PhotoTexturedBox key={key} args={[w, h, stripT]} position={[cx, cy, stripZ]} castShadow receiveShadow
-        imageUrl={texEntry.texture_image} color={frontColor} matProps={matProps}
-        envMapIntensity={1.2} repeatU={w / physW} repeatV={h / physH} radius={0.001} />
-    )
-  })() : (
-    <SmartBox key={key} args={[w, h, stripT]} position={[cx, cy, stripZ]} castShadow receiveShadow
-      color={frontColor} materialName={frontMaterial} matProps={matProps} envMapIntensity={1.0} radius={0.001} />
-  )
+  const splitDoors = (key, h, cy) => {
+    if (h <= 0.01) return null
+    const count = Math.max(1, columns)
+    const slot = W / count
+    return Array.from({ length: count }, (_, i) => (
+      <DoorPanel key={`${key}-${i}`} {...front}
+        x={count === 1 ? 0 : -W / 2 + slot * (i + 0.5)} y={cy}
+        doorW={(count === 1 ? ovenW : slot - edgeGap) + 0.004} doorH={h}
+        frontKey={`ot-${key}-${i}`} hinge={doorHinge(i, count, hingeSide)} />
+    ))
+  }
 
   const ovenDoor = (key, cy, bandH) => ([
     <mesh key={key + '-body'} position={[0, cy, doorZ0]} castShadow>
@@ -1636,38 +1649,131 @@ function OvenTowerAppliance({ W, H, D, isDouble, baseHeight, frontColor, frontMa
     </mesh>,
   ])
 
-  let bands
-  if (isDouble) {
-    // Two 595mm-tall ovens stacked with no gap between them; the lower oven's
-    // bottom sits at DOUBLE_OVEN_BOTTOM (below countertop height, unlike the
-    // single-oven case), with the second oven stacked directly above it.
-    const b2Bottom = DOUBLE_OVEN_BOTTOM / 1000, b2Top = b2Bottom + ovenH, b2Center = (b2Top + b2Bottom) / 2, b2H = ovenH
-    const b1Bottom = b2Top, b1Top = b1Bottom + ovenH, b1Center = (b1Top + b1Bottom) / 2, b1H = ovenH
-    bands = (
-      <>
-        {frontPiece('top', ovenW, H - b1Top, 0, (b1Top + H) / 2)}
-        {frontPiece('bottom', ovenW, b2Bottom, 0, b2Bottom / 2)}
-        {ovenDoor('door1', b1Center, b1H)}
-        {ovenDoor('door2', b2Center, b2H)}
-      </>
-    )
-  } else {
-    const bandBottom = baseH, bandH = ovenH
-    const bandTop = bandBottom + bandH, bandCenter = (bandTop + bandBottom) / 2
-    bands = (
-      <>
-        {frontPiece('top', ovenW, H - bandTop, 0, (bandTop + H) / 2)}
-        {frontPiece('bottom', ovenW, bandBottom, 0, bandBottom / 2)}
-        {ovenDoor('door', bandCenter, bandH)}
-      </>
-    )
-  }
+  const carcassProps = { color: carcassColor, materialName: carcassMaterial, matProps: carcassMatProps }
+  const body = showInterior ? (
+    <>
+      {ovenBottom > 0.04 && <HollowGlassCarcass W={W} H={ovenBottom} D={D} {...carcassProps} shelfCount={shelves.lower} />}
+      <SmartBox args={[W, ovenTop - ovenBottom, D]} position={[0, (ovenBottom + ovenTop) / 2, 0]} castShadow receiveShadow
+        {...carcassProps} envMapIntensity={1.0} radius={0.001} />
+      {H - ovenTop > 0.04 && (
+        <group position={[0, ovenTop, 0]}>
+          <HollowGlassCarcass W={W} H={H - ovenTop} D={D} {...carcassProps} shelfCount={shelves.upper} />
+        </group>
+      )}
+    </>
+  ) : (
+    <SmartBox args={[W, H, D]} position={[0, H / 2, 0]} castShadow receiveShadow
+      {...carcassProps} envMapIntensity={1.0} radius={0.001} />
+  )
 
   return (
     <group>
-      <SmartBox args={[W, H, D]} position={[0, H / 2, 0]} castShadow receiveShadow
+      {body}
+      {splitDoors('top', H - ovenTop, (ovenTop + H) / 2)}
+      {splitDoors('bottom', ovenBottom, ovenBottom / 2)}
+      {isDouble ? (
+        <>
+          {ovenDoor('door1', ovenBottom + ovenH * 1.5, ovenH)}
+          {ovenDoor('door2', ovenBottom + ovenH / 2, ovenH)}
+        </>
+      ) : ovenDoor('door', ovenBottom + ovenH / 2, ovenH)}
+    </group>
+  )
+}
+
+function OvenMicroTowerAppliance({ cab, W, H, D, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, doorStyle, handlePosition, finish = 'black' }) {
+  const { body: bodyColor, hardware, glass: doorGlass } = applianceFinish(finish)
+  const spec = ovenMicroTowerSpec(cab)
+  const m = (mm) => mm / 1000
+  const matProps = getMaterialProps(frontMaterial)
+  const frontZ = D / 2 + 0.020
+  const front = { D, frontColor, frontMaterial, frontMaterialCode, textureMap, matProps, isWallCabinet: false }
+
+  const drawerH = m(spec.drawerH)
+  const grillH = m(spec.grillH)
+  const ovenBottom = m(spec.ovenBottom)
+  const ovenH = m(spec.ovenH)
+  const microBottom = m(spec.microBottom)
+  const microTop = m(spec.microTop)
+  const microClear = m(spec.microClearH)
+  const microW = m(spec.microW)
+  const sideW = m(spec.sideW)
+  const upperH = m(spec.upperH)
+  const applianceW = W - 0.006
+
+  const slots = Math.max(2, Math.floor((grillH - 0.012) / 0.008))
+  const ovenCy = ovenBottom + ovenH / 2
+  const microCy = microBottom + 0.018 + microClear / 2
+  const microFaceW = microW - 0.006
+  const microFaceH = Math.max(0.05, microClear - 0.004)
+  const windowW = microFaceW * 0.66
+  const T = 0.018
+  const solidH = microTop - T
+  const hollowH = H - solidH
+
+  return (
+    <group>
+      <SmartBox args={[W, solidH, D]} position={[0, solidH / 2, 0]} castShadow receiveShadow
         color={carcassColor} materialName={carcassMaterial} matProps={carcassMatProps} envMapIntensity={1.0} radius={0.001} />
-      {bands}
+      <group position={[0, solidH, 0]}>
+        <HollowGlassCarcass W={W} H={hollowH} D={D} color={carcassColor} materialName={carcassMaterial} matProps={carcassMatProps} shelfCount={shelfCountFor(cab)} />
+      </group>
+
+      <DoorPanel {...front} x={0} y={drawerH / 2} doorW={W} doorH={drawerH}
+        doorStyle={doorStyle === 'Gola' ? 'Push' : doorStyle} handlePosition="top" frontKey="omt-drawer" hinge="drawer" />
+
+      <group position={[0, drawerH + grillH / 2, frontZ - 0.006]}>
+        <mesh>
+          <boxGeometry args={[applianceW, Math.max(0.01, grillH - 0.004), 0.012]} />
+          <meshPhysicalMaterial color={bodyColor} metalness={0.6} roughness={0.35} />
+        </mesh>
+        {Array.from({ length: slots }, (_, i) => (
+          <mesh key={i} position={[0, -grillH / 2 + 0.006 + (i + 0.5) * ((grillH - 0.012) / slots), 0.0062]}>
+            <boxGeometry args={[applianceW - 0.03, 0.003, 0.001]} />
+            <meshStandardMaterial color="#0c0c0c" roughness={1} />
+          </mesh>
+        ))}
+      </group>
+
+      <mesh position={[0, ovenCy, frontZ - 0.013]} castShadow>
+        <boxGeometry args={[applianceW, ovenH - 0.004, 0.03]} />
+        <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
+      </mesh>
+      <mesh position={[0, ovenCy - 0.02, frontZ + 0.0025]}>
+        <boxGeometry args={[applianceW - 0.06, ovenH - 0.14, 0.002]} />
+        <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
+      </mesh>
+      <mesh position={[0, ovenCy + ovenH / 2 - 0.055, frontZ + 0.016]}>
+        <boxGeometry args={[applianceW * 0.75, 0.02, 0.025]} />
+        <meshPhysicalMaterial color={hardware} metalness={0.85} roughness={0.2} />
+      </mesh>
+
+      <mesh position={[0, microCy, frontZ - 0.013]} castShadow>
+        <boxGeometry args={[microFaceW, microFaceH, 0.03]} />
+        <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
+      </mesh>
+      <mesh position={[-microFaceW / 2 + 0.02 + windowW / 2, microCy, frontZ + 0.0025]}>
+        <boxGeometry args={[windowW, microFaceH - 0.05, 0.002]} />
+        <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
+      </mesh>
+      <mesh position={[microFaceW / 2 - (microFaceW - windowW - 0.04) / 2 - 0.01, microCy, frontZ + 0.0025]}>
+        <boxGeometry args={[Math.max(0.02, microFaceW - windowW - 0.06), microFaceH - 0.05, 0.002]} />
+        <meshStandardMaterial color="#151515" roughness={0.6} />
+      </mesh>
+
+      {spec.hasSides && [-1, 1].map(side => (
+        <DoorPanel key={side} {...front} x={side * (W / 2 - sideW / 2)} y={(microBottom + microTop) / 2}
+          doorW={sideW} doorH={microTop - microBottom} doorStyle="Push" hideHandle
+          frontKey={spec.sideMode === 'doors' ? `omt-side-${side}` : null}
+          hinge={spec.sideMode === 'doors' ? (side < 0 ? 'left' : 'right') : null} />
+      ))}
+
+      {[-1, 1].map(side => (
+        <DoorPanel key={`up${side}`} {...front} x={side * W / 4} y={microTop + upperH / 2}
+          doorW={W / 2} doorH={upperH} doorStyle={doorStyle === 'Gola' ? 'Push' : doorStyle}
+          handlePosition={handlePosition || 'bottom'}
+          frontKey={`omt-upper-${side}`} hinge={side < 0 ? 'left' : 'right'} />
+      ))}
     </group>
   )
 }
@@ -2060,7 +2166,50 @@ function ChimneyHood({ width = 900, ceilingHeight = 2800, mountHeight = 1480, fi
 
 
 // ---- LED strip light: real aluminum channel + frosted diffuser profile (18.6mm x 12.5mm outer, 15.2mm diffuser) ----
-function LEDStripLight({ length, rotation = [0, 0, 0], position = [0, 0, 0] }) {
+const LED_STRIP_LUMINANCE = 260
+
+function RecessedLEDStrip({ length, x, y, z, inward, withLight = false }) {
+  const lipW = 0.0186, lensW = 0.0152
+  return (
+    <group position={[x, y, z]}>
+      <mesh position={[inward * 0.0004, 0, 0]}>
+        <boxGeometry args={[0.0008, length, lipW]} />
+        <meshPhysicalMaterial color="#c8c8c8" metalness={0.75} roughness={0.35} />
+      </mesh>
+      <mesh position={[inward * 0.0009, 0, 0]}>
+        <boxGeometry args={[0.0004, Math.max(0.01, length - 0.002), lensW]} />
+        <meshStandardMaterial color="#fff4d6" emissive="#ffdb8a" emissiveIntensity={4.5} toneMapped={false} />
+      </mesh>
+      {withLight && (
+        <rectAreaLight position={[inward * 0.002, 0, 0]} rotation={[0, -inward * Math.PI / 2, 0]}
+          width={lensW} height={Math.max(0.01, length - 0.002)} color="#ffcb8a" intensity={LED_STRIP_LUMINANCE} />
+      )}
+    </group>
+  )
+}
+
+// A profile set into a groove on a wood shelf's underside: only its lip and
+// lens show, flush with the board (as RecessedLEDStrip is in the cabinet sides).
+// y is the shelf's underside; the strip runs along x and lights downward.
+function FlushShelfLEDStrip({ length, y, z }) {
+  const lipW = 0.0186, lensW = 0.0152
+  return (
+    <group position={[0, y, z]}>
+      <mesh position={[0, -0.0004, 0]}>
+        <boxGeometry args={[length, 0.0008, lipW]} />
+        <meshPhysicalMaterial color="#c8c8c8" metalness={0.75} roughness={0.35} />
+      </mesh>
+      <mesh position={[0, -0.0009, 0]}>
+        <boxGeometry args={[Math.max(0.01, length - 0.002), 0.0004, lensW]} />
+        <meshStandardMaterial color="#fff4d6" emissive="#ffdb8a" emissiveIntensity={4.5} toneMapped={false} />
+      </mesh>
+      <rectAreaLight position={[0, -0.002, 0]} rotation={[-Math.PI / 2, 0, 0]}
+        width={Math.max(0.01, length - 0.002)} height={lensW} color="#ffcb8a" intensity={LED_STRIP_LUMINANCE} />
+    </group>
+  )
+}
+
+function LEDStripLight({ length, rotation = [0, 0, 0], position = [0, 0, 0], withLight = true }) {
   const outerW = 0.0186, outerH = 0.0125, diffW = 0.0152, diffH = 0.003
   return (
     <group position={position} rotation={rotation}>
@@ -2068,21 +2217,16 @@ function LEDStripLight({ length, rotation = [0, 0, 0], position = [0, 0, 0] }) {
         <boxGeometry args={[outerW, outerH, length]} />
         <meshPhysicalMaterial color="#c8c8c8" metalness={0.75} roughness={0.35} />
       </mesh>
-      <mesh position={[0, outerH / 2 - diffH / 2 + 0.0005, 0]}>
+      <mesh position={[0, -(outerH / 2 - diffH / 2 + 0.0005), 0]}>
         <boxGeometry args={[diffW, diffH, Math.max(0.01, length - 0.002)]} />
         {/* toneMapped=false keeps this genuinely bright under ACES filmic tone mapping, which otherwise
             crushes emissive materials down to looking barely lit */}
         <meshStandardMaterial color="#fff4d6" emissive="#ffdb8a" emissiveIntensity={4.5} toneMapped={false} />
       </mesh>
-      {/* RectAreaLight didn't render visibly in this scene for unclear reasons
-          (no console error, just no light output) — reverted to point lights,
-          which are known to work. Spaced every ~150mm with a wide falloff radius
-          and gentle decay so adjacent lights overlap into as smooth a glow as
-          point lights can manage; still shows some beading on glossy surfaces. */}
-      {Array.from({ length: Math.max(1, Math.round(length / 0.15)) }).map((_, i, arr) => {
-        const t = arr.length === 1 ? 0 : (i / (arr.length - 1) - 0.5) * length
-        return <pointLight key={i} position={[0, outerH / 2, t]} color="#ffcb8a" intensity={1.1} distance={0.9} decay={1.5} />
-      })}
+      {withLight && (
+        <rectAreaLight position={[0, -outerH / 2 - 0.001, 0]} rotation={[-Math.PI / 2, 0, 0]}
+          width={diffW} height={Math.max(0.01, length - 0.002)} color="#ffcb8a" intensity={LED_STRIP_LUMINANCE} />
+      )}
     </group>
   )
 }
@@ -2132,6 +2276,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
   const applianceKind =
     cab.subtype === 'Fridge' ? 'fridge' :
     (cab.subtype === 'Oven Tower' || cab.subtype === 'Double Oven') ? 'ovenTower' :
+    isOvenMicroTower(cab) ? 'ovenMicro' :
     cab.subtype === 'Hob + Oven' ? 'hobOven' :
     (cab.category === 'wall' && cab.subtype === 'Appliance') ? 'hood' :
     cab.subtype === 'Freestanding Oven' ? 'freestandingOven' :
@@ -2187,9 +2332,15 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
       {applianceKind === 'fridge' ? (
         <FridgeAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
       ) : applianceKind === 'ovenTower' ? (
-        <OvenTowerAppliance W={W} H={H} D={D} isDouble={cab.subtype === 'Double Oven'} baseHeight={cab.baseHeight}
+        <OvenTowerAppliance W={W} H={H} D={D} isDouble={cab.subtype === 'Double Oven'} shelves={ovenTowerShelves(cab)} baseHeight={cab.baseHeight} columns={numDoors}
           frontColor={frontColor} frontMaterial={frontMaterial} frontMaterialCode={cab.frontMaterialCode} textureMap={textureMap}
-          carcassColor={carcassColor} carcassMaterial={carcassMaterial} carcassMatProps={carcassMatProps} finish={cab.applianceFinish} />
+          carcassColor={carcassColor} carcassMaterial={carcassMaterial} carcassMatProps={carcassMatProps}
+          hingeSide={cab.hingeSide || 'left'} finish={cab.applianceFinish} />
+      ) : applianceKind === 'ovenMicro' ? (
+        <OvenMicroTowerAppliance cab={cab} W={W} H={H} D={D}
+          frontColor={frontColor} frontMaterial={frontMaterial} frontMaterialCode={cab.frontMaterialCode} textureMap={textureMap}
+          carcassColor={carcassColor} carcassMaterial={carcassMaterial} carcassMatProps={carcassMatProps}
+          doorStyle={doorStyle} handlePosition={cab.handlePosition} finish={cab.applianceFinish} />
       ) : applianceKind === 'hobOven' ? (
         <HobOvenAppliance W={W} H={H} D={D}
           frontColor={frontColor} frontMaterial={frontMaterial} frontMaterialCode={cab.frontMaterialCode} textureMap={textureMap}
@@ -2216,7 +2367,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
       ) : (isGlass || cab.subtype === 'Open Shelf') ? (
         <HollowGlassCarcass W={W} H={H} D={D} color={boxColor} materialName={boxMaterial} matProps={boxMatProps} texEntry={boxTexEntry}
           shelfCount={shelfCountFor(cab)}
-          glassShelf={isGlass || cab.category === 'wall' || cab.subtype === 'Open Shelf'}
+          glassShelf={hasGlassShelves(cab)}
           isGola={isGlass && doorStyle === 'Gola' && isBase && !isShelf}
           backInset={hasBoxBoardBack(cab) ? OPEN_BOX_BACK_GAP / 1000 : 0} />
       ) : isNiche ? (
@@ -2271,7 +2422,8 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
               shelfCount={isDrawers ? 0 : shelfCountFor(cab)}
               isGola={doorStyle === 'Gola' && isBase}
               topRails={isBase}
-              openFront={isSinkCabinet} />
+              openFront={isSinkCabinet}
+              edge={{ color: frontColor, materialName: frontMaterial, matProps: getMaterialProps(frontMaterial), texEntry: cab.frontMaterialCode ? textureMap[cab.frontMaterialCode] || null : null }} />
           </group>
         )
       })() : doorStyle === 'Gola' && (isBase || isTall) && !isShelf ? (
@@ -2315,7 +2467,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
           <SkirtingBoard sides={cab.skirtingSides} W={W} D={D} legH={legH} skirtingMaterial={cab.skirtingMaterial} countertopMat={countertopMat} />
         </group>
       )}
-      {((isBase && !isShelf) || (cab.subtype === 'Filler' && cab.height === cab.baseHeight) || (cab.subtype === 'Open Shelf' && isBase)) && (
+      {hasCountertop(cab) && (
         // isPanel is only true here for the Filler branch: a filler has no leg-lifted
         // outer group of its own (showLegs is false for accessories), so SidePanelSlab
         // lifts the slab itself by panelLift (=legH) to land on the same leg height as
@@ -2327,10 +2479,9 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         // explicitly (it already has its own leg-lifted group, so no extra lift needed).
         <group position={[0, H + (isPanel ? panelLift : 0), 0]}>
           <Countertop W={W} D={D} material={countertopMat} thickness={countertopThickness / 1000}
-            sinkType={(cab.subtype === 'Sink' || cab.subtype === 'Single Sink') ? 'single' : cab.subtype === 'Double Sink' ? 'double' : null}
-            sinkColorHex={cab.sinkColorHex} sinkRoughness={cab.sinkRoughness} sinkMetalness={cab.sinkMetalness}
-            textureMap={textureMap} />
-          {cab.subtype === 'Hob + Oven' && (
+            {...sinkRenderProps(cab)}
+            textureMap={textureMap} overhang={countertopOverhang(cab)} />
+          {hasHob(cab) && (
             <group position={[0, countertopThickness / 1000, 0]}>
               <HobPlate W={W} D={D} />
             </group>
@@ -2358,16 +2509,38 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
           </group>
         )
       })()}
-      {cab.ledStripInterior && !isShelf && (() => {
+      {/* Open Shelf is in isShelf (no doors/fronts) but is a real open box with an
+          interior, so it must still get its LED strips -- the BOM already bills them. */}
+      {cab.ledStripInterior && (!isShelf || cab.subtype === 'Open Shelf') && (() => {
         const T = 0.018
-        const len = Math.max(0.05, H - T * 2 - 0.02)
-        const z = (-D / 2 + T) + 0.030
+        const len = Math.max(0.05, H - T * 2)
+        const z = -D / 2 + 0.058
         return (
           <>
-            <LEDStripLight length={len} rotation={[Math.PI / 2, 0, 0]} position={[W / 2 - T - 0.006, H / 2, z]} />
-            <LEDStripLight length={len} rotation={[Math.PI / 2, 0, 0]} position={[-W / 2 + T + 0.006, H / 2, z]} />
+            <RecessedLEDStrip length={len} x={W / 2 - T} y={H / 2} z={z} inward={-1} withLight />
+            <RecessedLEDStrip length={len} x={-W / 2 + T} y={H / 2} z={z} inward={1} withLight />
           </>
         )
+      })()}
+      {/* Shelf LEDs (open boxes), at the heights HollowGlassCarcass spaces the
+          shelves, 30mm behind the shelf front: set flush into a wood shelf's
+          underside (the CNC grooves it), surface-mounted under a glass one. */}
+      {cab.ledStripShelves && cab.subtype === 'Open Shelf' && (() => {
+        const T = 0.018
+        const n = shelfCountFor(cab)
+        const glass = hasGlassShelves(cab)
+        const shelfT = glass ? 0.008 : T
+        const usableH = H - T * 2
+        const backInset = hasBoxBoardBack(cab) ? OPEN_BOX_BACK_GAP / 1000 : 0
+        const shelfFront = backInset / 2 - 0.005 + (D - backInset - T - 0.01) / 2
+        const z = shelfFront - 0.030
+        const len = Math.max(0.05, W - T * 2 - 0.004)
+        return Array.from({ length: n }, (_, k) => {
+          const underside = T + (usableH * (k + 1)) / (n + 1) - shelfT / 2
+          return glass
+            ? <LEDStripLight key={`shelf-led-${k}`} length={Math.max(0.05, W - 0.04)} rotation={[0, Math.PI / 2, 0]} position={[0, underside - 0.0125 / 2, z]} />
+            : <FlushShelfLEDStrip key={`shelf-led-${k}`} length={len} y={underside} z={z} />
+        })
       })()}
       {cab.ledStripUnder && isWall && (
         <LEDStripLight length={Math.max(0.05, W - 0.04)} rotation={[0, Math.PI / 2, 0]}
@@ -2430,74 +2603,6 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
 // interpolated between the wall's own outerStart/outerEnd (from
 // computeWallBodies, the same corner math the 2D view uses) so both ends
 // land exactly on the shared corner point neighboring walls also use.
-const Wall3D = React.memo(function Wall3D({ wall, body, roomH = DEFAULT_ROOM_H, elements = [], wallIndex }) {
-  const x1 = px2m(wall.x1), z1 = px2m(wall.y1)
-  const x2 = px2m(wall.x2), z2 = px2m(wall.y2)
-  const len = Math.hypot(x2-x1, z2-z1)
-  const angle = Math.atan2(z2-z1, x2-x1)
-  const cx = (x1+x2)/2, cz = (z1+z2)/2
-  const T = getWallThickness(wall) / 1000
-  const dirX = (x2-x1)/len, dirZ = (z2-z1)/len
-  const localZAxisX = -dirZ, localZAxisZ = dirX
-
-  const toLocal = (worldX, worldZ) => {
-    const relX = worldX - cx, relZ = worldZ - cz
-    return { x: relX * dirX + relZ * dirZ, z: relX * localZAxisX + relZ * localZAxisZ }
-  }
-  const outerStartLocal = body?.outerStart ? toLocal(px2m(body.outerStart.x), px2m(body.outerStart.y)) : { x: -len / 2, z: T }
-  const outerEndLocal = body?.outerEnd ? toLocal(px2m(body.outerEnd.x), px2m(body.outerEnd.y)) : { x: len / 2, z: T }
-
-  const geometry = useMemo(() => {
-    const shape = new THREE.Shape()
-    shape.moveTo(-len/2, 0)
-    shape.lineTo(len/2, 0)
-    shape.lineTo(len/2, roomH)
-    shape.lineTo(-len/2, roomH)
-    shape.closePath()
-
-    elements
-      .filter(el => el.embeddedInWall && el.wallIndex === wallIndex && (el.type === 'window' || el.type === 'door'))
-      .forEach(el => {
-        const elX = el.x/1000, elZ = el.y/1000
-        const t = (elX - x1) * dirX + (elZ - z1) * dirZ
-        const localX = t - len/2
-        const W = el.w/1000
-        const H = (el.h || (el.type === 'window' ? 1200 : 2300)) / 1000
-        const yBottom = el.type === 'window' ? (el.elevation || 900)/1000 : 0
-        const yTop = yBottom + H
-        const margin = 0.01
-        const hole = new THREE.Path()
-        hole.moveTo(localX - W/2 + margin, yBottom + margin)
-        hole.lineTo(localX + W/2 - margin, yBottom + margin)
-        hole.lineTo(localX + W/2 - margin, yTop - margin)
-        hole.lineTo(localX - W/2 + margin, yTop - margin)
-        hole.closePath()
-        shape.holes.push(hole)
-      })
-
-    const geom = new THREE.ExtrudeGeometry(shape, { depth: Math.max(T, 0.02), bevelEnabled: false, steps: 1 })
-    const depth = Math.max(T, 0.02)
-    const eps = depth * 0.01
-    const pos = geom.attributes.position
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i)
-      if (Math.abs(vz - depth) > eps) continue
-      const frac = Math.min(1, Math.max(0, (vx - (-len / 2)) / len))
-      const newX = outerStartLocal.x + frac * (outerEndLocal.x - outerStartLocal.x)
-      const newZ = outerStartLocal.z + frac * (outerEndLocal.z - outerStartLocal.z)
-      pos.setXYZ(i, newX, vy, newZ)
-    }
-    pos.needsUpdate = true
-    geom.computeVertexNormals()
-    return geom
-  }, [len, roomH, T, elements, wallIndex, x1, z1, dirX, dirZ, outerStartLocal.x, outerStartLocal.z, outerEndLocal.x, outerEndLocal.z])
-
-  return (
-    <mesh position={[cx, 0, cz]} rotation={[0, -angle, 0]} geometry={geometry} castShadow receiveShadow>
-      <meshPhysicalMaterial color="#f0ece6" roughness={0.92} metalness={0} envMapIntensity={0.2} side={THREE.DoubleSide} />
-    </mesh>
-  )
-})
 
 // Solid treads+risers as one box per step (floor to that step's own top height --
 // see computeStairSteps), an optional nosing lip at each tread's front edge, and
@@ -2650,65 +2755,8 @@ const Stair3D = React.memo(function Stair3D({ stair, textureMap = {} }) {
   )
 })
 
-const WindowElement = React.memo(function WindowElement({ el }) {
-  const x = el.x/1000, z = el.y/1000
-  const W = el.w/1000, T = (el.wallThickness||120)/1000
-  const elev = (el.elevation||900)/1000, H = (el.h||1200)/1000
-  const angle = (el.wallAngle||0)*Math.PI/180
-  return (
-    <group position={[x, elev+H/2, z]} rotation={[0,-angle,0]}>
-      <mesh>
-        <boxGeometry args={[W-0.08, H-0.08, T+0.01]} />
-        <meshPhysicalMaterial color="#a8d8f0" transparent opacity={0.22} roughness={0} metalness={0.05} transmission={0.7} thickness={0.5} envMapIntensity={1.5} />
-      </mesh>
-      {[[0,H/2-0.02,0,[W,0.04,T+0.02]],[0,-H/2+0.02,0,[W,0.04,T+0.02]],[-W/2+0.02,0,0,[0.04,H,T+0.02]],[W/2-0.02,0,0,[0.04,H,T+0.02]],[0,0,0,[0.03,H-0.04,T+0.02]]].map(([fx,fy,fz,dims],i) => (
-        <mesh key={i} position={[fx,fy,fz]}><boxGeometry args={dims} /><meshStandardMaterial color="#e8e8e8" roughness={0.3} metalness={0.1} /></mesh>
-      ))}
-      <rectAreaLight width={W*0.9} height={H*0.9} intensity={4} color="#fff8f0" position={[0,0,-T]} rotation={[0,Math.PI,0]} />
-    </group>
-  )
-})
 
-const DoorElement = React.memo(function DoorElement({ el }) {
-  const x = el.x/1000, z = el.y/1000
-  const W = el.w/1000, T = (el.wallThickness||120)/1000
-  const H = (el.h||2300)/1000
-  const angle = (el.wallAngle||0)*Math.PI/180
-  return (
-    <group position={[x,H/2,z]} rotation={[0,-angle,0]}>
-      {[[-W/2+0.025,0,0,[0.05,H+0.05,T+0.02]],[W/2-0.025,0,0,[0.05,H+0.05,T+0.02]],[0,H/2,0,[W,0.05,T+0.02]]].map(([px,py,pz,dims],i) => (
-        <mesh key={i} position={[px,py,pz]}><boxGeometry args={dims} /><meshStandardMaterial color="#d0ccc8" roughness={0.5} /></mesh>
-      ))}
-      <mesh position={[0,0,T/2+0.022]} castShadow>
-        <boxGeometry args={[W-0.06,H-0.02,0.04]} />
-        <meshPhysicalMaterial color="#C8A070" roughness={0.55} metalness={0} clearcoat={0.2} clearcoatRoughness={0.3} />
-      </mesh>
-      <mesh position={[W/2-0.1,0,T/2+0.05]}>
-        <cylinderGeometry args={[0.007,0.007,0.12,8]} />
-        <meshPhysicalMaterial color="#c0c0c0" metalness={0.92} roughness={0.08} envMapIntensity={2} />
-      </mesh>
-    </group>
-  )
-})
 
-const OtherElement = React.memo(function OtherElement({ el, roomH = DEFAULT_ROOM_H }) {
-  const x = el.x/1000, z = el.y/1000
-  const elev = (el.elevation||1200)/1000
-  const rot = (el.rotation||0)*Math.PI/180
-  const colors = { electric:'#FFD700', water:'#4FC3F7', drain:'#90A4AE', gas:'#FF7043', column:'#9E9E9E' }
-  const color = colors[el.type]||'#888'
-  if (el.type==='column') return (
-    <mesh position={[x,roomH/2,z]} castShadow>
-      <boxGeometry args={[el.w/1000,roomH,el.h/1000]} />
-      <meshStandardMaterial color="#9E9E9E" roughness={0.8} />
-    </mesh>
-  )
-  return (
-    <group position={[x,elev,z]} rotation={[0,rot,0]}>
-      <mesh><cylinderGeometry args={[0.04,0.04,0.04,16]} /><meshStandardMaterial color={color} roughness={0.4} metalness={0.3} /></mesh>
-    </group>
-  )
-})
 
 // With frameloop="demand", R3F draws a new WebGL frame (full postprocessing
 // pass: SSAO, tone mapping, MSAA) any time a prop change touches the scene
@@ -2722,6 +2770,32 @@ const OtherElement = React.memo(function OtherElement({ el, roomH = DEFAULT_ROOM
 // hidden canvas's frameloop to 'never' so prop updates still keep the Three.js
 // scene graph correct (the reconciler applies them regardless of frameloop),
 // but no actual frame gets drawn until the tab is visible again.
+function PrecompileWhileHidden({ active, cabinets }) {
+  const { gl, scene, camera } = useThree()
+  useEffect(() => {
+    if (active || !gl.compileAsync || !gl.extensions.has('KHR_parallel_shader_compile')) return
+    let timer = null
+    let attempts = 0
+    let runs = 0
+    const tick = () => {
+      attempts++
+      if (scene.environment) {
+        const target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType })
+        const previous = gl.getRenderTarget()
+        gl.setRenderTarget(target)
+        gl.compileAsync(scene, camera).catch(() => {})
+        gl.setRenderTarget(previous)
+        target.dispose()
+        runs++
+      }
+      if (runs < 3 && attempts < 30) timer = setTimeout(tick, scene.environment ? 3000 : 1000)
+    }
+    timer = setTimeout(tick, 1500)
+    return () => clearTimeout(timer)
+  }, [active, cabinets, gl, scene, camera])
+  return null
+}
+
 function RedrawOnActivate({ active }) {
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
@@ -2825,6 +2899,32 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
   // Open fronts mode renders at 1x resolution without ambient occlusion, so the
   // extra panels of opened cabinets don't slow the view down.
   const lowRes = LOW_POWER || openMode
+  const aoPass = useRef(null)
+  const lowResRef = useRef(lowRes)
+  lowResRef.current = lowRes
+  useEffect(() => {
+    if (aoPass.current) aoPass.current.enabled = !lowRes
+  }, [lowRes])
+  const setAoPass = useCallback((pass) => {
+    aoPass.current = pass
+    if (pass) pass.enabled = !lowResRef.current
+  }, [])
+  const effects = useMemo(() => (
+    <EffectComposer enableNormalPass multisampling={LOW_POWER ? 0 : 4}>
+      <N8AO ref={setAoPass} aoRadius={0.35} distanceFalloff={1.0} intensity={2.2} aoSamples={16} denoiseSamples={4} denoiseRadius={12} color="#0a0603" halfRes />
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+    </EffectComposer>
+  ), [])
+  const contactShadows = useMemo(() => (
+    <ContactShadows
+      name={shadowFingerprint}
+      frames={1}
+      position={[cx, 0.004, cz]}
+      width={span + 4} height={span + 4}
+      far={2.5} blur={6} opacity={0.5}
+      resolution={512} color="#150800"
+    />
+  ), [shadowFingerprint, cx, cz, span])
 
   return (
     <div style={{width:'100%',height:'calc(100vh - 180px)',borderRadius:12,overflow:'hidden',border:'1px solid #ddd',position:'relative'}}>
@@ -2850,8 +2950,8 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
           {t('kitchenPlannerModule.openFrontsHint', { count: MAX_OPEN_CABINETS })}
         </div>
       )}
-      <Canvas shadows
-        dpr={openMode ? 1 : LOW_POWER ? [1, 1.5] : [1, 2]}
+      <Canvas shadows="percentage"
+        dpr={openMode ? 1 : LOW_POWER ? [1, 1.25] : [1, 1.5]}
         onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setContextLost(true) })}
         frameloop={active ? 'demand' : 'never'}
         camera={{position:[cx+span*0.8,span*1.2,cz+span*1.8],fov:45}}
@@ -2872,6 +2972,7 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
         // one-off hack.
         performance={{ min: 0.5 }}>
         <RedrawOnActivate active={active} />
+        <PrecompileWhileHidden active={active} cabinets={cabinets} />
         <ShadowMapOnDemand cabinets={cabinets} walls={walls} stairs={stairs} room={room} />
         <AdaptiveDpr pixelated />
         <AdaptiveEvents />
@@ -2914,14 +3015,7 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
 
         {/* --- Contact shadows: soft ground shadow under all cabinets ---
             key+frames={1}: render once per actual layout change, not every frame. */}
-        <ContactShadows
-          key={shadowFingerprint}
-          frames={1}
-          position={[cx, 0.004, cz]}
-          width={span + 4} height={span + 4}
-          far={2.5} blur={6} opacity={0.5}
-          resolution={512} color="#150800"
-        />
+        {contactShadows}
 
         {/* Self-hosted apartment HDRI (warm indoor reflections) — drei's preset="apartment"
             fetches this same file from raw.githubusercontent.com at runtime, which is prone
@@ -2929,16 +3023,7 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
         <Environment files="/lebombo_1k.hdr" intensity={0.6} />
 
         <OrbitControls target={[cx,0.9,cz]} minPolarAngle={0.05} maxPolarAngle={Math.PI/1.8} minDistance={0.5} maxDistance={35} enableDamping dampingFactor={0.05} />
-        {lowRes ? (
-          <EffectComposer multisampling={0}>
-            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-          </EffectComposer>
-        ) : (
-          <EffectComposer enableNormalPass multisampling={4}>
-            <N8AO aoRadius={0.35} distanceFalloff={1.0} intensity={2.2} aoSamples={16} denoiseSamples={4} denoiseRadius={12} color="#0a0603" halfRes />
-            <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
-          </EffectComposer>
-        )}
+        {effects}
 
       </Canvas>
     </div>

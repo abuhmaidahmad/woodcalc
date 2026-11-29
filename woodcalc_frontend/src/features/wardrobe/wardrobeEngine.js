@@ -1,6 +1,7 @@
 import { MACHINING_CONFIG } from '../kitchen_planner/machining/config'
 import { getHingeCount } from '../kitchen_planner/formulaEngine'
 import { createKit, opList } from './wardrobeMachining'
+import { slidingStyle, slidingSpec, doorLayout } from './slidingDoors'
 
 export const ZONE_TYPES = ['shelves', 'hang', 'hang2', 'drawers', 'open']
 export const PRESET_IDS = ['longHang', 'doubleHang', 'shelves', 'hangDrawers', 'shelvesDrawers']
@@ -39,6 +40,7 @@ export const PART_NAMES_AR = {
   'Shelf': 'رف متحرك',
   'Door': 'باب',
   'Sliding door': 'باب جرار',
+  'Sliding door panel': 'حشوة باب جرار',
   'Drawer spacer': 'تسميكة',
   'Drawer front': 'وجه درج',
   'Drawer side': 'جانب درج',
@@ -48,7 +50,12 @@ export const PART_NAMES_AR = {
   'Filler': 'سدة',
   'Top filler': 'سدة علوية',
   'Cover panel': 'لوح تغطية',
+  'Fixed front': 'لوح أمامي ثابت',
   'Island top': 'سطح الجزيرة',
+  'Mirror': 'مرآة',
+  'Desk top': 'سطح التسريحة',
+  'Desk end panel': 'جانب التسريحة',
+  'Desk modesty panel': 'لوح خلفي للتسريحة',
 }
 
 const r1 = (n) => Math.round(n * 10) / 10
@@ -168,6 +175,38 @@ export function confirmatPerJoint(L) {
 }
 
 export const MAX_DOORS_PER_SECTION = 2
+export const FRONT_ITEM_TYPES = ['door', 'fixed', 'open']
+
+export function hasCustomFronts(section) {
+  return Array.isArray(section?.fronts) && section.fronts.length > 0
+}
+
+export function resolveFrontRows(fronts, bodyH) {
+  const rows = fronts.map((r) => ({ ...r, items: (Array.isArray(r.items) && r.items.length ? r.items : [{ type: 'door' }]).slice(0, MAX_DOORS_PER_SECTION) }))
+  let fill = rows.findIndex((r) => r.h == null || r.h === '')
+  if (fill < 0) fill = rows.length - 1
+  const fixedSum = rows.reduce((a, r, i) => a + (i === fill ? 0 : Math.max(0, num(r.h))), 0)
+  const fillH = bodyH - fixedSum
+  let y = 0
+  const out = rows.map((r, i) => ({ ...r, h: r1(i === fill ? Math.max(0, fillH) : Math.max(0, num(r.h))), fill: i === fill }))
+  for (let i = out.length - 1; i >= 0; i--) {
+    out[i].bottom = r1(y)
+    y += out[i].h
+  }
+  return { rows: out, overflow: fillH < 0, fixedSum: r1(fixedSum) }
+}
+
+export function frontItemHinge(items, k) {
+  if (items.length === 2) return k === 0 ? 'left' : 'right'
+  return items[k]?.hinge === 'right' ? 'right' : 'left'
+}
+
+export function rowsFromZones(zones, bodyH, T) {
+  const cuts = zones.slice(0, -1).map((z) => r1(z.bottom + T - T / 2)).sort((a, b) => a - b)
+  const edges = [0, ...cuts, bodyH]
+  const hs = edges.slice(1).map((e, i) => r1(e - edges[i])).reverse()
+  return hs.map((h, i) => ({ h: i === 0 ? null : h, items: [{ type: 'door' }] }))
+}
 
 export function hingedDoorCount(section, w, std) {
   const forced = Math.round(num(section.doors))
@@ -276,6 +315,7 @@ export function summarizeParts(parts, std) {
   const matMap = new Map()
   const edgeMap = new Map()
   parts.forEach((p) => {
+    if (p.material === 'Mirror') return
     const mk = `${p.material}|${p.T}`
     const m = matMap.get(mk) || { material: p.material, T: p.T, areaM2: 0 }
     m.areaM2 += (p.qty * p.L * p.W) / 1e6
@@ -383,21 +423,27 @@ export function computeWardrobe(design, std) {
   const widthSum = r1(widths.reduce((a, w) => a + w, 0))
   if (Math.abs(widthSum - cw) > 0.5) warn('widthMismatch', { sum: widthSum, total: cw }, 'error')
 
-  const carcass = (section, si, x, w, y0, h, loft) => {
+  const carcass = (section, si, x, w, y0, h, loft, splitSides = false) => {
     const innerW = w - 2 * T
     const side = kit.wall(y0, h)
+    const rightSide = splitSides ? kit.wall(y0, h) : side
     const topOps = opList()
     const bottomOps = opList()
-    part({ name: 'Side', L: h, W: D, T, qty: 2, material: 'Carcass', edges: 'F', section, loft, ops: side.ops })
+    if (splitSides) {
+      ;[side, rightSide].forEach((sw) => part({ name: 'Side', L: h, W: D, T, qty: 1, material: 'Carcass', edges: 'F', section, loft, ops: sw.ops }))
+    } else {
+      part({ name: 'Side', L: h, W: D, T, qty: 2, material: 'Carcass', edges: 'F', section, loft, ops: side.ops })
+    }
     part({ name: 'Top', L: innerW, W: D, T, qty: 1, material: 'Carcass', edges: 'F', section, loft, ops: topOps })
     part({ name: 'Bottom', L: innerW, W: D, T, qty: 1, material: 'Carcass', edges: 'F', section, loft, ops: bottomOps })
     part({ name: 'Back', L: h - 2 * T + backGrow, W: innerW + backGrow, T: std.backT, qty: 1, material: 'Back', edges: '', section, loft })
     ;[[topOps, y0 + h - T / 2], [bottomOps, y0 + T / 2]].forEach(([ops, absY]) => {
-      ;['LEFT', 'RIGHT'].forEach((end) => kit.join(side, 'TOP', ops, end, { absY, frontZ: D, panelDepth: D, panelLength: innerW }))
+      ;['LEFT', 'RIGHT'].forEach((end) => kit.join(end === 'LEFT' ? side : rightSide, 'TOP', ops, end, { absY, frontZ: D, panelDepth: D, panelLength: innerW }))
       kit.backGroove(ops, innerW)
     })
     kit.backGroove(side.ops, h)
-    bayWalls(loft)[si] = { left: { w: side, face: 'TOP' }, right: { w: side, face: 'TOP' } }
+    if (splitSides) kit.backGroove(rightSide.ops, h)
+    bayWalls(loft)[si] = { left: { w: side, face: 'TOP' }, right: { w: rightSide, face: 'TOP' } }
     box({ kind: 'carcass', x, y: y0, z: 0, w: T, h, d: D })
     box({ kind: 'carcass', x: x + w - T, y: y0, z: 0, w: T, h, d: D })
     box({ kind: 'carcass', x: x + T, y: y0, z: 0, w: innerW, h: T, d: D })
@@ -546,7 +592,53 @@ export function computeWardrobe(design, std) {
     })
   }
 
-  const hingedDoors = (section, si, x, w, y0, h, n, loft) => {
+  const customFronts = (section, si, x, w, fronts, zones) => {
+    const y0 = std.plinthH
+    const { rows, overflow, fixedSum } = resolveFrontRows(fronts, bodyH)
+    if (overflow) warn('frontsTooTall', { section, h: fixedSum, max: r1(bodyH) }, 'error')
+    const walls = bayWalls(false)[si]
+    const hingeShift = shared && si % 2 === 1 ? std.hingeStagger : 0
+    const base = y0 + T
+    const supports = [[y0, y0 + T], [y0 + bodyH - T, y0 + bodyH]]
+      .concat(zones.slice(0, -1).map((z) => [base + z.bottom - T, base + z.bottom]))
+    const supported = (edge) => supports.some(([a, b]) => edge >= a - std.doorGap - 0.01 && edge <= b + std.doorGap + 0.01)
+    let doors = 0
+    let fixed = 0
+    rows.forEach((row, ri) => {
+      if (row.h < std.minFrontH) warn('frontRowTooSmall', { section, h: row.h, min: std.minFrontH })
+      const n = row.items.length
+      const itemW = w / n - std.doorGap
+      const itemH = row.h - std.doorGap
+      const rowBottom = y0 + row.bottom
+      if (itemH <= 0 || itemW <= 0) return
+      row.items.forEach((item, k) => {
+        const gx = x + k * (w / n) + std.doorGap / 2
+        const gy = rowBottom + std.doorGap / 2
+        if (item.type === 'door') {
+          const hinge = frontItemHinge(row.items, k)
+          doors += 1
+          if (itemW > std.maxDoorW) warn('doorTooWide', { section, w: r1(itemW), max: std.maxDoorW })
+          addHw('hinge', getHingeCount(itemH))
+          addHw('handle', 1)
+          const ops = opList()
+          const wl = hinge === 'left' ? walls.left : walls.right
+          const centres = kit.hingeCentres(itemH, gy, base, hingeShift, sectionGrid(si))
+          kit.hingeCups(ops, centres, gy, itemW, hinge)
+          part({ name: 'Door', L: itemH, W: itemW, T: FT, qty: 1, material: 'Front', edges: EDGE_ALL, section, loft: false, ops, face: 'BOTTOM' })
+          if (wl) centres.forEach((c) => kit.hingePlate(wl.w, wl.face, c))
+          box({ kind: 'door', section: si, loft: false, hinge, row: ri, x: gx, y: gy, z: D, w: r1(itemW), h: r1(itemH), d: FT })
+        } else if (item.type === 'fixed') {
+          fixed += 1
+          part({ name: 'Fixed front', L: itemH, W: itemW, T: FT, qty: 1, material: 'Front', edges: EDGE_ALL, section, loft: false })
+          if (!supported(rowBottom) && !supported(rowBottom + row.h)) warn('fixedFrontNoSupport', { section, h: r1(row.h) })
+          box({ kind: 'fixedFront', section: si, loft: false, row: ri, x: gx, y: gy, z: D, w: r1(itemW), h: r1(itemH), d: FT })
+        }
+      })
+    })
+    return { doors, fixed }
+  }
+
+  const hingedDoors = (section, si, x, w, y0, h, n, loft, singleHinge = 'left') => {
     const doorW = w / n - std.doorGap
     const doorH = h - std.doorGap
     if (!loft && doorW > std.maxDoorW) warn('doorTooWide', { section, w: r1(doorW), max: std.maxDoorW })
@@ -555,7 +647,7 @@ export function computeWardrobe(design, std) {
     const walls = bayWalls(loft)[si]
     const doorBottom = y0 + std.doorGap / 2
     const hingeShift = shared && si % 2 === 1 ? std.hingeStagger : 0
-    const sideOf = (k) => (n === 1 ? 'left' : k < n / 2 ? 'left' : 'right')
+    const sideOf = (k) => (n === 1 ? singleHinge : k < n / 2 ? 'left' : 'right')
     ;['left', 'right'].forEach((side) => {
       const ks = Array.from({ length: n }, (_, k) => k).filter((k) => sideOf(k) === side)
       if (!ks.length) return
@@ -590,7 +682,8 @@ export function computeWardrobe(design, std) {
     if (w < std.minSectionW) warn('sectionTooNarrow', { section, w, min: std.minSectionW }, 'error')
     if (w > std.maxSectionW) warn('sectionTooWide', { section, w, max: std.maxSectionW })
     if (innerW > std.maxShelfSpan) warn('shelfSpan', { section, w: r1(innerW), max: std.maxShelfSpan })
-    if (!shared) carcass(section, si, x, w, std.plinthH, bodyH, false)
+    const splitSides = hasCustomFronts(s) || s.hinge != null
+    if (!shared) carcass(section, si, x, w, std.plinthH, bodyH, false, splitSides)
 
     const { zones, autoH } = resolveZones(s.zones, innerH, std)
     if (autoH < 100) warn('zonesOverflow', { section, h: autoH }, autoH < 0 ? 'error' : 'warn')
@@ -687,40 +780,76 @@ export function computeWardrobe(design, std) {
     })
 
     let doors = 0
-    if (hinged) {
+    let fixedFronts = 0
+    const singleHinge = s.hinge === 'right' ? 'right' : 'left'
+    if (hinged && hasCustomFronts(s)) {
+      const out = customFronts(section, si, x, w, s.fronts, zones)
+      doors = out.doors
+      fixedFronts = out.fixed
+    } else if (hinged) {
       doors = hingedDoorCount(s, w, std)
-      hingedDoors(section, si, x, w, std.plinthH, bodyH, doors, false)
+      hingedDoors(section, si, x, w, std.plinthH, bodyH, doors, false, singleHinge)
     }
     let loftDoors = 0
     if (loftH > 0) {
-      if (!shared) carcass(section, si, x, w, std.plinthH + bodyH, loftH, true)
+      if (!shared) carcass(section, si, x, w, std.plinthH + bodyH, loftH, true, splitSides)
       if (design.doorType !== 'none') {
-        loftDoors = hinged ? doors : hingedDoorCount({}, w, std)
-        hingedDoors(section, si, x, w, std.plinthH + bodyH, loftH, loftDoors, true)
+        loftDoors = hinged ? hingedDoorCount(s, w, std) : hingedDoorCount({}, w, std)
+        hingedDoors(section, si, x, w, std.plinthH + bodyH, loftH, loftDoors, true, singleHinge)
       }
     }
     if (!shared) addHw('leg', std.legsPerSection)
-    sectionsOut.push({ section, w: r1(w), x: r1(x), bayX: left, innerW: r1(innerW), zones, doors, loftDoors, autoH })
+    sectionsOut.push({ section, w: r1(w), x: r1(x), bayX: left, innerW: r1(innerW), zones, doors, loftDoors, autoH, ...(fixedFronts ? { fixedFronts } : {}) })
   })
   if (shared) addHw('leg', Math.ceil(std.legsPerSection / 2) * (design.sections.length + 1 + doubles.length))
 
   let slidingCount = 0
   const bought = []
+  let doorMirrorM2 = 0
   if (sliding) {
     const opening = cw - 2 * T
     const overlapW = num(std.slidingOverlap)
     const maxW = num(std.slidingMaxDoorW)
-    const forced = Math.round(num(design.slidingDoors))
+    const forced = Math.round(num(design.slidingDoorCount))
     const n = forced >= 2 ? forced : slidingDoorCount(opening, std)
     slidingCount = n
     const doorW = slidingDoorWidth(opening, n, overlapW)
     const doorH = bodyH - std.slidingHDeduction
-    const wide = doorW > maxW + 0.01
+    const sd = slidingSpec(design)
+    const layouts = Array.from({ length: n }, (_, k) => doorLayout(slidingStyle(design, k), doorW, doorH, sd, std))
     if (doorH > num(std.slidingMaxDoorH) + 0.01) warn('slidingDoorTooTall', { h: r1(doorH), max: std.slidingMaxDoorH })
-    if (wide) warn('slidingDoorWide', { w: r1(doorW), max: maxW })
-    bought.push({ key: 'slidingDoor', W: r1(doorW), H: r1(doorH), qty: n, wide, unit: num(wide ? std.slidingWideDoorPrice : std.slidingDoorPrice) })
-    if (design.slidingMirror) {
-      bought.push({ key: 'slidingMirror', W: r1(doorW), H: r1(doorH), qty: n, areaM2: Math.round((n * doorW * doorH) / 1e4) / 100, unit: num(std.slidingMirrorPriceM2) })
+    if (sd.supply === 'bought') {
+      const wide = doorW > maxW + 0.01
+      if (wide) warn('slidingDoorWide', { w: r1(doorW), max: maxW })
+      const unit = num(wide ? std.slidingWideDoorPrice : std.slidingDoorPrice)
+      const byStyle = new Map()
+      layouts.forEach((l, k) => {
+        const style = slidingStyle(design, k)
+        byStyle.set(style, (byStyle.get(style) || 0) + 1)
+      })
+      byStyle.forEach((qty, style) => bought.push({ key: 'slidingDoor', style, W: r1(doorW), H: r1(doorH), qty, wide, unit }))
+      const mirrorArea = layouts.reduce((a, l) => a + l.panels.filter((p) => p.kind === 'mirror' && p.h > 0).reduce((b, p) => b + p.h * l.insertW, 0), 0)
+      const mirrorDoors = layouts.filter((l) => l.panels.some((p) => p.kind === 'mirror')).length
+      if (mirrorArea > 0) bought.push({ key: 'slidingMirror', W: r1(doorW), H: r1(doorH), qty: mirrorDoors, areaM2: Math.round(mirrorArea / 1e4) / 100, unit: num(std.slidingMirrorPriceM2) })
+      layouts.forEach((l) => { if (l.mid != null && l.mid <= 0) warn('slidingMirrorTooSmall', { h: l.mid }) })
+    } else {
+      if (doorW > maxW + 0.01) warn('slidingDoorTooWide', { w: r1(doorW), max: maxW })
+      const plain = layouts.filter((l) => !l.framed).length
+      part({ name: 'Sliding door', L: doorH, W: doorW, T: FT, qty: plain, material: 'Front', edges: EDGE_ALL, section: 'ALL' })
+      layouts.forEach((l) => {
+        if (!l.framed) return
+        addHw('slidingFrameM', l.frameM)
+        l.panels.forEach((p) => {
+          if (p.kind === 'mirror') {
+            part({ name: 'Mirror', L: p.h, W: l.insertW, T: std.mirrorT, qty: 1, material: 'Mirror', edges: '', section: 'ALL' })
+            if (p.h > 0 && l.insertW > 0) doorMirrorM2 += (p.h * l.insertW) / 1e6
+          } else {
+            part({ name: 'Sliding door panel', L: p.h, W: l.insertW, T: std.slidingInsertT, qty: 1, material: 'Front', edges: '', section: 'ALL' })
+          }
+        })
+        if (l.mid != null && l.mid <= 0) warn('slidingMirrorTooSmall', { h: l.mid })
+      })
+      addHw('slidingKit', n)
     }
     addHw('slidingTrack', 2)
     if (slidingCover) {
@@ -733,7 +862,8 @@ export function computeWardrobe(design, std) {
     for (let k = 0; k < n; k++) {
       const backTrack = k % 2 === 0
       const openDx = backTrack ? (k < n - 1 ? step : -step) : 0
-      box({ kind: 'slidingDoor', x: T + k * step, y: std.plinthH + std.slidingHDeduction / 2, z: backTrack ? zBack : zFront, w: r1(doorW), h: r1(doorH), d: FT, openDx })
+      const l = layouts[k]
+      box({ kind: 'slidingDoor', x: T + k * step, y: std.plinthH + std.slidingHDeduction / 2, z: backTrack ? zBack : zFront, w: r1(doorW), h: r1(doorH), d: FT, openDx, ...(l.framed ? { style: slidingStyle(design, k), frame: num(std.slidingFrameDeduct), panels: l.panels, transoms: l.transoms, rail: num(std.slidingTransomH) } : {}) })
     }
   }
 
@@ -757,6 +887,15 @@ export function computeWardrobe(design, std) {
   }
 
   addHw('confirmat', kit.counter.screws)
+  const doorCount = sectionsOut.reduce((a, s) => a + s.doors + s.loftDoors, 0) + slidingCount
+  const acc = design.accessories || {}
+  if (acc.led) addHw('ledMeters', (cw / 1000) * Math.max(1, Math.round(num(acc.ledRows, 1))))
+  if (acc.doorSensors) addHw('doorSensor', doorCount)
+  const mirrors = Array.isArray(acc.mirrors) ? acc.mirrors : []
+  mirrors.forEach((m) => part({ name: 'Mirror', L: num(m.h), W: num(m.w), T: std.mirrorT, qty: 1, material: 'Mirror', edges: '', section: 'ALL' }))
+  const mirrorM2 = mirrors.reduce((a, m) => a + (num(m.h) * num(m.w)) / 1e6, 0) + doorMirrorM2
+  if (mirrorM2 > 0) hardware.mirrorM2 = Math.round(mirrorM2 * 100) / 100
+
   const parts = aggregate(rawParts).map((p) => ({ ...p, nameAr: PART_NAMES_AR[p.name] || '' }))
   const { materials, edgeBanding } = summarizeParts(parts, std)
   if (railMm > 0) hardware.railMeters = Math.round(railMm / 100) / 10
@@ -770,16 +909,17 @@ export function computeWardrobe(design, std) {
     loftH,
     usableDepth: r1(usableDepth),
     sectionCount: design.sections.length,
-    doorCount: sectionsOut.reduce((a, s) => a + s.doors + s.loftDoors, 0) + slidingCount,
+    doorCount,
+    fixedFrontCount: sectionsOut.reduce((a, s) => a + (s.fixedFronts || 0), 0),
     partCount: parts.reduce((a, p) => a + p.qty, 0),
   }
 
   return { parts, rawParts, hardware, bought, geometry, warnings, summary, sections: sectionsOut, materials, edgeBanding }
 }
 
-export function cutListCsv(result, partLabel = (p) => p.name) {
+export function cutListCsv(result, partLabel = (p) => p.name, materialLabel = (p) => p.material) {
   const rows = [['#', 'Part', 'Arabic', 'Section', 'L', 'W', 'T', 'Qty', 'Material', 'Edges']]
-  result.parts.forEach((p, i) => rows.push([i + 1, partLabel(p), p.nameAr, p.sections.join(' ') + (p.loft ? ' loft' : ''), p.L, p.W, p.T, p.qty, p.material, p.edges]))
+  result.parts.forEach((p, i) => rows.push([i + 1, partLabel(p), p.nameAr, p.sections.join(' ') + (p.loft ? ' loft' : ''), p.L, p.W, p.T, p.qty, materialLabel(p), p.edges]))
   return rows.map((r) => r.map((c) => {
     const s = String(c ?? '')
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s

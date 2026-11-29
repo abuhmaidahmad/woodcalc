@@ -1,6 +1,8 @@
 import React, { useState, useMemo, useEffect } from 'react'
-import { calculateCabinet, cabinetBadges, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, panelFace, edgeBandingByMaterialMm, flatPieceEdgeBanding, glassShelfSpec, getCompanyGlassDoor } from './formulaEngine'
-import { useCompanyStandards } from '../../api/companySettings'
+import { countertopRunMm } from './countertopOverhang'
+import { calculateCabinet, cabinetBadges, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, panelFace, edgeBandingByMaterialMm, flatPieceEdgeBanding, glassShelfSpec, ledStripMetersFor, getCompanyGlassDoor, resolveDrawerMaterials } from './formulaEngine'
+import { useCompanyStandards, useProductionPricing, useCompanyBranding } from '../../api/companySettings'
+import { ASSEMBLY_CATEGORIES, normalizeProductionPricing, cuttingCost, assemblyCost, assemblyCategory } from './productionPricing'
 import { useTranslation } from '../../i18n/LanguageContext'
 
 const ACCENT = '#C8902A'
@@ -25,17 +27,27 @@ const DEFAULT_PRICES = {
   back_screw_pc:     0.05,  // per piece
   handle_pc:         3.50,  // per handle
   soft_close_pc:     2.00,  // tip-on per piece
-  machining_cab:    15.00,  // CNC machining per cabinet
-  labor_cab:        20.00,  // labor per cabinet
+  vent_grille_pc:    3.55,
+  led_strip_m:       8.00,  // LED strip lighting per meter: aluminium profile + diffuser + strip
+  skirting_pvc_m:    3.50,
+  skirting_elbow_pc: 1.50,
   countertop_lm:    85.00,  // per linear meter (installed)
   electric_point:   25.00,  // per electrical point
   delivery:         30.00,  // flat delivery fee
   installation_cab:  8.00,  // installation per cabinet
 }
+// Cutting & edge banding, assembly and overhead are company settings now (see
+// productionPricing.js). Proposals saved before that still carry machining_cab /
+// labor_cab in their prices -- harmless, nothing reads them any more.
 
 const USD_RATE = 0.71  // 1 JD = x USD (editable)
 
-const ZERO_COST = { materialCost: 0, hardwareCost: 0, machiningCost: 0, laborCost: 0, total: 0, breakdown: [] }
+const ZERO_COST = { materialCost: 0, hardwareCost: 0, total: 0, breakdown: [], cutParts: [] }
+
+// A cut board part's area, attributed to the catalog material it's cut from (or,
+// with no catalog material, the generic board type's price key) -- summed per
+// material to count the boards that cutting & edge banding is charged on.
+const cutPart = (code, genericKey, m2) => ({ code: code || null, genericKey, m2 })
 
 function boardMatKey(material) {
   return material?.toLowerCase().includes('plywood') ? 'sheet18_ply_m2'
@@ -100,6 +112,17 @@ function materialPricePerLm(code, materialsMap, fallback) {
 // KitchenPlanner3D's Cabinet component uses to decide whether to render one
 // ((isBase && !isShelf) || a base-height Filler), so the quoted linear meters
 // always match what's visually sitting on top of the design.
+// The board a proposal line is made of, for its Material column: flat pieces
+// (side panels, fillers, panels) and open boxes / glass-door cabinets whose Box
+// Color is the front material are all front board; everything else is listed
+// under its carcass material.
+export function proposalMaterialName(cab) {
+  const front = cab.frontMaterialName || cab.frontColor
+  const allFront = !isCarcassCabinet(cab) && !APPLIANCE_SUBTYPES.includes(cab.subtype)
+    || (['Open Shelf', 'Glass Door'].includes(cab.subtype) && cab.openBoxMaterialSource === 'front')
+  return (allFront && front) || cab.carcassMaterialName || cab.material
+}
+
 function hasCountertop(cab) {
   const isBase  = cab.category === 'base' || cab.category === 'vanity' || cab.category === 'corner' || cab.subtype === 'Freestanding Dishwasher'
   const isShelf = cab.subtype === 'Shelf' || cab.subtype === 'Open Shelf' || cab.subtype === 'Filler' || cab.subtype === 'Panel' || cab.subtype === 'Toe Kick'
@@ -120,6 +143,7 @@ function priceFlatPiece(cab, prices, materialsMap, t) {
     { label: t('proposalTab.breakdownPieceBoard'), qty: m2.toFixed(3) + ' ' + t('proposalTab.unitM2'), unit: pricePerM2, cost: boardCost },
   ]
   let materialCost = boardCost
+  const cutParts = [cutPart(cab.frontMaterialCode, boardMatKey(cab.material), m2)]
 
   // Fillers and Side Panels are banded all round in the front color, matching
   // the master cut list (flatPieceEdgeBanding).
@@ -145,9 +169,10 @@ function priceFlatPiece(cab, prices, materialsMap, t) {
       { label: t('proposalTab.breakdownFillerCleatEdge'), qty: ebLengthM.toFixed(2) + ' ' + t('proposalTab.unitM'), unit: prices.edge_banding_m, cost: ebCost },
     )
     materialCost = parseFloat((materialCost + cleatCost + ebCost).toFixed(3))
+    cutParts.push(cutPart(cab.carcassMaterialCode, boardMatKey(cab.material), cleatM2))
   }
 
-  return { materialCost, hardwareCost: 0, machiningCost: 0, laborCost: 0, total: parseFloat(materialCost.toFixed(2)), breakdown }
+  return { materialCost, hardwareCost: 0, total: parseFloat(materialCost.toFixed(2)), breakdown, cutParts }
 }
 
 // A wood-box drawer system needs manufactured board (sides/back at 12mm, base at
@@ -156,8 +181,9 @@ function priceFlatPiece(cab, prices, materialsMap, t) {
 // priced per the specific drawer system's own catalog rate (falling back to a generic
 // rate when that system has no price set yet).
 function priceDrawerBox(result, drawerSystemsCatalog, prices, t) {
-  if (!result.drawerBox || result.drawerFronts.length === 0) return { cost: 0, rows: [] }
+  if (!result.drawerBox || result.drawerFronts.length === 0) return { cost: 0, rows: [], cutParts: [] }
   const rows = []
+  const cutParts = []
   const box = result.drawerBox
   const sysEntry = drawerSystemsCatalog.find(s => s.name === box.system)
   const runnerSizes = result.hardware.runner_sizes
@@ -188,6 +214,13 @@ function priceDrawerBox(result, drawerSystemsCatalog, prices, t) {
   let cost = runnerCost
 
   if (box.parts_per_drawer) {
+    const drawerMats = resolveDrawerMaterials()
+    box.parts_per_drawer.forEach(p => {
+      const m2 = p.width * p.depth * p.qty / 1e6 * box.count
+      cutParts.push(p.role === 'bottom' || p.name.includes('HDF')
+        ? cutPart(drawerMats.bottom.materialCode, 'hdf8_m2', m2)
+        : cutPart(drawerMats.box.materialCode, 'board12_m2', m2))
+    })
     const boardParts = box.parts_per_drawer.filter(p => !p.name.includes('HDF'))
     const hdfParts = box.parts_per_drawer.filter(p => p.name.includes('HDF'))
     if (boardParts.length > 0) {
@@ -203,7 +236,7 @@ function priceDrawerBox(result, drawerSystemsCatalog, prices, t) {
       cost += hdfCost
     }
   }
-  return { cost, rows }
+  return { cost, rows, cutParts }
 }
 
 // ─── Price a single cabinet ────────────────────────────────────────────────
@@ -258,7 +291,14 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) {
     .map(([mat, mm]) => ({ mat, m: mm / 1000, cost: parseFloat((mm / 1000 * prices.edge_banding_m).toFixed(3)) }))
   const edgeCost = edgeRows.reduce((s, r) => s + r.cost, 0)
 
-  const { cost: drawerBoxCost, rows: drawerBoxRows } = priceDrawerBox(result, drawerSystemsCatalog, prices, t)
+  const { cost: drawerBoxCost, rows: drawerBoxRows, cutParts: drawerCutParts } = priceDrawerBox(result, drawerSystemsCatalog, prices, t)
+
+  const cutParts = [
+    cutPart(cab.carcassMaterialCode, boardMatKey(cab.material), m2_18),
+    cutPart(cab.frontMaterialCode, boardMatKey(cab.material), doorM2 + drawerFrontM2 + frontPanelM2),
+    ...panels8.map(p => cutPart(p.materialCode, 'hdf8_m2', p.width * p.depth * p.qty / 1e6)),
+    ...drawerCutParts,
+  ]
 
   // Glass shelves (wall cabinets / open boxes) -- priced by the company's glass
   // material, same pieces the master cut list lists. Rooms saved before glass
@@ -293,24 +333,29 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) {
   const screwCost    = parseFloat(((h.back_screws || 0)* prices.back_screw_pc).toFixed(3))
   const handleCost   = parseFloat(((h.handles || 0)    * prices.handle_pc).toFixed(3))
   const softCost     = parseFloat(((h.tip_on || 0)     * prices.soft_close_pc).toFixed(3))
-  const hardwareCost = hingeCost + legCost + confirmCost + dowelCost + screwCost + handleCost + softCost
+  const grillePrice  = prices.vent_grille_pc ?? DEFAULT_PRICES.vent_grille_pc
+  const grilleCost   = parseFloat(((h.vent_grilles || 0) * grillePrice).toFixed(3))
+  // LED strip lighting (interior, under-cabinet, under-shelf), priced per meter.
+  // Rooms saved before LEDs had a price carry no led_strip_m: use the default.
+  const ledM = ledStripMetersFor(cab)
+  const ledPrice = prices.led_strip_m ?? DEFAULT_PRICES.led_strip_m
+  const ledCost = parseFloat((ledM * ledPrice).toFixed(3))
+  const hardwareCost = hingeCost + legCost + confirmCost + dowelCost + screwCost + handleCost + softCost + grilleCost + ledCost
 
   breakdown.push({ label: t('proposalTab.breakdownHinges'),      qty: (h.hinges || 0)     + ' ' + t('proposalTab.unitPcs'), unit: prices.hinge_pc,     cost: hingeCost })
   breakdown.push({ label: t('proposalTab.breakdownLegs'),        qty: (h.legs || 0)       + ' ' + t('proposalTab.unitPcs'), unit: prices.leg_pc,       cost: legCost })
   breakdown.push({ label: t('proposalTab.breakdownConfirmats'),  qty: (h.confirmats || 0) + ' ' + t('proposalTab.unitPcs'), unit: prices.confirmat_pc, cost: confirmCost })
   breakdown.push({ label: t('proposalTab.breakdownHandles'),     qty: (h.handles || 0)    + ' ' + t('proposalTab.unitPcs'), unit: prices.handle_pc,    cost: handleCost })
+  if (ledM > 0) breakdown.push({ label: t('proposalTab.breakdownLedStrip'), qty: ledM.toFixed(2) + ' ' + t('proposalTab.unitM'), unit: ledPrice, cost: ledCost })
+  if (h.vent_grilles) breakdown.push({ label: t('proposalTab.breakdownVentGrilles'), qty: h.vent_grilles + ' ' + t('proposalTab.unitPcs'), unit: grillePrice, cost: grilleCost })
 
-  const machiningCost = prices.machining_cab
-  const laborCost     = prices.labor_cab
-
-  breakdown.push({ label: t('proposalTab.breakdownMachining'), qty: t('proposalTab.unitOneCab'), unit: prices.machining_cab, cost: machiningCost })
-  breakdown.push({ label: t('proposalTab.breakdownLabor'),     qty: t('proposalTab.unitOneCab'), unit: prices.labor_cab,     cost: laborCost })
-
-  let total = parseFloat((materialCost + hardwareCost + machiningCost + laborCost).toFixed(2))
+  // Cutting & edge banding (per board) and assembly (per cabinet) are priced for
+  // the whole room in computeProposalTotals, not here.
+  let total = parseFloat((materialCost + hardwareCost).toFixed(2))
   if (!Number.isFinite(total)) {
     return ZERO_COST
   }
-  return { materialCost: parseFloat(materialCost.toFixed(2)), hardwareCost: parseFloat(hardwareCost.toFixed(2)), machiningCost, laborCost, total, breakdown }
+  return { materialCost: parseFloat(materialCost.toFixed(2)), hardwareCost: parseFloat(hardwareCost.toFixed(2)), total, breakdown, cutParts, assembled: true }
 }
 
 // ─── Section header ────────────────────────────────────────────────────────
@@ -325,9 +370,73 @@ export function defaultProposalExtras(t, cabinetCount) {
   ]
 }
 
-export function computeProposalTotals({ cabinets, prices = DEFAULT_PRICES, margin = 30, extras = [], materialsMap = {}, drawerSystemsCatalog = [], countertopMat, backsplashLm = 0, backsplashHeight = 0, t }) {
+// Labels for parts cut from a generic board type (no catalog material picked).
+const GENERIC_BOARD_LABEL = {
+  sheet18_m2: 'proposalTab.particleboard18', sheet18_ply_m2: 'proposalTab.plywood18',
+  sheet18_mdf_m2: 'proposalTab.mdf18', hdf8_m2: 'proposalTab.hdf8', board12_m2: 'proposalTab.board12',
+}
+
+// Total cut part area per material across every priced cabinet.
+function cutAreasByMaterial(pricedCabinets, materialsMap, t) {
+  const areas = {}
+  pricedCabinets.forEach(c => (c.pricing.cutParts || []).forEach(p => {
+    if (!(p.m2 > 0)) return
+    const key = p.code || `generic:${p.genericKey}`
+    const label = p.code ? (materialsMap[p.code]?.name || p.code) : t(GENERIC_BOARD_LABEL[p.genericKey] || 'proposalTab.particleboard18')
+    if (!areas[key]) areas[key] = { code: p.code, label, m2: 0 }
+    areas[key].m2 += p.m2
+  }))
+  return areas
+}
+
+// Folds the room's cutting & edge banding (charged per board) and assembly
+// (charged per cabinet) into each cabinet's own price. Cutting is shared by
+// each cabinet's cut part area; any rounding remainder goes on the cabinet with
+// the most area so the shares add up to the board total exactly.
+function allocateProductionServices(pricedCabinets, cutting, productionPricing, t) {
+  const areaOf = c => (c.pricing.cutParts || []).reduce((s, p) => s + (p.m2 > 0 ? p.m2 : 0), 0)
+  const areas = pricedCabinets.map(areaOf)
+  const totalArea = areas.reduce((s, a) => s + a, 0)
+  const shares = areas.map(a => totalArea > 0 ? Math.round(cutting.total * a / totalArea * 100) / 100 : 0)
+  if (totalArea > 0) {
+    const remainder = Math.round((cutting.total - shares.reduce((s, v) => s + v, 0)) * 100) / 100
+    if (remainder !== 0) {
+      const largest = areas.indexOf(Math.max(...areas))
+      shares[largest] = Math.round((shares[largest] + remainder) * 100) / 100
+    }
+  }
+  const ratePerM2 = totalArea > 0 ? cutting.total / totalArea : 0
+
+  const cabinets = pricedCabinets.map((cab, i) => {
+    const cuttingShare = shares[i]
+    const assemblyCost = cab.pricing.assembled
+      ? productionPricing.assembly_cab * productionPricing.category_multipliers[assemblyCategory(cab)]
+      : 0
+    if (!(cuttingShare > 0) && !(assemblyCost > 0)) return { ...cab, pricing: { ...cab.pricing, cuttingCost: 0, assemblyCost: 0, productionCost: 0 } }
+    const breakdown = [...cab.pricing.breakdown]
+    if (cuttingShare > 0) breakdown.push({ label: t('proposalTab.breakdownCuttingShare'), qty: areas[i].toFixed(3) + ' ' + t('proposalTab.unitM2'), unit: ratePerM2, cost: cuttingShare })
+    if (assemblyCost > 0) breakdown.push({ label: t('proposalTab.breakdownAssembly'), qty: '1 ' + t('proposalTab.unitPcs'), unit: assemblyCost, cost: assemblyCost })
+    const productionCost = Math.round((cuttingShare + assemblyCost) * 100) / 100
+    return { ...cab, pricing: { ...cab.pricing, breakdown, cuttingCost: cuttingShare, assemblyCost, productionCost,
+      total: Math.round((cab.pricing.total + productionCost) * 100) / 100 } }
+  })
+  const allocated = shares.reduce((s, v) => s + v, 0)
+  return { cabinets, unallocatedCutting: Math.round((cutting.total - allocated) * 100) / 100 }
+}
+
+// prices: the proposal's own material/hardware price overrides (saved with the
+// room). production: the company's cutting/assembly/overhead settings.
+// sheetUsage: actual sheets from the room's optimized cutting jobs, if any.
+export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 30, extras = [], materialsMap = {}, drawerSystemsCatalog = [], countertopMat, backsplashLm = 0, backsplashHeight = 0, skirting = {}, skirtingHeight = 0, production, sheetUsage = [], discount = null, t }) {
+  // Older saved proposals may lack newer price keys -- fill them from the defaults.
+  const prices = { ...DEFAULT_PRICES, ...(savedPrices || {}) }
+  const productionPricing = normalizeProductionPricing(production)
   const badgeNums = cabinetBadges(cabinets)
-  const pricedCabinets = cabinets.map(cab => ({ ...cab, num: badgeNums.get(cab.id), pricing: priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) }))
+  const baseCabinets = cabinets.map(cab => ({ ...cab, num: badgeNums.get(cab.id), pricing: priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) }))
+
+  const cutting  = cuttingCost(cutAreasByMaterial(baseCabinets, materialsMap, t), materialsMap, productionPricing, sheetUsage)
+  const assembly = assemblyCost(baseCabinets.filter(c => c.pricing.assembled), productionPricing)
+  const { cabinets: pricedCabinets, unallocatedCutting } = allocateProductionServices(baseCabinets, cutting, productionPricing, t)
 
   // Backsplash: real board area (linear meters drawn × chosen height) priced by
   // the countertop's own material (same slab it's cut from), falling back to a
@@ -340,21 +449,42 @@ export function computeProposalTotals({ cabinets, prices = DEFAULT_PRICES, margi
   // cabinet and base-height filler (see hasCountertop), priced per running
   // meter at the selected countertop material's catalog rate (see
   // materialPricePerLm) -- not a flat guessed quantity/price.
-  const countertopLm         = cabinets.filter(hasCountertop).reduce((s, c) => s + c.width, 0) / 1000
+  const countertopLm         = cabinets.filter(hasCountertop).reduce((s, c) => s + countertopRunMm(c), 0) / 1000
   const countertopPricePerLm = materialPricePerLm(countertopMat?.code, materialsMap, prices.countertop_lm)
   const countertopCost       = parseFloat((countertopLm * countertopPricePerLm).toFixed(2))
 
+  const skirtingEntries = Object.entries(skirting || {})
+  const isPvcSkirting   = k => k.startsWith('pvc_')
+  const skirtingPvcM    = skirtingEntries.filter(([k]) => isPvcSkirting(k)).reduce((s, [, d]) => s + (d.meters || 0), 0)
+  const skirtingElbows  = skirtingEntries.filter(([k]) => isPvcSkirting(k)).reduce((s, [, d]) => s + (d.elbows || 0), 0)
+  const skirtingCtM     = skirtingEntries.filter(([k]) => !isPvcSkirting(k)).reduce((s, [, d]) => s + (d.meters || 0), 0)
+  const skirtingLm      = skirtingPvcM + skirtingCtM
+  const skirtingCost    = parseFloat((
+    skirtingPvcM * prices.skirting_pvc_m +
+    skirtingElbows * prices.skirting_elbow_pc +
+    skirtingCtM * (skirtingHeight / 1000) * backsplashPricePerM2
+  ).toFixed(2))
+
   const cabinetsSubtotal = pricedCabinets.reduce((s, c) => s + c.pricing.total, 0)
   const extrasSubtotal   = extras.reduce((s, e) => s + (e.qty * e.unitPrice), 0)
-  const costSubtotal     = cabinetsSubtotal + extrasSubtotal + backsplashCost + countertopCost
-  const marginAmount     = costSubtotal * (margin / 100)
-  const afterMargin      = costSubtotal + marginAmount
-  const vatAmount        = afterMargin * 0.16
-  const grandTotal       = afterMargin + vatAmount
+  const costSubtotal     = cabinetsSubtotal + unallocatedCutting + extrasSubtotal + backsplashCost + countertopCost + skirtingCost
+  const overheadPct      = productionPricing.overhead_pct
+  const overheadAmount   = costSubtotal * (overheadPct / 100)
+  const marginBase       = costSubtotal + overheadAmount
+  const marginAmount     = marginBase * (margin / 100)
+  const afterMargin      = marginBase + marginAmount
+  const discountType     = discount?.type === 'amount' ? 'amount' : 'percent'
+  const discountValue    = Math.max(0, Number(discount?.value) || 0)
+  const discountAmount   = Math.min(afterMargin, discountType === 'percent' ? afterMargin * Math.min(discountValue, 100) / 100 : discountValue)
+  const afterDiscount    = afterMargin - discountAmount
+  const vatAmount        = afterDiscount * 0.16
+  const grandTotal       = afterDiscount + vatAmount
   return {
     pricedCabinets, backsplashM2, backsplashPricePerM2, backsplashCost,
-    countertopLm, countertopPricePerLm, countertopCost,
-    cabinetsSubtotal, extrasSubtotal, costSubtotal, marginAmount, afterMargin, vatAmount, grandTotal,
+    countertopLm, countertopPricePerLm, countertopCost, cutting, assembly, unallocatedCutting,
+    skirtingLm, skirtingElbows, skirtingCost,
+    cabinetsSubtotal, extrasSubtotal, costSubtotal, overheadPct, overheadAmount,
+    marginAmount, afterMargin, discountType, discountValue, discountAmount, afterDiscount, vatAmount, grandTotal,
   }
 }
 
@@ -385,6 +515,27 @@ function PriceRow({ label, value, onChange, unit = 'JD' }) {
   )
 }
 
+function NumInput({ value, onChange, width = 56, step = '0.01' }) {
+  return (
+    <input type="number" value={value} step={step} min="0"
+      onChange={e => onChange(parseFloat(e.target.value) || 0)}
+      style={{ width, padding: '3px 5px', border: '1.5px solid #E0DAD4', borderRadius: 5,
+        fontSize: 11, textAlign: 'right', outline: 'none', color: DARK }} />
+  )
+}
+
+// One-line breakdowns under a Summary row: boards per size x rate, and
+// cabinets per assembly category x rate. Shared by the tab and the PDF/Excel.
+function cuttingLines(cutting, t, fmt) {
+  return cutting.bySize.map(s => {
+    const size = `${s.board.width}×${s.board.height}`
+    const actual = s.materials.some(m => m.source === 'cutting_job')
+    const line = t(s.fromTable ? 'proposalTab.cuttingSizeLine' : 'proposalTab.cuttingSizeLineM2', { boards: s.boards, size, rate: fmt(s.rate) })
+    return { text: actual ? `${line} · ${t('proposalTab.fromCuttingJob')}` : line, cost: s.cost,
+      detail: s.materials.map(m => `${m.label} (${m.boards})`).join(', ') }
+  })
+}
+
 // ─── Extra line item ───────────────────────────────────────────────────────
 function ExtraItem({ item, onChange, onDelete }) {
   const { t } = useTranslation()
@@ -411,16 +562,17 @@ function ExtraItem({ item, onChange, onDelete }) {
 }
 
 // ─── Main component ────────────────────────────────────────────────────────
-export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}, drawerSystemsCatalog = [], backsplashLm = 0, backsplashHeight = 0, projectName, initialSettings = null, onSettingsChange }) {
+export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}, drawerSystemsCatalog = [], backsplashLm = 0, backsplashHeight = 0, skirting = {}, skirtingHeight = 0, projectName, initialSettings = null, onSettingsChange, sheetUsage = [], clientInfo = null }) {
   const { t, language } = useTranslation()
   const dir = language === 'ar' ? 'rtl' : 'ltr'
   const locale = language === 'ar' ? 'ar' : 'en-GB'
   // Seeded from the project's own saved data (initialSettings, restored via the
   // project's normal Save/Load) when this project already has proposal settings
   // saved; otherwise falls back to hardcoded defaults for a brand-new proposal.
-  const [prices, setPrices]           = useState(initialSettings?.prices || DEFAULT_PRICES)
+  const [prices, setPrices]           = useState(() => ({ ...DEFAULT_PRICES, ...(initialSettings?.prices || {}) }))
   const [margin, setMargin]           = useState(initialSettings?.margin ?? 30)
   const [usdRate, setUsdRate]         = useState(initialSettings?.usdRate ?? USD_RATE)
+  const [discount, setDiscount]       = useState(() => ({ type: 'percent', value: 0, ...(initialSettings?.discount || {}) }))
   // id 1 was previously a hardcoded "Countertop (installed)" placeholder row
   // (flat qty 3 x 85) -- the countertop is now its own computed line below,
   // priced off the real design and the selected material's catalog rate, so
@@ -428,8 +580,20 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
   // proposals (addExtra always mints ids via Date.now(), never 1).
   const [extras, setExtras]           = useState((initialSettings?.extras || defaultProposalExtras(t, cabinets.length)).filter(e => e.id !== 1))
   const [customer, setCustomer]       = useState(initialSettings?.customer || { name: '', phone: '', address: '', notes: '' })
+  useEffect(() => {
+    if (!clientInfo) return
+    setCustomer(c => {
+      const next = { ...c }
+      let changed = false
+      for (const key of ['name', 'phone', 'address']) {
+        if (!(c[key] || '').trim() && clientInfo[key]) { next[key] = clientInfo[key]; changed = true }
+      }
+      return changed ? next : c
+    })
+  }, [clientInfo])
   const [expandedCab, setExpandedCab] = useState(null)
   const [showPrices, setShowPrices]   = useState(false)
+  const [showProduction, setShowProduction] = useState(false)
   const [currency, setCurrency]       = useState('JD')
 
   // Push every settings change up to the parent, which includes it in the
@@ -437,10 +601,18 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
   // button persists these overrides like it does cabinets/room/etc., instead
   // of them living only in this component's state and resetting on reload.
   useEffect(() => {
-    if (onSettingsChange) onSettingsChange({ prices, margin, usdRate, extras, customer })
-  }, [prices, margin, usdRate, extras, customer])
+    if (onSettingsChange) onSettingsChange({ prices, margin, usdRate, extras, customer, discount })
+  }, [prices, margin, usdRate, extras, customer, discount])
 
   const companyStandards = useCompanyStandards()
+  const branding = useCompanyBranding()
+  const brandName = branding.profile?.name || ''
+  // Cutting/assembly/overhead rates are company settings shared by every
+  // proposal -- edited here, saved to the company (not to this room).
+  const { pricing: productionRaw, update: updateProductionRaw, saving: productionSaving, error: productionError } = useProductionPricing()
+  const production = normalizeProductionPricing(productionRaw)
+  const updateProduction = (patch) => updateProductionRaw({ ...production, ...patch })
+  const updateBoardRate = (i, patch) => updateProduction({ board_rates: production.board_rates.map((r, j) => j === i ? { ...r, ...patch } : r) })
   const updatePrice = (key, val) => setPrices(p => ({ ...p, [key]: val }))
   const updateExtra = (id, data) => setExtras(p => p.map(e => e.id === id ? data : e))
   const deleteExtra = (id) => setExtras(p => p.filter(e => e.id !== id))
@@ -449,10 +621,14 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
   const {
     pricedCabinets, backsplashM2, backsplashPricePerM2, backsplashCost,
     countertopLm, countertopPricePerLm, countertopCost,
-    cabinetsSubtotal, extrasSubtotal, costSubtotal, marginAmount, afterMargin, vatAmount, grandTotal,
+    skirtingLm, skirtingCost,
+    cutting, assembly, unallocatedCutting, cabinetsSubtotal, extrasSubtotal, costSubtotal, overheadPct, overheadAmount,
+    marginAmount, afterMargin, discountType, discountValue, discountAmount, afterDiscount, vatAmount, grandTotal,
   } = useMemo(() => computeProposalTotals({
-    cabinets, prices, margin, extras, materialsMap, drawerSystemsCatalog, countertopMat, backsplashLm, backsplashHeight, t,
-  }), [cabinets, prices, margin, extras, materialsMap, drawerSystemsCatalog, countertopMat, backsplashLm, backsplashHeight, t, companyStandards])
+    cabinets, prices, margin, extras, materialsMap, drawerSystemsCatalog, countertopMat, backsplashLm, backsplashHeight, skirting, skirtingHeight, t,
+    production: productionRaw, sheetUsage, discount,
+  }), [cabinets, prices, margin, extras, materialsMap, drawerSystemsCatalog, countertopMat, backsplashLm, backsplashHeight, skirting, skirtingHeight, t, companyStandards, productionRaw, sheetUsage, discount])
+  const discountLabel = discountType === 'percent' ? t('proposalTab.discountPercent', { pct: discountValue }) : t('proposalTab.discount')
   const grandTotalUSD    = grandTotal / usdRate
 
 
@@ -489,6 +665,8 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
           <PriceRow label={t('proposalTab.countertopLmFallback')} value={prices.countertop_lm} onChange={v => updatePrice('countertop_lm', v)} unit="JD/m" />
           <SectionTitle>{t('proposalTab.finishingPerM')}</SectionTitle>
           <PriceRow label={t('proposalTab.edgeBanding')}        value={prices.edge_banding_m} onChange={v => updatePrice('edge_banding_m', v)} />
+          <PriceRow label={t('proposalTab.ledStrip')}           value={prices.led_strip_m ?? DEFAULT_PRICES.led_strip_m} onChange={v => updatePrice('led_strip_m', v)} />
+          <PriceRow label={t('proposalTab.skirtingPvcM')}       value={prices.skirting_pvc_m ?? DEFAULT_PRICES.skirting_pvc_m} onChange={v => updatePrice('skirting_pvc_m', v)} />
           <SectionTitle>{t('proposalTab.hardwarePerPc')}</SectionTitle>
           <PriceRow label={t('proposalTab.blumHinge')}          value={prices.hinge_pc}       onChange={v => updatePrice('hinge_pc', v)} />
           <PriceRow label={t('proposalTab.adjustableLeg')}      value={prices.leg_pc}         onChange={v => updatePrice('leg_pc', v)} />
@@ -496,10 +674,57 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
           <PriceRow label={t('proposalTab.dowel')}              value={prices.dowel_pc}       onChange={v => updatePrice('dowel_pc', v)} />
           <PriceRow label={t('proposalTab.handle')}             value={prices.handle_pc}      onChange={v => updatePrice('handle_pc', v)} />
           <PriceRow label={t('proposalTab.softCloseTipOn')}     value={prices.soft_close_pc}  onChange={v => updatePrice('soft_close_pc', v)} />
+          <PriceRow label={t('proposalTab.ventGrille')}         value={prices.vent_grille_pc ?? DEFAULT_PRICES.vent_grille_pc} onChange={v => updatePrice('vent_grille_pc', v)} />
+          <PriceRow label={t('proposalTab.skirtingElbowPc')}    value={prices.skirting_elbow_pc ?? DEFAULT_PRICES.skirting_elbow_pc} onChange={v => updatePrice('skirting_elbow_pc', v)} />
           <PriceRow label={t('proposalTab.drawerRunnerFallback')} value={prices.drawer_runner_pc} onChange={v => updatePrice('drawer_runner_pc', v)} />
-          <SectionTitle>{t('proposalTab.servicesPerCabinet')}</SectionTitle>
-          <PriceRow label={t('proposalTab.cncMachining')}       value={prices.machining_cab}  onChange={v => updatePrice('machining_cab', v)} />
-          <PriceRow label={t('proposalTab.labor')}              value={prices.labor_cab}      onChange={v => updatePrice('labor_cab', v)} />
+        </>}
+
+        <button onClick={() => setShowProduction(p => !p)}
+          style={{ width: '100%', padding: '7px', background: '#F7F4F0', border: '1.5px solid #E0DAD4',
+            borderRadius: 7, cursor: 'pointer', fontSize: 11, fontWeight: 600, color: '#555',
+            marginBottom: 10, textAlign: 'start' }}>
+          {showProduction ? '▾' : '▸'} {t('proposalTab.productionServices')}
+        </button>
+
+        {showProduction && <>
+          <div style={{ fontSize: 10, color: productionError ? '#E74C3C' : '#999', marginBottom: 4 }}>
+            {productionError ? t('proposalTab.settingsSaveFailed', { error: productionError })
+              : productionSaving ? t('proposalTab.savingSettings') : t('proposalTab.productionSettingsNote')}
+          </div>
+          <SectionTitle>{t('proposalTab.cuttingBandingPerBoard')}</SectionTitle>
+          <div style={{ display: 'flex', gap: 4, fontSize: 10, color: '#aaa', marginBottom: 4 }}>
+            <span style={{ flex: 1 }}>{t('proposalTab.boardSizeMm')}</span>
+            <span style={{ width: 70, textAlign: 'end' }}>{t('proposalTab.ratePerBoard')}</span>
+            <span style={{ width: 22 }} />
+          </div>
+          {production.board_rates.map((r, i) => (
+            <div key={i} style={{ display: 'flex', gap: 4, alignItems: 'center', marginBottom: 5 }}>
+              <NumInput value={r.width} width={48} step="1" onChange={v => updateBoardRate(i, { width: v })} />
+              <span style={{ fontSize: 10, color: '#aaa' }}>×</span>
+              <NumInput value={r.height} width={48} step="1" onChange={v => updateBoardRate(i, { height: v })} />
+              <span style={{ flex: 1 }} />
+              <NumInput value={r.rate} width={50} onChange={v => updateBoardRate(i, { rate: v })} />
+              <button onClick={() => updateProduction({ board_rates: production.board_rates.filter((_, j) => j !== i) })}
+                style={{ background: '#FEF2F2', border: '1px solid #FECACA', color: '#E74C3C',
+                  borderRadius: 5, cursor: 'pointer', padding: '2px 6px', fontSize: 11, fontWeight: 700 }}>×</button>
+            </div>
+          ))}
+          <button onClick={() => updateProduction({ board_rates: [...production.board_rates, { width: 0, height: 0, rate: 0 }] })}
+            style={{ marginBottom: 6, padding: '4px 10px', background: '#F7F4F0', border: '1.5px solid #E0DAD4',
+              borderRadius: 6, cursor: 'pointer', fontSize: 10, fontWeight: 600, color: '#666' }}>
+            {t('proposalTab.addBoardSize')}
+          </button>
+          <PriceRow label={t('proposalTab.fallbackRateM2')} value={production.fallback_rate_m2} onChange={v => updateProduction({ fallback_rate_m2: v })} unit="JD/m²" />
+          <PriceRow label={t('proposalTab.wastePercent')}   value={production.waste_pct}        onChange={v => updateProduction({ waste_pct: v })} unit="%" />
+          <SectionTitle>{t('proposalTab.assemblyPerCabinet')}</SectionTitle>
+          <PriceRow label={t('proposalTab.assemblyRate')} value={production.assembly_cab} onChange={v => updateProduction({ assembly_cab: v })} />
+          {ASSEMBLY_CATEGORIES.map(c => (
+            <PriceRow key={c} label={t('proposalTab.multiplierFor', { category: t(`proposalTab.assemblyCat_${c}`) })}
+              value={production.category_multipliers[c]} unit="×"
+              onChange={v => updateProduction({ category_multipliers: { ...production.category_multipliers, [c]: v } })} />
+          ))}
+          <SectionTitle>{t('proposalTab.overheadSection')}</SectionTitle>
+          <PriceRow label={t('proposalTab.overheadPercentLabel')} value={production.overhead_pct} onChange={v => updateProduction({ overhead_pct: v })} unit="%" />
         </>}
 
         <button onClick={() => window.open('/catalog', '_blank')}
@@ -518,6 +743,23 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
               style={{ width: 52, padding: '3px 6px', border: '1.5px solid #E0DAD4', borderRadius: 5,
                 fontSize: 11, textAlign: 'right', outline: 'none' }} />
             <span style={{ fontSize: 10, color: '#aaa' }}>%</span>
+          </div>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
+          <span style={{ fontSize: 11, color: '#555' }}>{t('proposalTab.discount')}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+            <input type="number" value={discount.value} min={0} step={discount.type === 'percent' ? 1 : 5}
+              onChange={e => setDiscount(d => ({ ...d, value: Math.max(0, parseFloat(e.target.value) || 0) }))}
+              style={{ width: 52, padding: '3px 6px', border: '1.5px solid #E0DAD4', borderRadius: 5,
+                fontSize: 11, textAlign: 'right', outline: 'none' }} />
+            {['percent', 'amount'].map(k => (
+              <button key={k} onClick={() => setDiscount(d => ({ ...d, type: k }))}
+                style={{ padding: '2px 5px', fontSize: 10, fontWeight: 700, borderRadius: 4, cursor: 'pointer',
+                  border: `1.5px solid ${discount.type === k ? ACCENT : '#E0DAD4'}`,
+                  background: discount.type === k ? ACCENT + '15' : '#fff', color: discount.type === k ? ACCENT : '#888' }}>
+                {k === 'percent' ? '%' : 'JD'}
+              </button>
+            ))}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -567,6 +809,11 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
           <div style={{ background: '#fff', borderRadius: 14, padding: 24, marginBottom: 16,
             boxShadow: '0 1px 4px rgba(0,0,0,0.06)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
             <div>
+              {branding.logoUrl ? (
+                <img src={branding.logoUrl} alt="" style={{ maxHeight: 56, maxWidth: 200, objectFit: 'contain', display: 'block', marginBottom: 10 }} />
+              ) : brandName ? (
+                <div style={{ fontSize: 14, fontWeight: 800, color: ACCENT, marginBottom: 6 }}>{brandName}</div>
+              ) : null}
               <div style={{ fontSize: 22, fontWeight: 800, color: DARK }}>{projectName}</div>
               <div style={{ fontSize: 12, color: '#888', marginTop: 4 }}>
                 {t('proposalTab.proposal')} · {new Date().toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' })}
@@ -623,7 +870,7 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
                         <td style={{ padding: '10px 12px', fontSize: 11, color: '#666', fontFamily: 'monospace' }}>
                           {cab.width}×{cab.height}×{cab.depth}
                         </td>
-                        <td style={{ padding: '10px 12px', fontSize: 11 }}>{cab.carcassMaterialName || cab.material}</td>
+                        <td style={{ padding: '10px 12px', fontSize: 11 }}>{proposalMaterialName(cab)}</td>
                         <td style={{ padding: '10px 12px', fontSize: 12, fontWeight: 700, color: DARK }}>
                           {fmtC(cab.pricing.total)}
                         </td>
@@ -661,8 +908,7 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
                             <div style={{ display: 'flex', gap: 16, marginTop: 8, fontSize: 10 }}>
                               <span>{t('proposalTab.materialLabel')} <strong>{fmt(cab.pricing.materialCost)} JD</strong></span>
                               <span>{t('proposalTab.hardwareLabel')} <strong>{fmt(cab.pricing.hardwareCost)} JD</strong></span>
-                              <span>{t('proposalTab.machiningLabel')} <strong>{fmt(cab.pricing.machiningCost)} JD</strong></span>
-                              <span>{t('proposalTab.laborLabel')} <strong>{fmt(cab.pricing.laborCost)} JD</strong></span>
+                              {cab.pricing.productionCost > 0 && <span>{t('proposalTab.productionLabel')} <strong>{fmt(cab.pricing.productionCost)} JD</strong></span>}
                             </div>
                           </td>
                         </tr>
@@ -707,18 +953,30 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
             <div style={{ fontWeight: 700, fontSize: 13, color: DARK, marginBottom: 14 }}>{t('proposalTab.summary')}</div>
             {[
               [t('proposalTab.cabinetsSubtotal'),  cabinetsSubtotal],
+              ...(unallocatedCutting > 0 ? [[t('proposalTab.cuttingRow', { boards: cutting.boards }), unallocatedCutting, cuttingLines(cutting, t, fmt)]] : []),
               ...(countertopLm > 0 ? [[t('proposalTab.countertopRow', { m: countertopLm.toFixed(2), rate: (countertopCost / countertopLm).toFixed(2) }), countertopCost]] : []),
               ...(backsplashCost > 0 ? [[t('proposalTab.backsplashRow', { m: backsplashLm.toFixed(2) }), backsplashCost]] : []),
+              ...(skirtingCost > 0 ? [[t('proposalTab.skirtingRow', { m: skirtingLm.toFixed(2) }), skirtingCost]] : []),
               [t('proposalTab.additionalItemsRow'),   extrasSubtotal],
               [t('proposalTab.costSubtotal'),      costSubtotal],
+              ...(overheadPct > 0 ? [[t('proposalTab.overheadRow', { pct: overheadPct }), overheadAmount]] : []),
               [t('proposalTab.marginPercent', { margin }), marginAmount],
               [t('proposalTab.subtotalAfterMargin'), afterMargin],
+              ...(discountAmount > 0 ? [[discountLabel, -discountAmount], [t('proposalTab.subtotalAfterDiscount'), afterDiscount]] : []),
               [t('proposalTab.vat16'),          vatAmount],
-            ].map(([label, val]) => (
-              <div key={label} style={{ display: 'flex', justifyContent: 'space-between',
-                padding: '6px 0', borderBottom: '1px solid #F7F4F0', fontSize: 12 }}>
-                <span style={{ color: '#666' }}>{label}</span>
-                <span style={{ color: DARK, fontWeight: 600 }}>{fmtC(val)}</span>
+            ].map(([label, val, lines]) => (
+              <div key={label} style={{ padding: '6px 0', borderBottom: '1px solid #F7F4F0', fontSize: 12 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                  <span style={{ color: '#666' }}>{label}</span>
+                  <span style={{ color: DARK, fontWeight: 600 }}>{fmtC(val)}</span>
+                </div>
+                {lines?.map((l, li) => (
+                  <div key={li} title={l.detail || undefined}
+                    style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#999', paddingInlineStart: 12, marginTop: 3 }}>
+                    <span>{l.text}</span>
+                    <span>{fmtC(l.cost)}</span>
+                  </div>
+                ))}
               </div>
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center',
@@ -742,16 +1000,16 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
           <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
             <button onClick={() => exportPDF({ projectName, customer, pricedCabinets, extras,
               cabinetsSubtotal, extrasSubtotal, costSubtotal, marginAmount, margin,
-              countertopLm, countertopCost, backsplashLm, backsplashCost,
-              afterMargin, vatAmount, grandTotal, grandTotalUSD, countertopMat, t, dir, locale })}
+              countertopLm, countertopCost, backsplashLm, backsplashCost, skirtingLm, skirtingCost, cutting, assembly, unallocatedCutting, overheadPct, overheadAmount,
+              afterMargin, discountAmount, discountLabel, afterDiscount, vatAmount, grandTotal, grandTotalUSD, countertopMat, t, dir, locale, logoUrl: branding.logoUrl, brandName })}
               style={{ flex: 1, padding: '12px', background: DARK, color: '#fff',
                 border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>
               {t('proposalTab.exportPdf')}
             </button>
             <button onClick={() => exportExcel({ projectName, customer, pricedCabinets, extras,
               cabinetsSubtotal, extrasSubtotal, costSubtotal, marginAmount, margin,
-              countertopLm, countertopCost, backsplashLm, backsplashCost,
-              afterMargin, vatAmount, grandTotal, grandTotalUSD, t, locale })}
+              countertopLm, countertopCost, backsplashLm, backsplashCost, skirtingLm, skirtingCost, cutting, assembly, unallocatedCutting, overheadPct, overheadAmount,
+              afterMargin, discountAmount, discountLabel, afterDiscount, vatAmount, grandTotal, grandTotalUSD, t, locale, brandName })}
               style={{ flex: 1, padding: '12px', background: '#2AC87A', color: '#fff',
                 border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>
               {t('proposalTab.exportExcel')}
@@ -767,8 +1025,8 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
 function exportPDF(data) {
   const { projectName, customer, pricedCabinets, extras,
     cabinetsSubtotal, extrasSubtotal, costSubtotal, margin, marginAmount,
-    countertopLm, countertopCost, backsplashLm, backsplashCost,
-    afterMargin, vatAmount, grandTotal, grandTotalUSD, countertopMat, t, dir, locale } = data
+    countertopLm, countertopCost, backsplashLm, backsplashCost, skirtingLm = 0, skirtingCost = 0, cutting, assembly, unallocatedCutting = 0, overheadPct, overheadAmount,
+    afterMargin, discountAmount = 0, discountLabel, afterDiscount, vatAmount, grandTotal, grandTotalUSD, countertopMat, t, dir, locale, logoUrl, brandName } = data
 
   const fmt = n => Number(n).toFixed(2)
   const date = new Date().toLocaleDateString(locale || 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
@@ -779,7 +1037,7 @@ function exportPDF(data) {
       <td>${String(c.num).padStart(2,'0')}</td>
       <td>${c.label}</td>
       <td style="font-family:monospace">${c.width}×${c.height}×${c.depth}mm</td>
-      <td>${c.carcassMaterialName || c.material}</td>
+      <td>${proposalMaterialName(c)}</td>
       <td>${c.doorStyle}</td>
       <td style="text-align:end;font-weight:700">${fmt(c.pricing.total)} JD</td>
     </tr>`).join('')
@@ -803,17 +1061,19 @@ function exportPDF(data) {
     td { padding: 8px 10px; border-bottom: 1px solid #F0EBE5; font-size: 12px }
     .section { font-size: 11px; font-weight: 700; color: #999; text-transform: uppercase; letter-spacing: 0.08em; margin: 20px 0 8px; padding-bottom: 6px; border-bottom: 2px solid #F0EBE5 }
     .total-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #F0EBE5 }
+    .sub-row { display: flex; justify-content: space-between; padding: 2px 0 2px 12px; font-size: 10px; color: #999 }
     .grand { background: #FDF6EC; border-radius: 10px; padding: 16px 20px; margin-top: 12px; display: flex; justify-content: space-between; align-items: center; border: 2px solid #C8902A33 }
     .grand-label { font-size: 16px; font-weight: 800 }
     .grand-amount { font-size: 26px; font-weight: 800; color: #C8902A }
     .grand-usd { font-size: 12px; color: #888; margin-top: 2px }
     .customer { float: inline-end; text-align: end; font-size: 12px; line-height: 1.6 }
     .logo { color: #C8902A; font-weight: 800; font-size: 18px; margin-bottom: 2px }
+    .logo-img { max-height: 64px; max-width: 220px; object-fit: contain; display: block; margin-bottom: 10px }
     @media print { body { padding: 16px } }
   </style></head><body>
   <div style="display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:24px">
     <div>
-      <div class="logo">WoodCalc</div>
+      ${logoUrl ? `<img class="logo-img" src="${logoUrl}" alt="" />` : `<div class="logo">${brandName || 'WoodCalc'}</div>`}
       <h1>${projectName}</h1>
       <div class="sub">${tr('proposalPdf.proposalDate', { date })}${countertopMat ? tr('proposalPdf.countertop', { brand: countertopMat.brand, name: countertopMat.name }) : ''}</div>
     </div>
@@ -834,13 +1094,18 @@ function exportPDF(data) {
 
   <div class="section">${tr('proposalPdf.summary')}</div>
   <div style="max-width:360px;margin-inline-start:auto">
-    <div class="total-row"><span>${tr('proposalPdf.cabinetsSubtotal')}</span><span>${fmt(cabinetsSubtotal)} JD</span></div>
+    <div class="total-row"><span>${tr('proposalTab.cabinetsSubtotal')}</span><span>${fmt(cabinetsSubtotal)} JD</span></div>
+    ${unallocatedCutting > 0 ? `<div class="total-row"><span>${tr('proposalTab.cuttingRow', { boards: cutting.boards })}</span><span>${fmt(unallocatedCutting)} JD</span></div>` : ''}
     ${countertopLm > 0 ? `<div class="total-row"><span>${tr('proposalTab.countertopRow', { m: fmt(countertopLm), rate: fmt(countertopCost / countertopLm) })}</span><span>${fmt(countertopCost)} JD</span></div>` : ''}
     ${backsplashCost > 0 ? `<div class="total-row"><span>${tr('proposalTab.backsplashRow', { m: fmt(backsplashLm) })}</span><span>${fmt(backsplashCost)} JD</span></div>` : ''}
+    ${skirtingCost > 0 ? `<div class="total-row"><span>${tr('proposalTab.skirtingRow', { m: fmt(skirtingLm) })}</span><span>${fmt(skirtingCost)} JD</span></div>` : ''}
     <div class="total-row"><span>${tr('proposalPdf.additionalItemsRow')}</span><span>${fmt(extrasSubtotal)} JD</span></div>
     <div class="total-row"><span>${tr('proposalPdf.costSubtotal')}</span><span>${fmt(costSubtotal)} JD</span></div>
+    ${overheadPct > 0 ? `<div class="total-row"><span>${tr('proposalTab.overheadRow', { pct: overheadPct })}</span><span>${fmt(overheadAmount)} JD</span></div>` : ''}
     <div class="total-row"><span>${tr('proposalPdf.marginPercent', { margin })}</span><span>${fmt(marginAmount)} JD</span></div>
     <div class="total-row"><span>${tr('proposalPdf.subtotalAfterMargin')}</span><span>${fmt(afterMargin)} JD</span></div>
+    ${discountAmount > 0 ? `<div class="total-row"><span>${discountLabel}</span><span>-${fmt(discountAmount)} JD</span></div>
+    <div class="total-row"><span>${tr('proposalTab.subtotalAfterDiscount')}</span><span>${fmt(afterDiscount)} JD</span></div>` : ''}
     <div class="total-row"><span>${tr('proposalPdf.vat16')}</span><span>${fmt(vatAmount)} JD</span></div>
     <div class="grand">
       <div class="grand-label">${tr('proposalPdf.grandTotal')}</div>
@@ -864,27 +1129,26 @@ function exportPDF(data) {
 function exportExcel(data) {
   const { projectName, customer, pricedCabinets, extras,
     cabinetsSubtotal, extrasSubtotal, costSubtotal, margin, marginAmount,
-    countertopLm, countertopCost, backsplashLm, backsplashCost,
-    afterMargin, vatAmount, grandTotal, grandTotalUSD, t, locale } = data
+    countertopLm, countertopCost, backsplashLm, backsplashCost, skirtingLm = 0, skirtingCost = 0, cutting, assembly, unallocatedCutting = 0, overheadPct, overheadAmount,
+    afterMargin, discountAmount = 0, discountLabel, afterDiscount, vatAmount, grandTotal, grandTotalUSD, t, locale, brandName } = data
 
   const fmt = n => Number(n).toFixed(2)
   const tr = (key, vars) => t ? t(key, vars) : key
   const rows = []
 
-  rows.push([`WoodCalc — ${tr('proposalPdf.title')}`])
+  rows.push([`${brandName || 'WoodCalc'} — ${tr('proposalPdf.title')}`])
   rows.push([tr('proposalPdf.project'), projectName])
   rows.push([tr('proposalPdf.date'), new Date().toLocaleDateString(locale || 'en-GB')])
   if (customer.name)    rows.push([tr('proposalPdf.customer'), customer.name])
   if (customer.phone)   rows.push([tr('proposalPdf.phone'),    customer.phone])
   if (customer.address) rows.push([tr('proposalPdf.address'),  customer.address])
   rows.push([])
-  rows.push([tr('proposalPdf.colNum'), tr('proposalPdf.colCabinet'), 'Width', 'Height', 'Depth', tr('proposalPdf.colMaterial'), tr('proposalPdf.colDoorStyle'), 'Material Cost (JD)', 'Hardware Cost (JD)', 'Machining (JD)', 'Labor (JD)', 'Total (JD)'])
+  rows.push([tr('proposalPdf.colNum'), tr('proposalPdf.colCabinet'), 'Width', 'Height', 'Depth', tr('proposalPdf.colMaterial'), tr('proposalPdf.colDoorStyle'), 'Material Cost (JD)', 'Hardware Cost (JD)', 'Cutting & Assembly (JD)', 'Total (JD)'])
 
   pricedCabinets.forEach((c) => {
     rows.push([
-      c.num, c.label, c.width, c.height, c.depth, c.carcassMaterialName || c.material, c.doorStyle,
-      fmt(c.pricing.materialCost), fmt(c.pricing.hardwareCost),
-      fmt(c.pricing.machiningCost), fmt(c.pricing.laborCost), fmt(c.pricing.total)
+      c.num, c.label, c.width, c.height, c.depth, proposalMaterialName(c), c.doorStyle,
+      fmt(c.pricing.materialCost), fmt(c.pricing.hardwareCost), fmt(c.pricing.productionCost || 0), fmt(c.pricing.total)
     ])
   })
 
@@ -895,13 +1159,22 @@ function exportExcel(data) {
 
   rows.push([])
   rows.push([tr('proposalPdf.summary')])
-  rows.push([`${tr('proposalPdf.cabinetsSubtotal')} (JD)`,   fmt(cabinetsSubtotal)])
+  rows.push([`${tr('proposalTab.cabinetsSubtotal')} (JD)`,   fmt(cabinetsSubtotal)])
+  if (unallocatedCutting > 0) {
+    rows.push([`${tr('proposalTab.cuttingRow', { boards: cutting.boards })} (JD)`, fmt(unallocatedCutting)])
+  }
   if (countertopLm > 0) rows.push([`${tr('proposalTab.countertopRow', { m: fmt(countertopLm), rate: fmt(countertopCost / countertopLm) })} (JD)`, fmt(countertopCost)])
   if (backsplashCost > 0) rows.push([`${tr('proposalTab.backsplashRow', { m: fmt(backsplashLm) })} (JD)`, fmt(backsplashCost)])
+  if (skirtingCost > 0) rows.push([`${tr('proposalTab.skirtingRow', { m: fmt(skirtingLm) })} (JD)`, fmt(skirtingCost)])
   rows.push([`${tr('proposalPdf.additionalItemsRow')} (JD)`,    fmt(extrasSubtotal)])
   rows.push([`${tr('proposalPdf.costSubtotal')} (JD)`,         fmt(costSubtotal)])
+  if (overheadPct > 0) rows.push([`${tr('proposalTab.overheadRow', { pct: overheadPct })} (JD)`, fmt(overheadAmount)])
   rows.push([`${tr('proposalPdf.marginPercent', { margin })} (JD)`, fmt(marginAmount)])
   rows.push([`${tr('proposalPdf.subtotalAfterMargin')} (JD)`, fmt(afterMargin)])
+  if (discountAmount > 0) {
+    rows.push([`${discountLabel} (JD)`, `-${fmt(discountAmount)}`])
+    rows.push([`${tr('proposalTab.subtotalAfterDiscount')} (JD)`, fmt(afterDiscount)])
+  }
   rows.push([`${tr('proposalPdf.vat16')} (JD)`,             fmt(vatAmount)])
   rows.push([`${tr('proposalPdf.grandTotal')} (JD)`,         fmt(grandTotal)])
   rows.push([`${tr('proposalPdf.grandTotal')} (USD)`,        fmt(grandTotalUSD)])
