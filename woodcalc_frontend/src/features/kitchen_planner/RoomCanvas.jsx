@@ -711,6 +711,7 @@ export default function RoomCanvas({
   hideToolbar,
   hideBacksplashTool,
   hideWallsElements,
+  selectableWalls = false,
   hideStairTool = false,
   fitOnMount = false,
   renderCabinet = null,
@@ -723,6 +724,7 @@ export default function RoomCanvas({
   const bulkCount = useMemo(() => cabinets.filter(c => bulkIds.has(c.id)).length, [cabinets, bulkIds])
   const [mode, setMode] = useState('select')
   const [startPoint, setStartPoint] = useState(null)
+  const lockWalls = hideWallsElements && !selectableWalls
   const [mousePos, setMousePos] = useState(null)
   const [endpointSnap, setEndpointSnap] = useState(null)
   const [selectedWall, setSelectedWall] = useState(null)
@@ -1445,23 +1447,23 @@ export default function RoomCanvas({
   }, [dragging, walls, stairs])
 
   const startWallDrag = useCallback((e, index) => {
-    if (mode !== 'select' || hideWallsElements) return
+    if (mode !== 'select' || lockWalls) return
     e.stopPropagation()
     wallClickedRef.current = true
     dragOriginScreenRef.current = { x: e.clientX, y: e.clientY }
     dragThresholdMetRef.current = false
     setDragging({ type: 'wall', index, origWall: { ...walls[index] } })
     setDragStart(getSVGPos(e))
-  }, [mode, hideWallsElements, walls, getSVGPos])
+  }, [mode, lockWalls, walls, getSVGPos])
 
   const startEndpointDrag = useCallback((e, wallIndex, ep) => {
-    if (mode !== 'select' || hideWallsElements) return
+    if (mode !== 'select' || lockWalls) return
     e.stopPropagation()
     dragOriginScreenRef.current = { x: e.clientX, y: e.clientY }
     dragThresholdMetRef.current = false
     setDragging({ type: 'endpoint', wallIndex, ep })
     setDragStart(getSVGPos(e))
-  }, [mode, hideWallsElements, getSVGPos])
+  }, [mode, lockWalls, getSVGPos])
 
   const startElementDrag = useCallback((e, id, type) => {
     // Draw tools (walls/backsplash) place points on click — don't let clicking
@@ -1919,7 +1921,7 @@ export default function RoomCanvas({
           </>}
     {walls.map((w, i) => (
   <WallBody key={w.id || i} body={wallBodies[i]} index={i} selected={selectedWall === i}
-              onSelect={hideWallsElements || mode === 'measure' ? () => {} : () => { wallClickedRef.current = true; setSelectedWall(i) }}
+              onSelect={lockWalls || mode === 'measure' ? () => {} : () => { wallClickedRef.current = true; setSelectedWall(i) }}
               onDragStart={hideToolbar ? () => {} : startWallDrag}
               onEndpointDragStart={hideToolbar ? () => {} : startEndpointDrag}
             />
