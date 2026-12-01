@@ -156,6 +156,16 @@ export function accessoryHand(cab, entry) {
 
 const isHanded = (entry) => entry?.spec?.category === 'corner';
 
+// Hinge side of a blind corner's door. It normally hinges next to the blind
+// panel; with a corner fitting it hinges on the far side, where the fitting's
+// post stands, so the trays can come out past the open door.
+export function blindDoorHinge(cab) {
+  const blindSide = cab?.blindSide === 'right' ? 'right' : 'left';
+  const hasCornerFitting = cabinetAccessories(cab).some(a => a.spec.category === 'corner');
+  if (!hasCornerFitting) return blindSide;
+  return blindSide === 'left' ? 'right' : 'left';
+}
+
 export function halfMoonEntry(cab) {
   if (cab?.subtype !== 'Blind') return null;
   return cabinetAccessories(cab).find(a => a.spec.subtype === 'half_moon' || a.spec.category === 'corner') || null;

@@ -12,6 +12,8 @@
 // into the board from its TOP face. Parts with no fixed place in the box (doors,
 // pieces no rule places yet) carry frame: null.
 
+import { blindDoorHinge } from '../accessories';
+
 const T = 18;
 
 const r2 = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
@@ -62,10 +64,10 @@ export function shelfPlannedHeights(n, carcassH, shelfHeights) {
 
 // Hinge side of each door in calculateCabinet()'s door order, matching the 3D
 // view's doorHinge(): a single column opens on the cabinet's hingeSide (a blind
-// corner's on its blindSide); side-by-side doors alternate left/right. A tall
+// corner's per blindDoorHinge); side-by-side doors alternate left/right. A tall
 // split cabinet lists each column's lower then upper door.
 export function doorHingeSides(doors, config) {
-  if (config.subtype === 'Blind') return doors.map(() => (config.blindSide === 'right' ? 'right' : 'left'));
+  if (config.subtype === 'Blind') return doors.map(() => blindDoorHinge(config));
   const single = config.hingeSide === 'right' ? 'right' : 'left';
   if (doors.length === 0) return [];
   // Doors in one column are the cabinet's full width less the 3mm gap.
