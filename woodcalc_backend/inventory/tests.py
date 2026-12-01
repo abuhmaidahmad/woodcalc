@@ -123,7 +123,7 @@ class AccessoryCatalogTests(TestCase):
             'hardware_lines': [{'name': 'Lift mechanism (pair)', 'qty': 1}]}, format='json')
         self.assertEqual(res.status_code, 201, res.content)
         got = self.api.get(f"/api/inventory/accessories/{res.json()['id']}/").json()
-        self.assertEqual((got['price'], got['replaces_hinges'], got['tenant']), ('42.50', True, self.company.id))
+        self.assertEqual((got['price'], got['replaces_hinges'], got['tenant']), ('42.50', True, str(self.company.id)))
 
     def test_rejects_unknown_cabinet_type_and_reversed_limits(self):
         bad_type = self.api.post('/api/inventory/accessories/', {
