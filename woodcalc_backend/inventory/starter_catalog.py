@@ -1,4 +1,5 @@
-from .models import DrawerSystem, Material, Sink
+from .accessory_defaults import DEFAULT_ACCESSORIES
+from .models import Accessory, DrawerSystem, Material, Sink
 
 STARTER_MATERIALS = [
     dict(sku="STD-WHT-MEL", name="White Melamine Board", category="Wood Panel",
@@ -39,3 +40,4 @@ def seed_starter_catalog(company):
     Material.objects.bulk_create([Material(tenant=company, **m) for m in STARTER_MATERIALS])
     DrawerSystem.objects.bulk_create([DrawerSystem(tenant=company, **d) for d in STARTER_DRAWER_SYSTEMS])
     Sink.objects.bulk_create([Sink(tenant=company, **s) for s in STARTER_SINKS])
+    Accessory.objects.bulk_create([Accessory(tenant=company, **a) for a in DEFAULT_ACCESSORIES])

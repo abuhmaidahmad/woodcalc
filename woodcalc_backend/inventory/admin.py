@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import CoreMaterial, Material, Supplier, StockMovement, StockAlert, Sink, DrawerSystem
+from .models import CoreMaterial, Material, Supplier, StockMovement, StockAlert, Sink, DrawerSystem, Accessory
 
 admin.site.register(Material)
 admin.site.register(Supplier)
@@ -41,3 +41,11 @@ class SinkAdmin(admin.ModelAdmin):
             'fields': ('width_mm', 'depth_mm', 'bowl_depth_mm', 'cutout_width_mm', 'cutout_depth_mm'),
         }),
     )
+
+
+@admin.register(Accessory)
+class AccessoryAdmin(admin.ModelAdmin):
+    list_display = ('name', 'sku', 'brand', 'category', 'subtype', 'tenant', 'price', 'is_active', 'sort_order')
+    list_filter = ('category', 'is_active', 'tenant')
+    search_fields = ('name', 'sku', 'brand')
+    list_editable = ('price', 'is_active', 'sort_order')

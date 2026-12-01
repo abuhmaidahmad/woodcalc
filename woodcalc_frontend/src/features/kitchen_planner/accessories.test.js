@@ -1,0 +1,138 @@
+import { describe, it, expect } from 'vitest'
+import { calculateCabinet, cabinetConfig, shelfCountFor } from './formulaEngine'
+import {
+  checkAccessoryFit, accessoryMisfits, withAccessoryAdded, withAccessoryRemoved, withAccessoryQty,
+  accessoryBomSummary, accessoryCost, acceptsAccessories, cabinetAccessoryKind,
+} from './accessories'
+
+const STAY_LIFT = {
+  id: 1, name: 'Stay lift', sku: 'ACC-LIFT-STAY', category: 'lift_up', subtype: 'stay_lift',
+  compatible_cabinet_types: ['wall'], min_width: 300, max_width: 1200, min_height: 300, max_height: 600,
+  replaces_hinges: true, hardware_lines: [{ name: 'Stay lift mechanism (pair)', qty: 1 }], price: '40.00',
+}
+const BIFOLD = { ...STAY_LIFT, id: 2, name: 'Bi-fold lift', sku: 'ACC-LIFT-BIFOLD', subtype: 'bi_fold', min_height: 480, max_height: 1040 }
+const HALF_MOON = {
+  id: 3, name: 'Half-moon corner', sku: 'ACC-CRN-HALFMOON', category: 'corner', subtype: 'half_moon',
+  compatible_cabinet_types: ['blind_corner'], min_width: 900, min_height: 600, min_depth: 500,
+  replaces_shelves: true, hardware_lines: [{ name: 'Half-moon tray set (2 trays)', qty: 1 }], price: null,
+}
+const BOTTLE = {
+  id: 4, name: 'Bottle pull-out', sku: 'ACC-BSK-BOTTLE', category: 'bottle_pull_out',
+  compatible_cabinet_types: ['base'], fixed_widths: [150, 200, 300], min_depth: 450,
+  replaces_shelves: true, hardware_lines: [{ name: 'Full-extension runner pair', qty: 1 }], price: '25',
+}
+const WIRE = {
+  id: 5, name: 'Wire basket pull-out', sku: 'ACC-BSK-WIRE', category: 'pull_out_basket',
+  compatible_cabinet_types: ['base'], min_width: 300, max_width: 900, min_depth: 450,
+  replaces_shelves: true, hardware_lines: [{ name: 'Full-extension runner pair', qty: 2 }], price: '30',
+}
+
+const wall = (extra = {}) => ({ id: 'w', category: 'wall', subtype: 'Standard', width: 600, height: 540, depth: 300, doorStyle: 'Handle', ...extra })
+const base = (extra = {}) => ({ id: 'b', category: 'base', subtype: 'Standard', width: 600, height: 720, depth: 560, doorStyle: 'Handle', ...extra })
+const blind = (extra = {}) => ({ id: 'c', category: 'corner', subtype: 'Blind', width: 1000, height: 720, depth: 560, doorStyle: 'Handle', ...extra })
+const withAcc = (cab, acc) => ({ ...cab, accessories: withAccessoryAdded(cab, acc) })
+
+describe('checkAccessoryFit', () => {
+  it('fits a stay lift on a wall cabinet inside its limits', () => {
+    expect(checkAccessoryFit(wall(), STAY_LIFT).ok).toBe(true)
+  })
+
+  it('gives the reason when the cabinet is too tall or the wrong type', () => {
+    const tooTall = checkAccessoryFit(wall({ height: 720 }), STAY_LIFT)
+    expect(tooTall.ok).toBe(false)
+    expect(tooTall.reasons.map(r => r.key)).toEqual(['heightRange'])
+    expect(checkAccessoryFit(base(), STAY_LIFT).reasons.map(r => r.key)).toContain('cabinetType')
+  })
+
+  it('treats a base blind cabinet as blind_corner, a tall blind as tall', () => {
+    expect(cabinetAccessoryKind(blind())).toBe('blind_corner')
+    expect(cabinetAccessoryKind(blind({ category: 'tall' }))).toBe('tall')
+    expect(checkAccessoryFit(blind(), HALF_MOON).ok).toBe(true)
+    expect(checkAccessoryFit(blind({ width: 800 }), HALF_MOON).reasons.map(r => r.key)).toEqual(['widthMin'])
+  })
+
+  it('checks fixed widths for a bottle pull-out', () => {
+    expect(checkAccessoryFit(base({ width: 200 }), BOTTLE).ok).toBe(true)
+    expect(checkAccessoryFit(base({ width: 250 }), BOTTLE).reasons.map(r => r.key)).toEqual(['widthFixed'])
+  })
+
+  it('refuses drawer, open and appliance cabinets', () => {
+    expect(acceptsAccessories(base({ subtype: 'Drawers' }))).toBe(false)
+    expect(acceptsAccessories(wall({ subtype: 'Open Shelf' }))).toBe(false)
+    expect(acceptsAccessories(base({ subtype: 'Sink' }))).toBe(true)
+  })
+})
+
+describe('adding and editing accessories', () => {
+  it('keeps one accessory per category: a second lift replaces the first', () => {
+    const cab = withAcc(wall({ height: 600 }), STAY_LIFT)
+    const next = withAccessoryAdded(cab, BIFOLD)
+    expect(next.map(a => a.spec.sku)).toEqual(['ACC-LIFT-BIFOLD'])
+  })
+
+  it('removes and sets quantity by uid', () => {
+    const cab = withAcc(base(), WIRE)
+    const uid = cab.accessories[0].uid
+    expect(withAccessoryQty(cab, uid, 3)[0].qty).toBe(3)
+    expect(withAccessoryQty(cab, uid, 0)[0].qty).toBe(1)
+    expect(withAccessoryRemoved(cab, uid)).toEqual([])
+  })
+
+  it('keeps an accessory that no longer fits after a resize and reports it', () => {
+    const cab = { ...withAcc(base(), WIRE), width: 1000 }
+    expect(cab.accessories).toHaveLength(1)
+    expect(accessoryMisfits(cab).map(m => m.fit.reasons[0].key)).toEqual(['widthRange'])
+  })
+
+  it('snapshots the catalog entry so later catalog edits do not change the cabinet', () => {
+    const catalogEntry = { ...WIRE }
+    const cab = withAcc(base(), catalogEntry)
+    catalogEntry.price = '99'
+    expect(cab.accessories[0].spec.price).toBe('30')
+  })
+})
+
+describe('BOM and formula engine', () => {
+  it('a shelf-replacing accessory drops the shelves from the cut list', () => {
+    const plain = base()
+    const withBasket = withAcc(base(), WIRE)
+    expect(shelfCountFor(plain)).toBeGreaterThan(0)
+    expect(shelfCountFor(withBasket)).toBe(0)
+    const shelfParts = (c) => calculateCabinet(cabinetConfig(c)).panels.filter(p => /shelf/i.test(p.name))
+    expect(shelfParts(plain).length).toBeGreaterThan(0)
+    expect(shelfParts(withBasket)).toEqual([])
+    expect(calculateCabinet(cabinetConfig(withBasket)).hardware.shelf_pins).toBe(0)
+  })
+
+  it('a lift-up removes the hinges', () => {
+    const plain = calculateCabinet(cabinetConfig(wall()))
+    const lifted = calculateCabinet(cabinetConfig(withAcc(wall(), STAY_LIFT)))
+    expect(plain.hardware.hinges).toBeGreaterThan(0)
+    expect(lifted.hardware.hinges).toBe(0)
+    expect(lifted.doors.every(d => d.hinges === 0)).toBe(true)
+  })
+
+  it('cabinets without accessories calculate exactly as before', () => {
+    const before = calculateCabinet(cabinetConfig(base()))
+    const after = calculateCabinet(cabinetConfig({ ...base(), accessories: [] }))
+    expect(after).toEqual(before)
+  })
+
+  it('sums accessory sets and their hardware across the room', () => {
+    const a = withAcc(base(), WIRE)
+    const b = { ...withAcc(base({ id: 'b2' }), WIRE) }
+    b.accessories = withAccessoryQty(b, b.accessories[0].uid, 2)
+    const bottle = withAcc(base({ id: 'b3', width: 300 }), BOTTLE)
+    const bom = accessoryBomSummary([a, b, bottle, base({ id: 'none' })])
+    expect(bom.sets.find(s => s.sku === 'ACC-BSK-WIRE').qty).toBe(3)
+    expect(bom.hardware.find(h => h.name === 'Full-extension runner pair').qty).toBe(2 * 3 + 1)
+  })
+
+  it('prices per set and flags accessories with no price', () => {
+    const priced = accessoryCost(withAcc(base(), WIRE))
+    expect(priced.total).toBe(30)
+    const unpriced = accessoryCost(withAcc(blind(), HALF_MOON))
+    expect(unpriced.total).toBe(0)
+    expect(unpriced.unpriced).toEqual(['Half-moon corner'])
+  })
+})

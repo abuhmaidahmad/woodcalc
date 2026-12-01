@@ -103,3 +103,54 @@ class CoreMaterialTests(TestCase):
         res = self.api.get('/api/inventory/core-materials/')
         names = [c['name'] for c in (res.data if isinstance(res.data, list) else res.data['results'])]
         self.assertNotIn('Secret Stone', names)
+
+
+class AccessoryCatalogTests(TestCase):
+    def setUp(self):
+        from .models import Accessory
+        self.Accessory = Accessory
+        self.company = Company.objects.create(name='A', slug='a', status=Company.Status.ACTIVE)
+        user = get_user_model().objects.create_user(username='u', email='u@x.com', password='pw')
+        CompanyMembership.objects.create(user=user, company=self.company, role=CompanyMembership.Role.OWNER)
+        self.api = APIClient()
+        self.api.force_authenticate(user)
+
+    def test_create_and_read_back(self):
+        res = self.api.post('/api/inventory/accessories/', {
+            'name': 'Stay lift', 'sku': 'HK-01', 'category': 'lift_up', 'subtype': 'stay_lift',
+            'compatible_cabinet_types': ['wall'], 'min_width': 300, 'max_width': 1200,
+            'replaces_hinges': True, 'price': '42.50',
+            'hardware_lines': [{'name': 'Lift mechanism (pair)', 'qty': 1}]}, format='json')
+        self.assertEqual(res.status_code, 201, res.content)
+        got = self.api.get(f"/api/inventory/accessories/{res.json()['id']}/").json()
+        self.assertEqual((got['price'], got['replaces_hinges'], got['tenant']), ('42.50', True, str(self.company.id)))
+
+    def test_rejects_unknown_cabinet_type_and_reversed_limits(self):
+        bad_type = self.api.post('/api/inventory/accessories/', {
+            'name': 'X', 'sku': 'X1', 'compatible_cabinet_types': ['roof']}, format='json')
+        self.assertEqual(bad_type.status_code, 400)
+        reversed_limits = self.api.post('/api/inventory/accessories/', {
+            'name': 'X', 'sku': 'X2', 'min_width': 900, 'max_width': 300}, format='json')
+        self.assertEqual(reversed_limits.status_code, 400)
+
+    def test_other_companies_accessories_are_hidden(self):
+        other = Company.objects.create(name='B', slug='b', status=Company.Status.ACTIVE)
+        self.Accessory.objects.create(tenant=other, name='Theirs', sku='T1')
+        self.Accessory.objects.create(tenant=self.company, name='Ours', sku='O1')
+        names = [a['name'] for a in self.api.get('/api/inventory/accessories/').json()['results']]
+        self.assertEqual(names, ['Ours'])
+
+    def test_public_list_by_company_slug_shows_only_active(self):
+        self.Accessory.objects.create(tenant=self.company, name='On', sku='A1')
+        self.Accessory.objects.create(tenant=self.company, name='Off', sku='A2', is_active=False)
+        names = [a['name'] for a in APIClient().get('/api/inventory/accessories/?company=a').json()['results']]
+        self.assertEqual(names, ['On'])
+        all_names = {a['name'] for a in self.api.get('/api/inventory/accessories/?all=1').json()['results']}
+        self.assertEqual(all_names, {'On', 'Off'})
+
+    def test_starter_catalog_seeds_default_accessories(self):
+        from .starter_catalog import seed_starter_catalog
+        fresh = Company.objects.create(name='C', slug='c', status=Company.Status.ACTIVE)
+        seed_starter_catalog(fresh)
+        self.assertTrue(self.Accessory.objects.filter(tenant=fresh, subtype='half_moon').exists())
+        self.assertTrue(all(a.price is None for a in self.Accessory.objects.filter(tenant=fresh)))

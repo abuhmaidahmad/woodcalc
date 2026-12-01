@@ -3,6 +3,7 @@
 // Units: mm
 
 import { MACHINING_CONFIG } from './machining/config';
+import { accessoriesReplaceShelves, accessoriesReplaceHinges } from './accessories';
 
 const T = 18; // panel thickness mm
 // Standard HDF back panel thickness (mm). The company sets its back panel on
@@ -201,6 +202,8 @@ const ovenTowerShelfTotal = (c) => { const s = ovenTowerShelves(c); return s.low
 
 export function shelfCountFor(c) {
   if (OVEN_TOWER_SHELVES[c?.subtype]) return ovenTowerShelfTotal(c);
+  // A half-moon, wire basket or other pull-out takes the shelves' place.
+  if (accessoriesReplaceShelves(c)) return 0;
   if (!isShelfEligible(c)) return 0;
   const standard = c.subtype === APPLIANCE_NICHE ? nicheStandardShelves(c)
     : isOvenMicroTower(c) ? shelvesForGap({ height: ovenMicroTowerSpec(c).upperClearH + 36 }, SHELF_STD_GAP)
@@ -537,6 +540,7 @@ export function cabinetConfig(c) {
     ovenMicroH: c.ovenMicroH,
     ovenMicroW: c.ovenMicroW,
     ovenMicroSides: c.ovenMicroSides,
+    accessories: c.accessories,
   };
 }
 
@@ -1385,6 +1389,9 @@ export function calculateCabinet(config) {
     }
   }
   hardware.tip_on = numTipOn;
+  // A lift-up system carries the front on its own mechanism: no hinges, no hinge
+  // cups bored (machining reads d.hinges).
+  if (accessoriesReplaceHinges(config)) doors.forEach(d => { d.hinges = 0; });
   hardware.hinges = doors.reduce((acc, d) => acc + d.hinges, 0);
   hardware.confirmat_spec = CONFIRMAT;
   hardware.edge_banding_spec = EDGE_BANDING;

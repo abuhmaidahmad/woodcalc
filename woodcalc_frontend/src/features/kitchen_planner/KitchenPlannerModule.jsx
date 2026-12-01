@@ -9,6 +9,8 @@ import { useRoomLockActions } from '../rooms/useRoomLockActions'
 import LinkProjectModal from '../rooms/LinkProjectModal'
 import GlassOrderModal from './GlassOrderModal'
 import ZonePresetPicker from './ZonePresetPicker'
+import AccessoryPanel from './AccessoryPanel'
+import { acceptsAccessories, accessoriesReplaceShelves, accessoryBomSummary } from './accessories'
 import { activeTotal } from './revisions'
 import RoomHistoryPanel from './RoomHistoryPanel'
 import { useDesignHistory, isTypingTarget } from './designHistory'
@@ -456,8 +458,9 @@ function computeMasterCutList(cabinets, calculateCabinet) {
 function HardwareSummary({ cabinets, calculateCabinet, ACCENT, DARK }) {
   const { t } = useTranslation()
   const { skirtingByMaterial, golaProfileMeters, drawerSystems, ledStripMeters, shelfPinsStandard, shelfPinsRubber } = computeMasterCutList(cabinets, calculateCabinet)
+  const accessoryBom = accessoryBomSummary(cabinets)
 
-  const hasAny = Object.keys(skirtingByMaterial).length > 0 || ledStripMeters > 0 || shelfPinsStandard > 0 || shelfPinsRubber > 0 || golaProfileMeters.L > 0 || golaProfileMeters.C > 0 || Object.keys(drawerSystems).length > 0
+  const hasAny = Object.keys(skirtingByMaterial).length > 0 || ledStripMeters > 0 || shelfPinsStandard > 0 || shelfPinsRubber > 0 || golaProfileMeters.L > 0 || golaProfileMeters.C > 0 || Object.keys(drawerSystems).length > 0 || accessoryBom.sets.length > 0
   if (!hasAny) return null
 
   return (
@@ -571,6 +574,34 @@ function HardwareSummary({ cabinets, calculateCabinet, ACCENT, DARK }) {
           </div>
         </div>
       ))}
+      {accessoryBom.sets.length > 0 && (
+        <div style={{ background: '#fff', borderRadius: 10, padding: '14px 16px', boxShadow: '0 1px 4px rgba(0,0,0,0.06)', marginBottom: 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 16, marginBottom: 10 }}>
+            <span style={{ fontSize: 20 }}>🧺</span>
+            <div>
+              <div style={{ fontWeight: 700, fontSize: 13, color: DARK }}>{t('accessories.bomTitle')}</div>
+              <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>{t('accessories.bomHint')}</div>
+            </div>
+          </div>
+          {accessoryBom.sets.map(set => (
+            <div key={set.sku || set.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, padding: '5px 0', borderTop: '1px solid #F0EBE5' }}>
+              <span style={{ color: DARK, fontWeight: 600 }}>{set.name}{set.sku ? <span style={{ color: '#999', fontWeight: 400 }}> · {set.sku}</span> : null}</span>
+              <span style={{ fontWeight: 800, color: ACCENT }}>{set.qty} {t('accessories.sets')}</span>
+            </div>
+          ))}
+          {accessoryBom.hardware.length > 0 && (
+            <>
+              <div style={{ fontSize: 10, fontWeight: 700, color: '#999', textTransform: 'uppercase', letterSpacing: '0.08em', margin: '10px 0 4px' }}>{t('accessories.bomHardware')}</div>
+              {accessoryBom.hardware.map(h => (
+                <div key={h.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, padding: '3px 0', color: '#555' }}>
+                  <span>{h.name}</span>
+                  <span style={{ fontWeight: 700 }}>× {h.qty}</span>
+                </div>
+              ))}
+            </>
+          )}
+        </div>
+      )}
     </div>
   )
 }
@@ -801,6 +832,19 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     return () => { cancelled = true }
   }, [projectId, publicCompanySlug])
   const [availableDrawerSystems, setAvailableDrawerSystems] = useState([])
+  const [availableAccessories, setAvailableAccessories] = useState([])
+  useEffect(() => {
+    const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
+    const fetchAccessories = () => {
+      authFetch(withCompanyParam(API + '/api/inventory/accessories/', publicCompanySlug))
+        .then(r => r.json())
+        .then(data => setAvailableAccessories(Array.isArray(data) ? data : (data.results || [])))
+        .catch(() => {})
+    }
+    fetchAccessories()
+    window.addEventListener('focus', fetchAccessories)
+    return () => window.removeEventListener('focus', fetchAccessories)
+  }, [publicCompanySlug])
   useEffect(() => {
     const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
     const fetchDrawerSystems = () => {
@@ -2004,7 +2048,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     </select>
                   </div>
                 )}
-                {isShelfEligible(selCab) && (() => {
+                {isShelfEligible(selCab) && !accessoriesReplaceShelves(selCab) && (() => {
                   const maxShelves = maxShelvesFor(selCab)
                   const current = shelfCountFor(selCab)
                   const isGlassMaterial = hasGlassShelves(selCab)
@@ -2352,6 +2396,11 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     <div style={s.propSection}>{t('kitchenPlannerModule.interiorLayout')}</div>
                     <ZonePresetPicker height={selCab.height} width={selCab.width} selected={selCab.zonePreset} onChange={p => updateCab('zonePreset', p)} />
                   </>
+                )}
+                {isCarcassCabinet(selCab) && acceptsAccessories(selCab) && (
+                  <AccessoryPanel cab={selCab} catalog={availableAccessories}
+                    onChange={list => updateCab('accessories', list)}
+                    sectionStyle={s.propSection} labelStyle={s.propLabel} />
                 )}
                 {/* An open box has no front of its own, so it only shows the one picker
                     its Box Color toggle actually uses: front material when set to Front,
