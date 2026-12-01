@@ -156,9 +156,17 @@ export function accessoryHand(cab, entry) {
 
 const isHanded = (entry) => entry?.spec?.category === 'corner';
 
-export function halfMoonEntry(cab) {
+// The corner fitting (half-moon, LeMans ...) on a blind corner, if any.
+export function cornerFittingEntry(cab) {
   if (cab?.subtype !== 'Blind') return null;
-  return cabinetAccessories(cab).find(a => a.spec.subtype === 'half_moon' || a.spec.category === 'corner') || null;
+  return cabinetAccessories(cab).find(a => a.spec.category === 'corner') || null;
+}
+
+export const halfMoonEntry = cornerFittingEntry;
+
+// Which 3D model a corner fitting uses.
+export function cornerFittingKind(entry) {
+  return entry?.spec?.subtype === 'lemans' ? 'lemans' : 'half_moon';
 }
 
 // ---- Lift-up systems (wall cabinets) ----

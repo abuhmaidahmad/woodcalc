@@ -5,7 +5,7 @@ import {
   checkAccessoryFit, accessoryMisfits, withAccessoryAdded, withAccessoryRemoved, withAccessoryQty,
   accessoryBomSummary, accessoryCost, acceptsAccessories, cabinetAccessoryKind,
   withAccessoryOptions, liftCeilingClash, liftFrontWeightKg, pickLiftMechanism,
-  BLIND_SECTION_MM, blindDoorOpening, accessoryHand,
+  BLIND_SECTION_MM, blindDoorOpening, accessoryHand, cornerFittingEntry, cornerFittingKind,
 } from './accessories'
 
 const STAY_LIFT = {
@@ -239,5 +239,32 @@ describe('half-moon (Phase C)', () => {
     const c = withAcc(blind({ id: 'c', width: 1100, blindSide: 'right' }), HM)
     const sets = accessoryBomSummary([a, b, c]).sets.map(s => [s.name, s.qty])
     expect(sets).toEqual([['Half-moon corner (left hand)', 2], ['Half-moon corner (right hand)', 1]])
+  })
+})
+
+describe('LeMans corner', () => {
+  const LEMANS = {
+    id: 7, name: 'LeMans corner', sku: 'ACC-CRN-LEMANS', category: 'corner', subtype: 'lemans',
+    compatible_cabinet_types: ['blind_corner'], min_door_opening: 450, replaces_shelves: true,
+    hardware_lines: [{ name: 'LeMans tray set (2 kidney trays)', qty: 1 }], price: null,
+  }
+  const HM = { ...HALF_MOON, min_width: null, min_door_opening: 400 }
+
+  it('fits blind corners by door opening and drops the shelves', () => {
+    expect(checkAccessoryFit(blind({ width: 1100 }), LEMANS).ok).toBe(true)
+    expect(checkAccessoryFit(blind({ width: 1000 }), LEMANS).reasons.map(r => r.key)).toEqual(['doorOpening'])
+    expect(shelfCountFor(withAcc(blind({ width: 1100 }), LEMANS))).toBe(0)
+  })
+
+  it("is the cabinet's corner fitting, drawn as LeMans, and replaces a half-moon", () => {
+    const cab = withAcc(withAcc(blind({ width: 1100 }), HM), LEMANS)
+    expect(cab.accessories.map(a => a.spec.sku)).toEqual(['ACC-CRN-LEMANS'])
+    expect(cornerFittingKind(cornerFittingEntry(cab))).toBe('lemans')
+    expect(cornerFittingKind(cornerFittingEntry(withAcc(blind({ width: 1100 }), HM)))).toBe('half_moon')
+  })
+
+  it('lists its hand in the BOM', () => {
+    const cab = withAcc(blind({ width: 1100, blindSide: 'right' }), LEMANS)
+    expect(accessoryBomSummary([cab]).sets.map(s => s.name)).toEqual(['LeMans corner (right hand)'])
   })
 })
