@@ -2,7 +2,6 @@ import requests
 from django.conf import settings
 
 from .crypto import decrypt_token
-from .pricing import PLAN_PRICES_JOD
 
 
 class PayTabsError(Exception):
@@ -26,44 +25,46 @@ def _post(path, payload):
     return data
 
 
-def create_hosted_payment(company, plan, return_url, callback_url):
-    """Creates a PayTabs hosted payment page request for a company's chosen plan,
-    tokenising the card on success for future off-session renewal charges.
+def cart_id_for(invoice):
+    return f"invoice-{invoice.pk}"
+
+
+def create_hosted_payment(company, invoice, return_url, callback_url, customer_email=""):
+    """Creates a PayTabs hosted payment page request for an invoice, tokenising the
+    card on success for future off-session renewal charges.
     Returns the redirect_url the frontend should send the browser to."""
     if not settings.PAYTABS_PROFILE_ID:
         raise ValueError("PAYTABS_PROFILE_ID is not set in environment variables")
-    amount = PLAN_PRICES_JOD[plan]
     payload = {
         "profile_id": settings.PAYTABS_PROFILE_ID,
         "tran_type": "sale",
         "tran_class": "ecom",
-        "cart_id": f"company-{company.id}-{plan}",
-        "cart_currency": "JOD",
-        "cart_amount": amount,
-        "cart_description": f"WoodCalc {plan} plan — annual subscription",
+        "cart_id": cart_id_for(invoice),
+        "cart_currency": invoice.currency,
+        "cart_amount": float(invoice.amount),
+        "cart_description": invoice.description or f"WoodCalc {invoice.plan} plan — annual subscription",
         "tokenise": 2,
         "return": return_url,
         "callback": callback_url,
         "customer_details": {
-            "email": company.name,
+            "email": customer_email or company.name,
         },
     }
     data = _post("/payment/request", payload)
     return data["redirect_url"]
 
 
-def charge_token(payment_method, plan):
-    """Charges a company's saved card token for an annual renewal, with no
+def charge_token(payment_method, invoice):
+    """Charges a company's saved card token for an annual renewal invoice, with no
     customer interaction (server-to-server recurring charge)."""
-    amount = PLAN_PRICES_JOD[plan]
     payload = {
         "profile_id": settings.PAYTABS_PROFILE_ID,
         "tran_type": "sale",
         "tran_class": "recurring",
-        "cart_id": f"renewal-{payment_method.company_id}-{plan}",
-        "cart_currency": "JOD",
-        "cart_amount": amount,
-        "cart_description": f"WoodCalc {plan} plan — annual renewal",
+        "cart_id": cart_id_for(invoice),
+        "cart_currency": invoice.currency,
+        "cart_amount": float(invoice.amount),
+        "cart_description": invoice.description or f"WoodCalc {invoice.plan} plan — annual renewal",
         "token": decrypt_token(payment_method.encrypted_token),
     }
     return _post("/payment/request", payload)

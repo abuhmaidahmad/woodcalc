@@ -9,3 +9,14 @@ export async function createCheckout(plan) {
   });
   return res.json();
 }
+
+export async function getPublicPlans() {
+  const res = await fetch(`${BASE_URL}/api/billing/plans/`);
+  return res.json();
+}
+
+export async function getMyBilling() {
+  const res = await authFetch(`${BASE_URL}/api/billing/me/`);
+  if (!res.ok) return null;
+  return res.json();
+}

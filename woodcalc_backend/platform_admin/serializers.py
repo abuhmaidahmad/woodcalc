@@ -1,7 +1,8 @@
 from rest_framework import serializers
 from tenants.models import Company, CompanyMembership
 from feedback.models import Feedback
-from billing.models import Invoice, PaymentMethod
+from billing.models import PaymentMethod
+from billing.serializers import InvoiceSerializer
 from hr.models import Employee
 from crm.models import Client
 
@@ -36,15 +37,6 @@ class AdminCompanyMemberSerializer(serializers.ModelSerializer):
         fields = ['id', 'email', 'first_name', 'last_name', 'role', 'created_at']
 
 
-class AdminCompanyInvoiceSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = Invoice
-        fields = [
-            'id', 'plan', 'amount', 'currency', 'status',
-            'billing_period_start', 'billing_period_end', 'paid_at', 'created_at',
-        ]
-
-
 class AdminCompanyPaymentMethodSerializer(serializers.ModelSerializer):
     class Meta:
         model = PaymentMethod
@@ -64,8 +56,8 @@ class AdminCompanyDetailSerializer(AdminCompanySerializer):
         ]
 
     def get_invoices(self, obj):
-        invoices = obj.invoices.order_by('-created_at')[:20]
-        return AdminCompanyInvoiceSerializer(invoices, many=True).data
+        invoices = obj.invoices.prefetch_related('payments').order_by('-created_at')[:50]
+        return InvoiceSerializer(invoices, many=True).data
 
     def get_employee_count(self, obj):
         return Employee.objects.filter(tenant=obj).count()

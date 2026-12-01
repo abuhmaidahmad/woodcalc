@@ -66,6 +66,10 @@ export default function AdminCompanies() {
           <span style={{ color: '#fff', fontWeight: 600, fontSize: 14 }}>{t('adminCompanies.headerTitle')}</span>
         </div>
         <div style={{ display: 'flex', gap: 10 }}>
+          <button onClick={() => navigate('/admin/pricing')}
+            style={{ padding: '6px 14px', background: '#C8902A', border: 'none', color: '#fff', borderRadius: 6, cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>
+            {t('adminBilling.pricingTitle')}
+          </button>
           <button onClick={() => navigate('/admin/feedback')}
             style={{ padding: '6px 14px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)', color: '#ccc', borderRadius: 6, cursor: 'pointer', fontSize: 12 }}>
             {t('adminCompanies.feedback')}

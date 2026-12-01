@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react'
 import Logo from '../components/Logo'
 import { authFetch, getCompany, getRole, isReadOnly } from '../api/auth'
-import { createCheckout } from '../api/billing'
+import { createCheckout, getPublicPlans, getMyBilling } from '../api/billing'
 import { listFeedback } from '../api/feedback'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from '../i18n/LanguageContext'
@@ -18,12 +18,6 @@ const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.rail
 const FEEDBACK_STATUS_COLORS = {
   new: '#C8902A', reviewing: '#2A6ACC', planned: '#8A2AC8', declined: '#999', done: '#2AC87A',
 }
-
-const PLANS = [
-  { id: 'starter', label: 'Starter', priceJod: 300 },
-  { id: 'pro', label: 'Pro', priceJod: 600 },
-  { id: 'enterprise', label: 'Enterprise', priceJod: 1200 },
-]
 
 const PROFILE_FIELDS = ['name', 'address', 'phone', 'email', 'tax_number']
 const EMPTY_PROFILE = { name: '', address: '', phone: '', email: '', tax_number: '' }
@@ -365,9 +359,24 @@ function BillingCard() {
   const company = getCompany()
   const [activating, setActivating] = useState(null)
   const [error, setError] = useState('')
+  const [catalog, setCatalog] = useState(null)
+  const [mine, setMine] = useState(null)
+
+  useEffect(() => {
+    if (!company || isReadOnly()) return
+    getPublicPlans().then(setCatalog).catch(() => {})
+    getMyBilling().then(setMine).catch(() => {})
+  }, [])
 
   // Auditors can't change the subscription, so there's nothing for them here.
   if (!company || isReadOnly()) return null
+
+  const currency = mine?.currency || catalog?.currency || 'JOD'
+  const plans = catalog?.plans || []
+  const priceOf = (p) => currency === 'USD' ? p.annual_price_usd : p.annual_price_jod
+  const nameOf = (p) => (language === 'ar' && p.name_ar) ? p.name_ar : p.name_en
+  const activePlanName = mine ? (language === 'ar' ? mine.plan_name_ar : mine.plan_name) : company.plan
+  const openInvoices = (mine?.invoices || []).filter(inv => ['pending', 'partially_paid'].includes(inv.status))
 
   const isActive = company.status === 'active'
   const arrow = language === 'ar' ? '←' : '→'
@@ -405,7 +414,7 @@ function BillingCard() {
       {isActive ? (
         <>
           <div style={{ color: '#888', fontSize: 12, marginBottom: 20 }}>
-            {t('settings.billingActivePlan')} <strong style={{ color: DARK }}>{company.plan}</strong>
+            {t('settings.billingActivePlan')} <strong style={{ color: DARK }}>{activePlanName}</strong>
             {company.subscription_ends_at && (
               <> · {t('settings.billingRenews')} {new Date(company.subscription_ends_at).toLocaleDateString()}</>
             )}
@@ -421,18 +430,41 @@ function BillingCard() {
             {t('settings.billingInactiveDesc')}
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            {PLANS.map(p => (
-              <button key={p.id} onClick={() => activate(p.id)} disabled={activating === p.id}
-                style={{ flex: '1 1 140px', padding: '14px', background: '#F7F4F0', border: '1.5px solid #E0DAD4', borderRadius: 8, cursor: 'pointer', textAlign: 'start' }}>
-                <div style={{ fontSize: 13, fontWeight: 700, color: DARK }}>{p.label}</div>
-                <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>{p.priceJod} JOD/year</div>
+            {plans.map(p => (
+              <button key={p.code} onClick={() => activate(p.code)} disabled={activating === p.code}
+                style={{ flex: '1 1 160px', padding: '14px', background: '#F7F4F0', border: '1.5px solid #E0DAD4', borderRadius: 8, cursor: 'pointer', textAlign: 'start' }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: DARK }}>{nameOf(p)}</div>
+                <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>
+                  {t('settings.billingPricePerYear', { price: parseFloat(priceOf(p)).toLocaleString('en-US'), currency })}
+                </div>
+                <div style={{ fontSize: 11, color: '#aaa', marginTop: 2 }}>{t('settings.billingUsersIncluded', { count: p.included_users })}</div>
                 <div style={{ fontSize: 11, color: ACCENT, fontWeight: 600, marginTop: 8 }}>
-                  {activating === p.id ? t('settings.billingRedirecting') : `${t('settings.billingActivate')} ${arrow}`}
+                  {activating === p.code ? t('settings.billingRedirecting') : `${t('settings.billingActivate')} ${arrow}`}
                 </div>
               </button>
             ))}
           </div>
+          {catalog && parseFloat(catalog.tax_rate_percent) > 0 && (
+            <div style={{ fontSize: 11, color: '#aaa', marginTop: 8 }}>
+              {t('settings.billingPlusTax', { tax: catalog.tax_name, rate: parseFloat(catalog.tax_rate_percent) })}
+            </div>
+          )}
         </>
+      )}
+
+      {openInvoices.length > 0 && (
+        <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid #F0ECE6' }}>
+          <div style={{ fontSize: 12, fontWeight: 700, color: DARK, marginBottom: 6 }}>{t('settings.billingOpenInvoices')}</div>
+          {openInvoices.map(inv => (
+            <div key={inv.id} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12, color: '#555', padding: '3px 0' }}>
+              <span>{inv.number}{inv.due_date && ` · ${t('settings.billingDue')} ${new Date(inv.due_date).toLocaleDateString()}`}</span>
+              <strong style={{ color: '#c33' }}>{parseFloat(inv.balance_due).toFixed(2)} {inv.currency}</strong>
+            </div>
+          ))}
+          {mine?.payment_instructions && (
+            <div style={{ fontSize: 11, color: '#888', marginTop: 8, whiteSpace: 'pre-line' }}>{mine.payment_instructions}</div>
+          )}
+        </div>
       )}
 
       {error && <div style={{ fontSize: 12, color: '#c33', marginTop: 12 }}>{error}</div>}
