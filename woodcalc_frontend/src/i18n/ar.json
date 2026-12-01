@@ -3322,6 +3322,7 @@
     "category_other": "أخرى"
   },
   "drawings": {
+    "floorPlan": "المخطط الأرضي",
     "sill": "ارتفاع الجلسة",
     "tab": "📏 الرسومات",
     "elevations": "الواجهات",
