@@ -455,10 +455,10 @@ function computeMasterCutList(cabinets, calculateCabinet) {
 // ─── Hardware / misc-materials summary (skirting, shelf pins, drawer
 // runners, etc.) — shown up top so the workshop sees total hardware
 // needs before scrolling through the full cut lists below.
-function HardwareSummary({ cabinets, calculateCabinet, ACCENT, DARK }) {
+function HardwareSummary({ cabinets, calculateCabinet, ACCENT, DARK, materialsMap = {} }) {
   const { t } = useTranslation()
   const { skirtingByMaterial, golaProfileMeters, drawerSystems, ledStripMeters, shelfPinsStandard, shelfPinsRubber } = computeMasterCutList(cabinets, calculateCabinet)
-  const accessoryBom = accessoryBomSummary(cabinets)
+  const accessoryBom = accessoryBomSummary(cabinets, { materialsMap })
 
   const hasAny = Object.keys(skirtingByMaterial).length > 0 || ledStripMeters > 0 || shelfPinsStandard > 0 || shelfPinsRubber > 0 || golaProfileMeters.L > 0 || golaProfileMeters.C > 0 || Object.keys(drawerSystems).length > 0 || accessoryBom.sets.length > 0
   if (!hasAny) return null
@@ -2400,7 +2400,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                 {isCarcassCabinet(selCab) && acceptsAccessories(selCab) && (
                   <AccessoryPanel cab={selCab} catalog={availableAccessories}
                     onChange={list => updateCab('accessories', list)}
-                    sectionStyle={s.propSection} labelStyle={s.propLabel} />
+                    sectionStyle={s.propSection} labelStyle={s.propLabel}
+                    materialsMap={textureMap} ceilingHeight={room.ceilingHeight || 2800} />
                 )}
                 {/* An open box has no front of its own, so it only shows the one picker
                     its Box Color toggle actually uses: front material when set to Front,
@@ -2594,7 +2595,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
 
               {/* Hardware summary (skirting, shelf pins, drawer runners, etc.) up top,
                   before the detailed cut lists below */}
-              <HardwareSummary cabinets={cabinets} calculateCabinet={calculateCabinet} ACCENT={ACCENT} DARK={DARK} />
+              <HardwareSummary cabinets={cabinets} calculateCabinet={calculateCabinet} ACCENT={ACCENT} DARK={DARK} materialsMap={textureMap} />
 
               {/* Cut Lists */}
               <PerCabinetCutList cabinets={cabinets} calculateCabinet={calculateCabinet} ACCENT={ACCENT} DARK={DARK} />

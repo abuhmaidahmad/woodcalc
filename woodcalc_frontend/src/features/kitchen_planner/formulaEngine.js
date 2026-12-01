@@ -3,7 +3,7 @@
 // Units: mm
 
 import { MACHINING_CONFIG } from './machining/config';
-import { accessoriesReplaceShelves, accessoriesReplaceHinges } from './accessories';
+import { accessoriesReplaceShelves, accessoriesReplaceHinges, liftEntry, liftIsBiFold, liftSplit, biFoldHeights } from './accessories';
 
 const T = 18; // panel thickness mm
 // Standard HDF back panel thickness (mm). The company sets its back panel on
@@ -1158,6 +1158,8 @@ export function calculateCabinet(config) {
 
   const doors = [];
   const doorWidths = [];
+  // Lift-up on a plain wall cabinet (hoods, glass and open units never get one).
+  const lift = (!isHoodCab && !isNiche && !openBox) ? liftEntry({ category: cabinetType, accessories: config.accessories }) : null;
   if (columnCount === 1) {
     doorWidths.push(oneDoorWidth);
   } else if (columnCount === 2) {
@@ -1251,6 +1253,18 @@ export function calculateCabinet(config) {
         notes: 'Tall upper door',
       });
     });
+  } else if (lift) {
+    // A lift-up carries one full-width front whatever the door count; a bi-fold
+    // splits it into two stacked fronts. Only the bottom one gets the pull.
+    const frontH = doorStyle === 'Gola' ? golaDoorHeight : fullDoorHeight;
+    const pull = { handle: doorStyle === 'Handle', tipOn: doorStyle === 'Push' };
+    if (liftIsBiFold(lift)) {
+      const { upper, lower } = biFoldHeights(frontH, liftSplit(lift));
+      doors.push({ width: oneDoorWidth, height: upper, style: doorStyle, hinges: 0, handle: false, tipOn: false, notes: 'Bi-fold upper front' });
+      doors.push({ width: oneDoorWidth, height: lower, style: doorStyle, hinges: 0, ...pull, notes: 'Bi-fold lower front' });
+    } else {
+      doors.push({ width: oneDoorWidth, height: round2(frontH), style: doorStyle, hinges: 0, ...pull, notes: `Lift-up front (${lift.spec.name})` });
+    }
   } else {
   doorWidths.forEach((dw) => {
     const doorH = config.cabinetType === 'tall' ? round2(H - 3) : (doorStyle === 'Gola' ? golaDoorHeight : fullDoorHeight);

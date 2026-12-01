@@ -2,7 +2,8 @@ import React, { useState } from 'react'
 import { useTranslation } from '../../i18n/LanguageContext'
 import {
   cabinetAccessories, cabinetAccessoryKind, checkAccessoryFit, withAccessoryAdded,
-  withAccessoryRemoved, withAccessoryQty,
+  withAccessoryRemoved, withAccessoryQty, withAccessoryOptions, liftIsBiFold, liftSplit, biFoldHeights,
+  pickLiftMechanism, liftFrontWeightKg, liftCeilingClash,
 } from './accessories'
 
 const ACCENT = '#C8902A'
@@ -13,7 +14,7 @@ export function fitReasonText(t, reason) {
   return t(`accessories.fit_${reason.key}`, reason.params)
 }
 
-export default function AccessoryPanel({ cab, catalog, onChange, sectionStyle, labelStyle }) {
+export default function AccessoryPanel({ cab, catalog, onChange, sectionStyle, labelStyle, materialsMap = {}, ceilingHeight = 0 }) {
   const { t } = useTranslation()
   const [picking, setPicking] = useState(false)
   const current = cabinetAccessories(cab)
@@ -62,6 +63,9 @@ export default function AccessoryPanel({ cab, catalog, onChange, sectionStyle, l
                 ⚠ {t('accessories.noLongerFits')} {fit.reasons.map(r => fitReasonText(t, r)).join(' · ')}
               </div>
             )}
+            {entry.spec.category === 'lift_up' && cab.category === 'wall' && (
+              <LiftDetails cab={cab} entry={entry} onChange={onChange} materialsMap={materialsMap} ceilingHeight={ceilingHeight} t={t} />
+            )}
           </div>
         )
       })}
@@ -105,5 +109,38 @@ export default function AccessoryPanel({ cab, catalog, onChange, sectionStyle, l
         </div>
       )}
     </>
+  )
+}
+
+function LiftDetails({ cab, entry, onChange, materialsMap, ceilingHeight, t }) {
+  const weight = liftFrontWeightKg(cab, materialsMap)
+  const pick = pickLiftMechanism(cab, entry, materialsMap)
+  const clash = liftCeilingClash(cab, ceilingHeight)
+  const biFold = liftIsBiFold(entry)
+  const split = Math.round(liftSplit(entry) * 100)
+  const frontH = (Number(cab.height) || 0) - 3
+  const heights = biFold ? biFoldHeights(frontH, split / 100) : null
+  const line = { fontSize: 10.5, color: '#666', marginTop: 5 }
+  return (
+    <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #E8E0D4' }}>
+      <div style={line}>{t('accessories.liftWeight', { kg: weight })}</div>
+      {pick?.row && <div style={line}>{t('accessories.liftMechanism', { name: [pick.row.name, pick.row.sku].filter(Boolean).join(' · ') })}</div>}
+      {pick?.none && (
+        <div style={{ ...line, color: WARN, fontWeight: 600 }}>⚠ {t('accessories.liftNoMechanism', { h: cab.height, kg: weight })}</div>
+      )}
+      {biFold && (
+        <div style={{ ...line, display: 'flex', alignItems: 'center', gap: 6 }}>
+          <span>{t('accessories.biFoldLower')}</span>
+          <input type="number" min={20} max={80} step={5} value={split}
+            onChange={e => onChange(withAccessoryOptions(cab, entry.uid, { splitPct: Number(e.target.value) }))}
+            style={{ width: 52, padding: '3px 6px', border: '1.5px solid #E0DAD4', borderRadius: 6, fontSize: 11 }} />
+          <span>% · {t('accessories.biFoldSizes', { upper: heights.upper, lower: heights.lower })}</span>
+        </div>
+      )}
+      {clash && (
+        <div style={{ ...line, color: WARN, fontWeight: 600 }}>⚠ {t('accessories.liftCeiling', { reach: clash.reachMm, ceiling: clash.ceilingMm })}</div>
+      )}
+      <div style={{ ...line, color: '#aaa' }}>{t('accessories.liftPreviewHint')}</div>
+    </div>
   )
 }

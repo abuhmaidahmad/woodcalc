@@ -100,6 +100,32 @@ class AccessorySerializer(serializers.ModelSerializer):
             cleaned.append({'name': str(line['name']).strip(), 'qty': qty})
         return cleaned
 
+    def validate_mechanism_table(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError('Must be a list of mechanism sizes')
+        cleaned = []
+        for i, row in enumerate(value, start=1):
+            if not isinstance(row, dict) or not str(row.get('name', '')).strip():
+                raise serializers.ValidationError(f'Row {i}: needs a name')
+            out = {'name': str(row['name']).strip(), 'sku': str(row.get('sku') or '').strip()}
+            for key in ('min_height', 'max_height', 'min_weight', 'max_weight', 'price'):
+                v = row.get(key)
+                if v in (None, ''):
+                    out[key] = None
+                    continue
+                try:
+                    v = float(v)
+                except (TypeError, ValueError):
+                    raise serializers.ValidationError(f'Row {i}: {key.replace("_", " ")} must be a number')
+                if v < 0:
+                    raise serializers.ValidationError(f'Row {i}: {key.replace("_", " ")} can\'t be negative')
+                out[key] = v
+            for lo, hi in (('min_height', 'max_height'), ('min_weight', 'max_weight')):
+                if out[lo] is not None and out[hi] is not None and out[lo] > out[hi]:
+                    raise serializers.ValidationError(f'Row {i}: {lo.replace("_", " ")} is above {hi.replace("_", " ")}')
+            cleaned.append(out)
+        return cleaned
+
     def validate(self, attrs):
         for low, high in (('min_width', 'max_width'), ('min_height', 'max_height')):
             lo = attrs.get(low, getattr(self.instance, low, None))

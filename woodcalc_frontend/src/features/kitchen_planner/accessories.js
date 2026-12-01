@@ -21,7 +21,7 @@ const NON_ACCESSORY_SUBTYPES = new Set([
 const SPEC_FIELDS = [
   'name', 'sku', 'brand', 'category', 'subtype', 'compatible_cabinet_types',
   'min_width', 'max_width', 'fixed_widths', 'min_height', 'max_height', 'min_depth',
-  'replaces_shelves', 'replaces_hinges', 'front_split', 'hardware_lines', 'price', 'currency',
+  'replaces_shelves', 'replaces_hinges', 'front_split', 'hardware_lines', 'mechanism_table', 'price', 'currency',
 ];
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
@@ -32,6 +32,7 @@ export function accessorySpec(acc) {
   spec.compatible_cabinet_types = Array.isArray(acc.compatible_cabinet_types) ? acc.compatible_cabinet_types : [];
   spec.fixed_widths = Array.isArray(acc.fixed_widths) ? acc.fixed_widths : [];
   spec.hardware_lines = Array.isArray(acc.hardware_lines) ? acc.hardware_lines : [];
+  spec.mechanism_table = Array.isArray(acc.mechanism_table) ? acc.mechanism_table : [];
   return spec;
 }
 
@@ -129,8 +130,122 @@ export function withAccessoryQty(cab, uid, qty) {
 
 const qtyOf = (entry) => Math.max(1, Number(entry.qty) || 1);
 
+// ---- Lift-up systems (wall cabinets) ----
+
+export const LIFT_SUBTYPES = ['stay_lift', 'bi_fold', 'vertical_lift', 'up_and_over'];
+// How far the stay lift's front tilts up from closed, and the bi-fold's upper
+// front; shared with the 3D preview so the ceiling check matches what's drawn.
+export const STAY_LIFT_OPEN_DEG = 100;
+// Open bi-fold: the upper front swings up past horizontal and the lower front
+// hangs from it, angled back toward the cabinet (like Blum AVENTOS HF).
+export const BI_FOLD_OPEN_DEG = 110;
+export const BI_FOLD_LOWER_BACK_DEG = 35;
+const FRONT_T_MM = 19;
+
+export function liftEntry(cab) {
+  if (!cab || cab.category !== 'wall') return null;
+  return cabinetAccessories(cab).find(a => a.spec.category === 'lift_up') || null;
+}
+
+export function liftSubtype(entry) {
+  if (!entry) return null;
+  if (LIFT_SUBTYPES.includes(entry.spec.subtype)) return entry.spec.subtype;
+  return entry.spec.front_split === 'two_fronts' ? 'bi_fold' : 'stay_lift';
+}
+
+export function liftIsBiFold(entry) {
+  return !!entry && (entry.spec.front_split === 'two_fronts' || entry.spec.subtype === 'bi_fold');
+}
+
+// Share of the front height the lower bi-fold front takes (0.2-0.8, default half).
+export function liftSplit(entry) {
+  const pct = Number(entry?.options?.splitPct);
+  return Number.isFinite(pct) ? Math.min(80, Math.max(20, pct)) / 100 : 0.5;
+}
+
+// Heights (mm) of the two bi-fold fronts cut from one front of frontH, with a
+// 3mm gap between them.
+export function biFoldHeights(frontH, split) {
+  const usable = frontH - 3;
+  const upper = Math.round(usable * (1 - split) * 10) / 10;
+  const lower = Math.round((usable - upper) * 10) / 10;
+  return { upper, lower };
+}
+
+export function withAccessoryOptions(cab, uid, patch) {
+  return cabinetAccessories(cab).map(a => (a.uid === uid ? { ...a, options: { ...(a.options || {}), ...patch } } : a));
+}
+
+// How far above the cabinet top the open front reaches (mm). For a bi-fold the
+// highest point is the joint at the upper front's bottom edge.
+export function liftOpenClearanceMm(subtype, frontH, split = 0.5) {
+  const rise = (len, deg) => len * Math.sin((deg - 90) * Math.PI / 180);
+  switch (subtype) {
+    case 'stay_lift':
+      return Math.round(rise(frontH, STAY_LIFT_OPEN_DEG) + FRONT_T_MM);
+    case 'bi_fold':
+      return Math.round(rise(biFoldHeights(frontH, split).upper, BI_FOLD_OPEN_DEG) + FRONT_T_MM);
+    case 'vertical_lift':
+    case 'up_and_over':
+      return Math.round(frontH);
+    default:
+      return 0;
+  }
+}
+
+// { reachMm, ceilingMm } when the open front would hit the ceiling, else null.
+export function liftCeilingClash(cab, ceilingHeight) {
+  const entry = liftEntry(cab);
+  const ceiling = Number(ceilingHeight) || 0;
+  if (!entry || !ceiling) return null;
+  const top = (Number(cab.elevation) || 0) + (Number(cab.height) || 0);
+  const reach = top + liftOpenClearanceMm(liftSubtype(entry), Number(cab.height) || 0, liftSplit(entry));
+  return reach > ceiling ? { reachMm: Math.round(reach), ceilingMm: ceiling } : null;
+}
+
+// Typical board densities (kg/m3) when a material has no density of its own.
+export const CORE_DENSITY = {
+  particleboard: 650, mdf: 750, hdf: 850, plywood: 600, solid_wood: 700,
+  compact: 1400, quartz: 2400, natural_stone: 2700, porcelain: 2400, glass: 2500,
+};
+const DEFAULT_DENSITY = 700;
+
+// Weight (kg) of the lift's front(s): the whole front area at the front
+// material's thickness and density.
+export function liftFrontWeightKg(cab, materialsMap = {}) {
+  const mat = (cab?.frontMaterialCode && materialsMap[cab.frontMaterialCode]) || null;
+  const thickness = Number(mat?.board_thickness) || Number(cab?.frontMaterialThickness) || 18;
+  const density = Number(mat?.density_kg_m3) || CORE_DENSITY[mat?.core_material] || DEFAULT_DENSITY;
+  const area = Math.max(0, (Number(cab?.width) || 0) - 3) * Math.max(0, (Number(cab?.height) || 0) - 3) / 1e6;
+  return Math.round(area * thickness / 1000 * density * 10) / 10;
+}
+
+const within = (v, lo, hi) => (num(lo) == null || v >= num(lo)) && (num(hi) == null || v <= num(hi));
+
+// The mechanism size for this cabinet from the accessory's table:
+// { row } when one matches, { none: true } when the table has rows but none
+// covers this height and weight, null when the table is empty.
+export function pickLiftMechanism(cab, entry, materialsMap = {}) {
+  const table = entry?.spec?.mechanism_table || [];
+  if (!table.length) return null;
+  const H = Number(cab.height) || 0;
+  const kg = liftFrontWeightKg(cab, materialsMap);
+  const row = table.find(r => within(H, r.min_height, r.max_height) && within(kg, r.min_weight, r.max_weight));
+  return row ? { row, weightKg: kg } : { none: true, weightKg: kg };
+}
+
+// An entry's hardware lines for one cabinet. A picked mechanism size replaces
+// the first line (the generic mechanism line).
+export function entryHardwareLines(cab, entry, materialsMap = {}) {
+  const lines = (entry.spec.hardware_lines || []).filter(l => String(l?.name || '').trim());
+  const pick = entry.spec.category === 'lift_up' ? pickLiftMechanism(cab, entry, materialsMap) : null;
+  if (!pick?.row) return lines;
+  const mech = { name: [pick.row.name, pick.row.sku].filter(Boolean).join(' · ') || 'Lift mechanism', qty: 1 };
+  return [mech, ...lines.slice(1)];
+}
+
 // Room-wide BOM: accessory sets by SKU, plus the hardware lines they bring.
-export function accessoryBomSummary(cabinets) {
+export function accessoryBomSummary(cabinets, { materialsMap = {} } = {}) {
   const sets = {};
   const hardware = {};
   (cabinets || []).forEach(cab => cabinetAccessories(cab).forEach(entry => {
@@ -138,9 +253,8 @@ export function accessoryBomSummary(cabinets) {
     const key = entry.spec.sku || entry.spec.name;
     if (!sets[key]) sets[key] = { sku: entry.spec.sku || '', name: entry.spec.name, brand: entry.spec.brand || '', qty: 0 };
     sets[key].qty += q;
-    (entry.spec.hardware_lines || []).forEach(line => {
-      const name = String(line.name || '').trim();
-      if (!name) return;
+    entryHardwareLines(cab, entry, materialsMap).forEach(line => {
+      const name = String(line.name).trim();
       hardware[name] = (hardware[name] || 0) + (Number(line.qty) || 1) * q;
     });
   }));
@@ -150,18 +264,21 @@ export function accessoryBomSummary(cabinets) {
   };
 }
 
-// Proposal pricing for one cabinet's accessories (price is per set).
-export function accessoryCost(cab) {
+// Proposal pricing for one cabinet's accessories: price per set, or the picked
+// mechanism size's own price when the table gives one.
+export function accessoryCost(cab, { materialsMap = {} } = {}) {
   const rows = [];
   const unpriced = [];
   let total = 0;
   cabinetAccessories(cab).forEach(entry => {
     const q = qtyOf(entry);
-    const unit = num(entry.spec.price);
+    const pick = entry.spec.category === 'lift_up' ? pickLiftMechanism(cab, entry, materialsMap) : null;
+    const unit = num(pick?.row?.price) ?? num(entry.spec.price);
     if (unit == null) unpriced.push(entry.spec.name);
     const cost = Math.round((unit || 0) * q * 1000) / 1000;
     total += cost;
-    rows.push({ name: entry.spec.name, qty: q, unit: unit ?? 0, cost, unpriced: unit == null });
+    const name = pick?.row?.name ? `${entry.spec.name} · ${pick.row.name}` : entry.spec.name;
+    rows.push({ name, qty: q, unit: unit ?? 0, cost, unpriced: unit == null });
   });
   return { rows, total: Math.round(total * 100) / 100, unpriced };
 }

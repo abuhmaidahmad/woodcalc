@@ -19,8 +19,10 @@ const EMPTY = {
   compatible_cabinet_types: ['wall'], min_width: '', max_width: '', fixed_widths: '',
   min_height: '', max_height: '', min_depth: '',
   replaces_shelves: false, replaces_hinges: false, front_split: 'none',
-  hardware_lines: [{ name: '', qty: 1 }], price: '', is_active: true, sort_order: 0,
+  hardware_lines: [{ name: '', qty: 1 }], mechanism_table: [], price: '', is_active: true, sort_order: 0,
 }
+const MECH_FIELDS = ['min_height', 'max_height', 'min_weight', 'max_weight', 'price']
+const EMPTY_MECH = { name: '', sku: '', min_height: '', max_height: '', min_weight: '', max_weight: '', price: '' }
 
 const forceHttps = (url) => (url && url.startsWith('http://') ? url.replace('http://', 'https://') : url)
 const listOf = (data) => (Array.isArray(data) ? data : (data.results || []))
@@ -67,6 +69,7 @@ export default function AccessoryCatalogTab({ dir }) {
       price: a.price ?? '',
       fixed_widths: (a.fixed_widths || []).join(', '),
       hardware_lines: (a.hardware_lines || []).length ? a.hardware_lines : [{ name: '', qty: 1 }],
+      mechanism_table: (a.mechanism_table || []).map(r => ({ ...EMPTY_MECH, ...Object.fromEntries(Object.entries(r).map(([k, v]) => [k, v ?? ''])) })),
       ...Object.fromEntries(NUM_FIELDS.map(k => [k, a[k] ?? ''])),
     })
     setImageFile(null); setSaveError(''); setShowModal(true)
@@ -81,6 +84,12 @@ export default function AccessoryCatalogTab({ dir }) {
       fixed_widths: String(form.fixed_widths).split(/[,\s/]+/).map(v => parseInt(v, 10)).filter(v => v > 0),
       replaces_shelves: form.replaces_shelves, replaces_hinges: form.replaces_hinges, front_split: form.front_split,
       hardware_lines: form.hardware_lines.filter(l => String(l.name).trim()).map(l => ({ name: String(l.name).trim(), qty: Number(l.qty) || 1 })),
+      mechanism_table: form.category === 'lift_up'
+        ? form.mechanism_table.filter(r => String(r.name).trim()).map(r => ({
+            name: String(r.name).trim(), sku: String(r.sku || '').trim(),
+            ...Object.fromEntries(MECH_FIELDS.map(k => [k, r[k] === '' ? null : Number(r[k])])),
+          }))
+        : [],
       price: form.price === '' ? null : form.price,
       is_active: form.is_active, sort_order: Number(form.sort_order) || 0,
       ...Object.fromEntries(NUM_FIELDS.map(k => [k, form[k] === '' ? null : Number(form[k])])),
@@ -122,6 +131,7 @@ export default function AccessoryCatalogTab({ dir }) {
       ? form.compatible_cabinet_types.filter(x => x !== type)
       : [...form.compatible_cabinet_types, type])
   const setLine = (i, k, v) => set('hardware_lines', form.hardware_lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)))
+  const setMech = (i, k, v) => set('mechanism_table', form.mechanism_table.map((r, j) => (j === i ? { ...r, [k]: v } : r)))
   const canSave = form.name.trim() && form.sku.trim() && !saving
 
   return (
@@ -222,6 +232,33 @@ export default function AccessoryCatalogTab({ dir }) {
               style={{ padding: '6px 10px', background: '#fff', border: `1.5px dashed ${ACCENT}`, color: ACCENT, borderRadius: 7, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 12 }}>
               + {t('accessories.addHardwareLine')}
             </button>
+
+            {form.category === 'lift_up' && (
+              <>
+                <Label>{t('accessories.mechTitle')}</Label>
+                <div style={{ fontSize: 10.5, color: '#aaa', margin: '-2px 0 8px' }}>{t('accessories.mechHint')}</div>
+                {form.mechanism_table.map((row, i) => (
+                  <div key={i} style={{ border: '1.5px solid #F0EBE5', borderRadius: 8, padding: 8, marginBottom: 8 }}>
+                    <div style={{ display: 'flex', gap: 6, marginBottom: 6 }}>
+                      <input value={row.name} onChange={e => setMech(i, 'name', e.target.value)} placeholder={t('accessories.mechName')} style={{ ...inputStyle, flex: 2 }} />
+                      <input value={row.sku} onChange={e => setMech(i, 'sku', e.target.value)} placeholder={t('accessories.fieldSku')} style={{ ...inputStyle, flex: 1 }} />
+                      <button type="button" onClick={() => set('mechanism_table', form.mechanism_table.filter((_, j) => j !== i))}
+                        style={{ padding: '0 10px', background: '#FFF0F0', border: '1.5px solid #FFCCCC', borderRadius: 7, color: '#E74C3C', cursor: 'pointer' }}>✕</button>
+                    </div>
+                    <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6 }}>
+                      {MECH_FIELDS.map(k => (
+                        <input key={k} type="number" value={row[k]} onChange={e => setMech(i, k, e.target.value)}
+                          placeholder={t(`accessories.mech_${k}`)} title={t(`accessories.mech_${k}`)} style={inputStyle} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <button type="button" onClick={() => set('mechanism_table', [...form.mechanism_table, { ...EMPTY_MECH }])}
+                  style={{ padding: '6px 10px', background: '#fff', border: `1.5px dashed ${ACCENT}`, color: ACCENT, borderRadius: 7, fontSize: 12, fontWeight: 700, cursor: 'pointer', marginBottom: 12 }}>
+                  + {t('accessories.mechAdd')}
+                </button>
+              </>
+            )}
 
             <Label>{t('accessories.fieldImage')}</Label>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>

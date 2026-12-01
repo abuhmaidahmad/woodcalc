@@ -154,3 +154,16 @@ class AccessoryCatalogTests(TestCase):
         seed_starter_catalog(fresh)
         self.assertTrue(self.Accessory.objects.filter(tenant=fresh, subtype='half_moon').exists())
         self.assertTrue(all(a.price is None for a in self.Accessory.objects.filter(tenant=fresh)))
+
+    def test_mechanism_table_is_validated_and_cleaned(self):
+        ok = self.api.post('/api/inventory/accessories/', {
+            'name': 'HK', 'sku': 'HK-T', 'category': 'lift_up', 'mechanism_table': [
+                {'name': ' HK top 20K2301 ', 'min_height': '350', 'max_height': 400, 'max_weight': 5.5}]},
+            format='json')
+        self.assertEqual(ok.status_code, 201, ok.content)
+        row = ok.json()['mechanism_table'][0]
+        self.assertEqual((row['name'], row['min_height'], row['min_weight'], row['price']), ('HK top 20K2301', 350.0, None, None))
+        bad = self.api.post('/api/inventory/accessories/', {
+            'name': 'HK', 'sku': 'HK-B', 'mechanism_table': [{'name': 'X', 'min_weight': 9, 'max_weight': 3}]},
+            format='json')
+        self.assertEqual(bad.status_code, 400)
