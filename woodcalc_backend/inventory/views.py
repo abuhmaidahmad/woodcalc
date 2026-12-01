@@ -8,8 +8,8 @@ from rest_framework.response import Response
 from tenants.mixins import TenantScopedMixin, PublicOrTenantScopedMixin
 from tenants.permissions import BlocksAuditorWrites, HasActiveCompany
 from tenants.utils import get_company_for_user
-from .models import CoreMaterial, Material, Supplier, StockMovement, StockAlert, DrawerSystem, Sink, CabinetTemplate
-from .serializers import CoreMaterialSerializer, MaterialSerializer, SupplierSerializer, StockMovementSerializer, StockAlertSerializer, DrawerSystemSerializer, SinkSerializer, CabinetTemplateSerializer
+from .models import CoreMaterial, Material, Supplier, StockMovement, StockAlert, DrawerSystem, Sink, CabinetTemplate, Accessory
+from .serializers import CoreMaterialSerializer, MaterialSerializer, SupplierSerializer, StockMovementSerializer, StockAlertSerializer, DrawerSystemSerializer, SinkSerializer, CabinetTemplateSerializer, AccessorySerializer
 
 
 class MaterialViewSet(PublicOrTenantScopedMixin, ModelViewSet):
@@ -124,6 +124,21 @@ class SinkViewSet(PublicOrTenantScopedMixin, ModelViewSet):
     permission_classes = [IsAuthenticatedOrReadOnly, BlocksAuditorWrites]
     queryset = Sink.objects.filter(is_active=True)
 
+
+
+class AccessoryViewSet(PublicOrTenantScopedMixin, ModelViewSet):
+    # Public GET via ?company=<slug> like sinks and drawer systems, so a customer
+    # browsing the planner sees the same accessories. ?all=1 also lists inactive
+    # ones, for the catalog management page.
+    serializer_class = AccessorySerializer
+    permission_classes = [IsAuthenticatedOrReadOnly, BlocksAuditorWrites]
+    queryset = Accessory.objects.all()
+
+    def get_queryset(self):
+        qs = super().get_queryset()
+        if self.action == 'list' and not (self.request.user.is_authenticated and self.request.query_params.get('all')):
+            qs = qs.filter(is_active=True)
+        return qs
 
 def _membership_role(request):
     """Best-effort lookup of the requesting user's CompanyMembership.role.

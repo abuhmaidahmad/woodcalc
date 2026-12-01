@@ -324,3 +324,62 @@ class CabinetTemplate(models.Model):
         return f'{self.name} ({self.tenant} · {self.status})'
 
 
+
+
+class Accessory(models.Model):
+    """Cabinet accessory or fitting a company sells inside or on its cabinets: lift-up
+    systems for wall units, blind corner fittings (half-moon), wire basket and bottle
+    pull-outs, waste bins, cutlery inserts and so on. Every size limit and price is the
+    company's own, editable here; the Kitchen Planner snapshots the entry onto each
+    cabinet it is added to, so later catalog edits don't rewrite saved kitchens."""
+    CATEGORY_CHOICES = [
+        ('lift_up', 'Lift-up system'),
+        ('corner', 'Corner fitting'),
+        ('pull_out_basket', 'Pull-out basket'),
+        ('bottle_pull_out', 'Bottle pull-out'),
+        ('waste_bin', 'Waste bin'),
+        ('cutlery_insert', 'Cutlery insert'),
+        ('larder', 'Larder pull-out'),
+        ('other', 'Other'),
+    ]
+    CABINET_TYPES = ['base', 'wall', 'tall', 'blind_corner']
+    FRONT_SPLIT_CHOICES = [
+        ('none', 'No change'),
+        ('two_fronts', 'Two fronts (height split)'),
+    ]
+    tenant = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='accessories')
+    name = models.CharField(max_length=150)
+    sku = models.CharField(max_length=60)
+    brand = models.CharField(max_length=100, blank=True, default='')
+    supplier = models.ForeignKey(Supplier, on_delete=models.SET_NULL, null=True, blank=True, related_name='accessories')
+    category = models.CharField(max_length=20, choices=CATEGORY_CHOICES, default='other')
+    # Key the planner's 3D and BOM logic branch on (stay_lift, bi_fold, vertical_lift,
+    # up_and_over, half_moon, wire_basket, bottle_pull_out, ...).
+    subtype = models.CharField(max_length=40, blank=True, default='')
+    compatible_cabinet_types = models.JSONField(default=list, blank=True, help_text='Any of: base, wall, tall, blind_corner')
+    min_width = models.PositiveIntegerField(null=True, blank=True, help_text='mm')
+    max_width = models.PositiveIntegerField(null=True, blank=True, help_text='mm')
+    fixed_widths = models.JSONField(default=list, blank=True, help_text='mm; when set, the cabinet width must be one of these')
+    min_height = models.PositiveIntegerField(null=True, blank=True, help_text='mm')
+    max_height = models.PositiveIntegerField(null=True, blank=True, help_text='mm')
+    min_depth = models.PositiveIntegerField(null=True, blank=True, help_text='mm')
+    replaces_shelves = models.BooleanField(default=False)
+    replaces_hinges = models.BooleanField(default=False)
+    front_split = models.CharField(max_length=15, choices=FRONT_SPLIT_CHOICES, default='none')
+    # What the workshop needs to order for one set, e.g.
+    # [{"name": "Lift mechanism (pair)", "qty": 1}]. Listed in the BOM, not priced
+    # separately -- price covers the whole set.
+    hardware_lines = models.JSONField(default=list, blank=True)
+    price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, help_text='Per set')
+    currency = models.CharField(max_length=3, default='JOD')
+    image = models.ImageField(upload_to='accessories/', null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+    sort_order = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['sort_order', 'category', 'name']
+        unique_together = ('tenant', 'sku')
+
+    def __str__(self):
+        return f"{self.brand} {self.name}".strip()

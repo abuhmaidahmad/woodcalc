@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import CoreMaterial, Material, Supplier, StockMovement, StockAlert, DrawerSystem, Sink, CabinetTemplate
+from .models import CoreMaterial, Material, Supplier, StockMovement, StockAlert, DrawerSystem, Sink, CabinetTemplate, Accessory
 
 
 class SupplierSerializer(serializers.ModelSerializer):
@@ -68,3 +68,42 @@ class CabinetTemplateSerializer(serializers.ModelSerializer):
             'reviewed_by': {'read_only': True},
             'reviewed_at': {'read_only': True},
         }
+
+
+class AccessorySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Accessory
+        fields = '__all__'
+        extra_kwargs = {'tenant': {'read_only': True}}
+
+    def validate_compatible_cabinet_types(self, value):
+        if not isinstance(value, list) or any(v not in Accessory.CABINET_TYPES for v in value):
+            raise serializers.ValidationError(
+                f"Must be a list using only: {', '.join(Accessory.CABINET_TYPES)}")
+        return value
+
+    def validate_fixed_widths(self, value):
+        if not isinstance(value, list) or any(not isinstance(v, int) or v <= 0 for v in value):
+            raise serializers.ValidationError('Must be a list of positive whole numbers (mm)')
+        return sorted(set(value))
+
+    def validate_hardware_lines(self, value):
+        if not isinstance(value, list):
+            raise serializers.ValidationError('Must be a list of {name, qty}')
+        cleaned = []
+        for line in value:
+            if not isinstance(line, dict) or not str(line.get('name', '')).strip():
+                raise serializers.ValidationError('Each line needs a name')
+            qty = line.get('qty', 1)
+            if not isinstance(qty, (int, float)) or qty <= 0:
+                raise serializers.ValidationError(f"Quantity for '{line['name']}' must be above 0")
+            cleaned.append({'name': str(line['name']).strip(), 'qty': qty})
+        return cleaned
+
+    def validate(self, attrs):
+        for low, high in (('min_width', 'max_width'), ('min_height', 'max_height')):
+            lo = attrs.get(low, getattr(self.instance, low, None))
+            hi = attrs.get(high, getattr(self.instance, high, None))
+            if lo is not None and hi is not None and lo > hi:
+                raise serializers.ValidationError({low: f'Must not be more than {high.replace("_", " ")}'})
+        return attrs
