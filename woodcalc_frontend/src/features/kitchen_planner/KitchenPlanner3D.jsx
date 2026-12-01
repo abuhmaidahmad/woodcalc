@@ -617,44 +617,49 @@ function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
 }
 
 // ---- Half-moon (blind corner) ----
-// Two half-round trays with a raised rail on a post at the door's hinge side
-// (where the opening meets the blind section), flat edge along the post line
-// and the curve reaching into the blind section. They show, at rest inside the
-// cabinet, once the cabinet is opened in Open fronts mode. Coordinates: cabinet group origin (carcass bottom,
+// Two half-round trays on a post at the front corner of the opening, on the
+// side away from the blind section. Each tray's straight edge runs along the
+// front, from the post toward the blind side, and its curve reaches back into
+// the corner. They show, at rest inside the cabinet, once the cabinet is opened
+// in Open fronts mode. Coordinates: cabinet group origin (carcass bottom,
 // centred in x and z).
 const CHROME = { color: '#d9dcdf', metalness: 0.9, roughness: 0.2 }
-const RAIL_POST_ANGLES = [0.35, 0.95, 1.57, 2.19, 2.79]
+const RAIL_POST_ANGLES = [0.3, 0.85, 1.57, 2.29, 2.84]
 
 function HalfMoonTrays({ W, H, D, hand = 'left' }) {
   const toward = hand === 'right' ? 1 : -1
-  const R = Math.max(0.1, Math.min((D - 0.08) / 2, 0.26))
-  const blindEdge = BLIND_PANEL_WIDTH / 1000
-  const px = hand === 'right' ? W / 2 - blindEdge - 0.03 : -W / 2 + blindEdge + 0.03
-  const pz = D / 2 - 0.03
+  const T = 0.018
+  const R = Math.max(0.1, Math.min(D - 0.08, (W - 2 * T - 0.05) / 2))
+  const px = hand === 'right' ? -W / 2 + T + 0.02 : W / 2 - T - 0.02
+  const pz = D / 2 - 0.04
   const trayYs = [0.09, Math.max(0.25, H * 0.52)]
-  const thetaStart = toward > 0 ? 0 : Math.PI
   const railR = R - 0.008
-  const railRot = [Math.PI / 2, 0, toward > 0 ? -Math.PI / 2 : Math.PI / 2]
   return (
     <group position={[px, 0, pz]}>
-      <mesh position={[0, (trayYs[1] + 0.08) / 2 + 0.02, -0.02]}>
-        <cylinderGeometry args={[0.012, 0.012, trayYs[1] + 0.06, 12]} />
+      <mesh position={[0, (trayYs[1] + 0.08) / 2 + 0.02, 0]}>
+        <cylinderGeometry args={[0.013, 0.013, trayYs[1] + 0.06, 12]} />
         <meshStandardMaterial {...CHROME} />
       </mesh>
       {trayYs.map((y, i) => (
-        <group key={i} position={[0, y, -R]}>
+        <group key={i} position={[toward * R, y, 0]}>
           <mesh castShadow receiveShadow>
-            <cylinderGeometry args={[R, R, 0.012, 48, 1, false, thetaStart, Math.PI]} />
+            <cylinderGeometry args={[R, R, 0.012, 56, 1, false, Math.PI / 2, Math.PI]} />
             <meshStandardMaterial color="#3b3e42" roughness={0.55} />
           </mesh>
           {[0.035, 0.065].map(h => (
-            <mesh key={h} position={[0, h, 0]} rotation={railRot}>
-              <torusGeometry args={[railR, 0.004, 6, 48, Math.PI]} />
-              <meshStandardMaterial {...CHROME} />
-            </mesh>
+            <React.Fragment key={h}>
+              <mesh position={[0, h, 0]} rotation={[-Math.PI / 2, 0, 0]}>
+                <torusGeometry args={[railR, 0.004, 6, 56, Math.PI]} />
+                <meshStandardMaterial {...CHROME} />
+              </mesh>
+              <mesh position={[0, h, -0.008]} rotation={[0, 0, Math.PI / 2]}>
+                <cylinderGeometry args={[0.004, 0.004, 2 * railR, 6]} />
+                <meshStandardMaterial {...CHROME} />
+              </mesh>
+            </React.Fragment>
           ))}
           {RAIL_POST_ANGLES.map(a => (
-            <mesh key={a} position={[toward * railR * Math.sin(a), 0.035, railR * Math.cos(a)]}>
+            <mesh key={a} position={[railR * Math.cos(a), 0.035, -railR * Math.sin(a)]}>
               <cylinderGeometry args={[0.003, 0.003, 0.06, 6]} />
               <meshStandardMaterial {...CHROME} />
             </mesh>
