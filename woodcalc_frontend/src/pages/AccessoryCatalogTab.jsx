@@ -222,7 +222,7 @@ export default function AccessoryCatalogTab({ dir }) {
             <Grid cols={2}>
               <Select label={t('accessories.fieldFrontSplit')} value={form.front_split} onChange={v => set('front_split', v)}
                 options={[['none', t('accessories.frontSplit_none')], ['two_fronts', t('accessories.frontSplit_two_fronts')]]} />
-              <Field label={t('accessories.fieldPrice')} type="number" value={form.price} onChange={v => set('price', v)} placeholder="0.00" />
+              <Field label={t(form.category === 'pull_out_basket' ? 'accessories.fieldPricePerBasket' : 'accessories.fieldPrice')} type="number" value={form.price} onChange={v => set('price', v)} placeholder="0.00" />
             </Grid>
 
             <Label>{t('accessories.fieldHardwareLines')}</Label>

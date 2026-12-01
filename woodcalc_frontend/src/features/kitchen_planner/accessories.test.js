@@ -6,6 +6,7 @@ import {
   accessoryBomSummary, accessoryCost, acceptsAccessories, cabinetAccessoryKind,
   withAccessoryOptions, liftCeilingClash, liftFrontWeightKg, pickLiftMechanism,
   BLIND_SECTION_MM, blindDoorOpening, accessoryHand, cornerFittingEntry, cornerFittingKind,
+  pullOutEntry, pullOutMount, pullOutTiers,
 } from './accessories'
 
 const STAY_LIFT = {
@@ -27,7 +28,7 @@ const BOTTLE = {
 const WIRE = {
   id: 5, name: 'Wire basket pull-out', sku: 'ACC-BSK-WIRE', category: 'pull_out_basket',
   compatible_cabinet_types: ['base'], min_width: 300, max_width: 900, min_depth: 450,
-  replaces_shelves: true, hardware_lines: [{ name: 'Full-extension runner pair', qty: 2 }], price: '30',
+  replaces_shelves: true, hardware_lines: [{ name: 'Full-extension runner pair', qty: 1 }], price: '30',
 }
 
 const wall = (extra = {}) => ({ id: 'w', category: 'wall', subtype: 'Standard', width: 600, height: 540, depth: 300, doorStyle: 'Handle', ...extra })
@@ -128,12 +129,13 @@ describe('BOM and formula engine', () => {
     const bottle = withAcc(base({ id: 'b3', width: 300 }), BOTTLE)
     const bom = accessoryBomSummary([a, b, bottle, base({ id: 'none' })])
     expect(bom.sets.find(s => s.sku === 'ACC-BSK-WIRE').qty).toBe(3)
+    // Wire baskets count per basket (2 by default): 1 + 2 sets x 2 baskets, plus the bottle's 1.
     expect(bom.hardware.find(h => h.name === 'Full-extension runner pair').qty).toBe(2 * 3 + 1)
   })
 
   it('prices per set and flags accessories with no price', () => {
     const priced = accessoryCost(withAcc(base(), WIRE))
-    expect(priced.total).toBe(30)
+    expect(priced.total).toBe(60) // 30 per basket x 2 baskets
     const unpriced = accessoryCost(withAcc(blind(), HALF_MOON))
     expect(unpriced.total).toBe(0)
     expect(unpriced.unpriced).toEqual(['Half-moon corner'])
@@ -271,5 +273,42 @@ describe('LeMans corner', () => {
   it('lists its hand in the BOM', () => {
     const cab = withAcc(blind({ width: 1100, blindSide: 'right' }), LEMANS)
     expect(accessoryBomSummary([cab]).sets.map(s => s.name)).toEqual(['LeMans corner (right hand)'])
+  })
+})
+
+describe('pull-outs (Phase D)', () => {
+  const WIRE_PER_BASKET = { ...WIRE, hardware_lines: [{ name: 'Wire basket', qty: 1 }, { name: 'Full-extension runner pair', qty: 1 }], price: '30' }
+
+  it('defaults: bottle pull-out on a front, wire basket behind the door, 2 baskets', () => {
+    const bottle = withAcc(base({ width: 300 }), BOTTLE)
+    const basket = withAcc(base(), WIRE_PER_BASKET)
+    expect([pullOutMount(pullOutEntry(bottle)), pullOutTiers(pullOutEntry(bottle))]).toEqual(['front', 2])
+    expect([pullOutMount(pullOutEntry(basket)), pullOutTiers(pullOutEntry(basket))]).toEqual(['door', 2])
+  })
+
+  it('a pull-out front replaces the hinged doors with one hingeless front', () => {
+    const bottle = withAcc(base({ width: 300 }), BOTTLE)
+    const r = calculateCabinet(cabinetConfig(bottle))
+    expect(r.doors.map(d => [d.width, d.hinges])).toEqual([[297, 0]])
+    expect(r.hardware.hinges).toBe(0)
+    const behindDoor = calculateCabinet(cabinetConfig(withAcc(base(), WIRE_PER_BASKET)))
+    expect(behindDoor.hardware.hinges).toBeGreaterThan(0)
+  })
+
+  it('switching a wire basket to a pull-out front changes the cut list', () => {
+    const cab = withAcc(base({ width: 600 }), WIRE_PER_BASKET)
+    const front = { ...cab, accessories: withAccessoryOptions(cab, cab.accessories[0].uid, { mount: 'front' }) }
+    expect(calculateCabinet(cabinetConfig(front)).doors.length).toBe(1)
+  })
+
+  it('counts wire basket hardware and price per basket', () => {
+    const cab = withAcc(base(), WIRE_PER_BASKET)
+    const three = { ...cab, accessories: withAccessoryOptions(cab, cab.accessories[0].uid, { tiers: 3 }) }
+    expect(accessoryBomSummary([three]).hardware).toEqual([
+      { name: 'Wire basket', qty: 3 }, { name: 'Full-extension runner pair', qty: 3 }])
+    expect(accessoryCost(three).total).toBe(90)
+    const bottle = withAcc(base({ width: 300 }), { ...BOTTLE, price: '25' })
+    const bottle3 = { ...bottle, accessories: withAccessoryOptions(bottle, bottle.accessories[0].uid, { tiers: 3 }) }
+    expect(accessoryCost(bottle3).total).toBe(25)
   })
 })

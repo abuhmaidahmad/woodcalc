@@ -3216,6 +3216,12 @@
     }
   },
   "accessories": {
+    "fieldPricePerBasket": "سعر السلة (دينار)",
+    "pullTiers": "عدد السلال",
+    "pullMount": "التركيب",
+    "pullMount_door": "خلف الباب",
+    "pullMount_front": "واجهة سحب",
+    "pullFrontHint": "الواجهة تُسحب مع السلال: واجهة واحدة بدون مفصلات.",
     "fit_doorOpening": "يحتاج فتحة باب {{min}} مم على الأقل (هذه الخزانة {{has}} مم)",
     "field_min_door_opening": "أقل فتحة باب",
     "hand": "الاتجاه",

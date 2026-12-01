@@ -3,7 +3,7 @@
 // Units: mm
 
 import { MACHINING_CONFIG } from './machining/config';
-import { accessoriesReplaceShelves, accessoriesReplaceHinges, liftEntry, liftIsBiFold, liftSplit, biFoldHeights } from './accessories';
+import { accessoriesReplaceShelves, accessoriesReplaceHinges, liftEntry, liftIsBiFold, liftSplit, biFoldHeights, pullOutEntry, pullOutMount } from './accessories';
 
 const T = 18; // panel thickness mm
 // Standard HDF back panel thickness (mm). The company sets its back panel on
@@ -1160,6 +1160,9 @@ export function calculateCabinet(config) {
   const doorWidths = [];
   // Lift-up on a plain wall cabinet (hoods, glass and open units never get one).
   const lift = (!isHoodCab && !isNiche && !openBox) ? liftEntry({ category: cabinetType, accessories: config.accessories }) : null;
+  // A pull-out mounted on the front: the cabinet's front pulls out with it.
+  const pullOut = (!isDrawerCab && !isHobOven && !openBox && !isBlind) ? pullOutEntry({ category: cabinetType, subtype: config.subtype, accessories: config.accessories }) : null;
+  const pullFront = pullOut && pullOutMount(pullOut) === 'front';
   if (columnCount === 1) {
     doorWidths.push(oneDoorWidth);
   } else if (columnCount === 2) {
@@ -1252,6 +1255,14 @@ export function calculateCabinet(config) {
         hinges: getHingeCount(upperH), handle: doorStyle === 'Handle', tipOn: doorStyle === 'Push',
         notes: 'Tall upper door',
       });
+    });
+  } else if (pullFront) {
+    // One full-width front on the pull-out's runners instead of hinged doors.
+    const frontH = doorStyle === 'Gola' ? golaDoorHeight : fullDoorHeight;
+    doors.push({
+      width: round2(W - 3), height: round2(frontH), style: doorStyle, hinges: 0,
+      handle: doorStyle === 'Handle', tipOn: doorStyle === 'Push',
+      notes: `Pull-out front (${pullOut.spec.name})`,
     });
   } else if (lift) {
     // A lift-up carries one full-width front whatever the door count; a bi-fold

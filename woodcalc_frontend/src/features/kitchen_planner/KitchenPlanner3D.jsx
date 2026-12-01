@@ -30,7 +30,8 @@ const LOW_POWER = typeof window !== 'undefined' && (
 )
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
-import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand } from './accessories'
+import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut } from './accessories'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -417,7 +418,7 @@ function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, chi
   )
 }
 
-function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null, noBacking = false }) {
+function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null, noBacking = false, renderInside = null }) {
   const GAP = 0.002
   const PROUD = 0.020
   const DOOR_T = 0.019
@@ -518,7 +519,7 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
       )}
       {canOpen ? (
         <OpeningFront frontKey={frontKey} hinge={hinge} doorW={doorW} frontZ={frontZ}
-          slide={D * 0.65} renderInside={renderDrawerBox}>
+          slide={D * 0.65} renderInside={renderInside || renderDrawerBox}>
           {front}
         </OpeningFront>
       ) : front}
@@ -777,6 +778,81 @@ function LeMansTrays({ W, H, D, hand = 'left' }) {
   )
 }
 
+// ---- Pull-outs (wire baskets, bottle pull-outs) ----
+// Chrome wire baskets on full-extension runners, stacked in tiers. Each basket
+// is one merged geometry (wires as thin bars) so a cabinet adds a handful of
+// meshes, not hundreds. Coordinates: cabinet group origin (carcass bottom,
+// centred in x and z); the baskets' fronts sit just behind the front.
+const WIRE = 0.0035
+
+function wireBasketGeometry(w, d, h, { grid = true } = {}) {
+  const parts = []
+  const bar = (sx, sy, sz, x, y, z) => {
+    const g = new THREE.BoxGeometry(sx, sy, sz)
+    g.translate(x, y, z)
+    parts.push(g)
+  }
+  for (const y of [0, h]) {
+    bar(w, WIRE, WIRE, 0, y, d / 2)
+    bar(w, WIRE, WIRE, 0, y, -d / 2)
+    bar(WIRE, WIRE, d, -w / 2, y, 0)
+    bar(WIRE, WIRE, d, w / 2, y, 0)
+  }
+  const posts = (len, n, at) => { for (let i = 0; i <= n; i++) at(-len / 2 + len * i / n) }
+  posts(w, Math.max(2, Math.round(w / 0.06)), x => { bar(WIRE, h, WIRE, x, h / 2, d / 2); bar(WIRE, h, WIRE, x, h / 2, -d / 2) })
+  posts(d, Math.max(2, Math.round(d / 0.08)), z => { bar(WIRE, h, WIRE, -w / 2, h / 2, z); bar(WIRE, h, WIRE, w / 2, h / 2, z) })
+  if (grid) {
+    posts(w, Math.max(2, Math.round(w / 0.035)), x => bar(WIRE, WIRE, d, x, 0, 0))
+    posts(d, 3, z => bar(w, WIRE, WIRE, 0, 0, z))
+  }
+  const merged = mergeGeometries(parts)
+  parts.forEach(g => g.dispose())
+  return merged
+}
+
+function PullOutAssembly({ W, H, D, bottle = false, tiers = 2 }) {
+  const T = 0.018
+  const w = Math.max(0.08, W - 2 * T - 0.026)
+  const d = Math.max(0.2, D - 0.08)
+  const h = bottle ? 0.08 : 0.12
+  const zc = D / 2 - 0.03 - d / 2
+  const geo = useMemo(() => wireBasketGeometry(w, d, h), [w, d, h])
+  useEffect(() => () => geo.dispose(), [geo])
+  const bottom = T + 0.03
+  const span = Math.max(0, H - 2 * T - 0.06 - h)
+  const ys = Array.from({ length: tiers }, (_, i) => bottom + (tiers > 1 ? span * i / (tiers - 1) : 0))
+  const top = ys[ys.length - 1] + h
+  return (
+    <group position={[0, 0, zc]}>
+      {ys.map((y, i) => (
+        <group key={i} position={[0, y, 0]}>
+          <mesh geometry={geo} castShadow>
+            <meshStandardMaterial {...CHROME} />
+          </mesh>
+          {[-1, 1].map(side => (
+            <mesh key={side} position={[side * (W / 2 - T - 0.007), 0.012, 0]}>
+              <boxGeometry args={[0.012, 0.035, d]} />
+              <meshStandardMaterial color="#8a8d91" metalness={0.5} roughness={0.4} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+      {bottle && [[-1, 1], [1, 1], [-1, -1], [1, -1]].map(([sx, sz]) => (
+        <mesh key={`${sx}${sz}`} position={[sx * w / 2, (bottom + top) / 2, sz * d / 2]}>
+          <boxGeometry args={[0.012, top - bottom, 0.004]} />
+          <meshStandardMaterial {...CHROME} />
+        </mesh>
+      ))}
+    </group>
+  )
+}
+
+function pullOutFor3D(cab) {
+  const entry = pullOutEntry(cab)
+  if (!entry) return null
+  return { bottle: isBottlePullOut(entry), tiers: pullOutTiers(entry), mount: pullOutMount(entry) }
+}
+
 // The panel closing the blind section's front (formulaEngine's 'Blind panel'
 // and its stile). The closed cabinet's solid block stands in for it; once the
 // cabinet is opened and drawn as real panels it has to be drawn itself.
@@ -1026,7 +1102,7 @@ function doorHinge(i, count, singleSide = 'left') {
   return i % 2 === 0 ? 'left' : 'right'
 }
 
-function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null }) {
+function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null, pullOut = null }) {
   const matProps = getMaterialProps(frontMaterial)
   const golaHex = GOLA_COLORS[golaColor] || GOLA_COLORS.black
   const effectiveDoorStyle = isWallCabinet ? 'Push' : doorStyle
@@ -1084,6 +1160,24 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
         drawerIdx++
       }
     })
+  } else if (pullOut && pullOut.mount === 'front' && !isWallCabinet && !isTall && !isBlind) {
+    // One front on the pull-out's runners: it slides out with the baskets.
+    const yOff = effectiveDoorStyle === 'Gola' ? -GOLA_RECESS / 2 : 0
+    doors.push(
+      <DoorPanel key="pull" x={0} y={yOff} D={D}
+        doorW={W} doorH={doorH}
+        frontColor={frontColor} frontMaterial={frontMaterial} frontMaterialCode={frontMaterialCode} textureMap={textureMap}
+        matProps={matProps} doorStyle={doorStyle}
+        golaHex={golaHex} golaColor={golaColor}
+        handlePosition={handlePosition || 'top'}
+        isWallCabinet={isWallCabinet}
+        frontKey="pull" hinge="drawer"
+        renderInside={() => (
+          <group position={[0, -(H / 2 + yOff), 0]}>
+            <PullOutAssembly W={W} H={H} D={D} bottle={pullOut.bottle} tiers={pullOut.tiers} />
+          </group>
+        )} />
+    )
   } else if (lift && isWallCabinet && !isTall) {
     doors.push(
       <LiftFronts key="lift" subtype={lift.subtype} split={lift.split ?? 0.5} W={W} H={doorH} D={D}
@@ -2730,6 +2824,10 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
           />
         )
       })()}
+      {showInterior && !isBlindCab && (() => {
+        const po = pullOutFor3D(cab)
+        return po && po.mount === 'door' ? <PullOutAssembly W={W} H={H} D={D} bottle={po.bottle} tiers={po.tiers} /> : null
+      })()}
       {showInterior && isBlindCab && (
         <BlindFrontPanel W={W} H={H} D={D} blindSide={cab.blindSide || 'left'} color={carcassColor} matProps={carcassMatProps} />
       )}
@@ -2870,6 +2968,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
               hingeSide={cab.hingeSide || 'left'}
               niche={niche}
               lift={liftFor3D(cab)}
+              pullOut={pullOutFor3D(cab)}
             />
           )}
         </group>

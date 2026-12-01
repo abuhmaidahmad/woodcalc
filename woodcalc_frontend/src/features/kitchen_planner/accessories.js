@@ -173,6 +173,38 @@ export function cornerFittingKind(entry) {
   return subtypeKey(entry?.spec) === 'lemans' ? 'lemans' : 'half_moon';
 }
 
+// ---- Pull-outs (wire baskets, bottle pull-outs; base cabinets) ----
+
+const PULL_OUT_CATEGORIES = ['pull_out_basket', 'bottle_pull_out'];
+
+export function pullOutEntry(cab) {
+  if (!cab || cabinetAccessoryKind(cab) !== 'base') return null;
+  return cabinetAccessories(cab).find(a => PULL_OUT_CATEGORIES.includes(a.spec.category)) || null;
+}
+
+export function isBottlePullOut(entry) {
+  return entry?.spec?.category === 'bottle_pull_out';
+}
+
+// Baskets (tiers) in the unit, 1-3, default 2.
+export function pullOutTiers(entry) {
+  const n = Math.round(Number(entry?.options?.tiers));
+  return Number.isFinite(n) && n >= 1 ? Math.min(3, n) : 2;
+}
+
+// 'front': the cabinet's front pulls out with the baskets (no hinged door);
+// 'door': the baskets sit behind the cabinet's hinged door. Bottle pull-outs
+// default to a front, wire baskets to behind the door.
+export function pullOutMount(entry) {
+  const m = entry?.options?.mount;
+  if (m === 'front' || m === 'door') return m;
+  return isBottlePullOut(entry) ? 'front' : 'door';
+}
+
+// Wire baskets are counted per basket: hardware lines and price multiply by
+// the number of baskets. Other accessories count per set.
+const perUnitFactor = (entry) => (entry?.spec?.category === 'pull_out_basket' ? pullOutTiers(entry) : 1);
+
 // ---- Lift-up systems (wall cabinets) ----
 
 export const LIFT_SUBTYPES = ['stay_lift', 'bi_fold', 'vertical_lift', 'up_and_over'];
@@ -280,7 +312,9 @@ export function pickLiftMechanism(cab, entry, materialsMap = {}) {
 // An entry's hardware lines for one cabinet. A picked mechanism size replaces
 // the first line (the generic mechanism line).
 export function entryHardwareLines(cab, entry, materialsMap = {}) {
-  const lines = (entry.spec.hardware_lines || []).filter(l => String(l?.name || '').trim());
+  const factor = perUnitFactor(entry);
+  const lines = (entry.spec.hardware_lines || []).filter(l => String(l?.name || '').trim())
+    .map(l => (factor === 1 ? l : { ...l, qty: (Number(l.qty) || 1) * factor }));
   const pick = entry.spec.category === 'lift_up' ? pickLiftMechanism(cab, entry, materialsMap) : null;
   if (!pick?.row) return lines;
   const mech = { name: [pick.row.name, pick.row.sku].filter(Boolean).join(' · ') || 'Lift mechanism', qty: 1 };
@@ -324,10 +358,11 @@ export function accessoryCost(cab, { materialsMap = {} } = {}) {
     const pick = entry.spec.category === 'lift_up' ? pickLiftMechanism(cab, entry, materialsMap) : null;
     const unit = num(pick?.row?.price) ?? num(entry.spec.price);
     if (unit == null) unpriced.push(entry.spec.name);
-    const cost = Math.round((unit || 0) * q * 1000) / 1000;
+    const units = q * perUnitFactor(entry);
+    const cost = Math.round((unit || 0) * units * 1000) / 1000;
     total += cost;
     const name = pick?.row?.name ? `${entry.spec.name} · ${pick.row.name}` : entry.spec.name;
-    rows.push({ name, qty: q, unit: unit ?? 0, cost, unpriced: unit == null });
+    rows.push({ name, qty: units, unit: unit ?? 0, cost, unpriced: unit == null });
   });
   return { rows, total: Math.round(total * 100) / 100, unpriced };
 }

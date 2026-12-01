@@ -4,6 +4,7 @@ import {
   cabinetAccessories, cabinetAccessoryKind, checkAccessoryFit, withAccessoryAdded,
   withAccessoryRemoved, withAccessoryQty, withAccessoryOptions, liftIsBiFold, liftSplit, biFoldHeights,
   pickLiftMechanism, liftFrontWeightKg, liftCeilingClash, accessoryHand, blindDoorOpening,
+  pullOutTiers, pullOutMount,
 } from './accessories'
 
 const ACCENT = '#C8902A'
@@ -31,7 +32,7 @@ export default function AccessoryPanel({ cab, catalog, onChange, sectionStyle, l
 
       {current.map(entry => {
         const fit = checkAccessoryFit(cab, entry.spec)
-        const multi = ['pull_out_basket', 'waste_bin', 'cutlery_insert', 'other'].includes(entry.spec.category)
+        const multi = ['waste_bin', 'cutlery_insert', 'other'].includes(entry.spec.category)
         return (
           <div key={entry.uid}
             style={{ marginBottom: 8, padding: '8px 10px', borderRadius: 6, background: fit.ok ? '#F5F0E8' : '#FFF4E8',
@@ -62,6 +63,9 @@ export default function AccessoryPanel({ cab, catalog, onChange, sectionStyle, l
               <div style={{ fontSize: 10.5, color: WARN, marginTop: 6, fontWeight: 600 }}>
                 ⚠ {t('accessories.noLongerFits')} {fit.reasons.map(r => fitReasonText(t, r)).join(' · ')}
               </div>
+            )}
+            {['pull_out_basket', 'bottle_pull_out'].includes(entry.spec.category) && (
+              <PullOutDetails cab={cab} entry={entry} onChange={onChange} t={t} />
             )}
             {entry.spec.category === 'corner' && cab.subtype === 'Blind' && (
               <HandPicker cab={cab} entry={entry} onChange={onChange} t={t} />
@@ -167,6 +171,29 @@ function HandPicker({ cab, entry, onChange, t }) {
         ))}
       </div>
       <div style={{ fontSize: 10.5, color: '#666', marginTop: 5 }}>{t('accessories.doorOpening', { mm: blindDoorOpening(cab) })}</div>
+    </div>
+  )
+}
+
+function PullOutDetails({ cab, entry, onChange, t }) {
+  const tiers = pullOutTiers(entry)
+  const mount = pullOutMount(entry)
+  const set = (patch) => onChange(withAccessoryOptions(cab, entry.uid, patch))
+  const chip = (on) => ({ flex: 1, padding: '5px 4px', borderRadius: 6, textAlign: 'center', cursor: 'pointer', fontSize: 11, fontWeight: 700,
+    border: `1.5px solid ${on ? ACCENT : '#E0DAD4'}`, background: on ? ACCENT + '15' : '#fff', color: on ? ACCENT : '#666' })
+  return (
+    <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #E8E0D4' }}>
+      <div style={{ fontSize: 10.5, color: '#666', marginBottom: 4 }}>{t('accessories.pullTiers')}</div>
+      <div style={{ display: 'flex', gap: 4, marginBottom: 6 }}>
+        {[1, 2, 3].map(n => <div key={n} style={chip(tiers === n)} onClick={() => set({ tiers: n })}>{n}</div>)}
+      </div>
+      <div style={{ fontSize: 10.5, color: '#666', marginBottom: 4 }}>{t('accessories.pullMount')}</div>
+      <div style={{ display: 'flex', gap: 4 }}>
+        {['door', 'front'].map(m => (
+          <div key={m} style={chip(mount === m)} onClick={() => set({ mount: m })}>{t(`accessories.pullMount_${m}`)}</div>
+        ))}
+      </div>
+      {mount === 'front' && <div style={{ fontSize: 10.5, color: '#888', marginTop: 5 }}>{t('accessories.pullFrontHint')}</div>}
     </div>
   )
 }
