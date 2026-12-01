@@ -180,6 +180,8 @@ describe('lift-up fronts (Phase B)', () => {
     const high = withAcc(wall({ height: 540, elevation: 1800 }), vertical)
     expect(liftCeilingClash(high, 2800)).toEqual({ reachMm: 2880, ceilingMm: 2800 })
     expect(liftCeilingClash(withAcc(wall({ height: 540, elevation: 1800 }), BIFOLD), 2800)).toBe(null)
+    // Open, the bi-fold's joint rises above the top: 720 tall at 2000 -> 2720 + ~142.
+    expect(liftCeilingClash(withAcc(wall({ height: 720, elevation: 2000 }), BIFOLD), 2800)).toEqual({ reachMm: 2862, ceilingMm: 2800 })
   })
 
   it('weighs the front from its material and picks the mechanism size', () => {

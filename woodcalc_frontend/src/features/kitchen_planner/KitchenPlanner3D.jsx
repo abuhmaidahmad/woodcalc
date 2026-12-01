@@ -30,7 +30,7 @@ const LOW_POWER = typeof window !== 'undefined' && (
 )
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
-import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG } from './accessories'
+import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG } from './accessories'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -534,11 +534,14 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
 // accessories.js, which also uses them for the ceiling check.
 const STAY_OPEN = STAY_LIFT_OPEN_DEG * Math.PI / 180
 const FOLD_OPEN = BI_FOLD_OPEN_DEG * Math.PI / 180
+const FOLD_LOWER_BACK = BI_FOLD_LOWER_BACK_DEG * Math.PI / 180
 
 function liftPose(subtype, p, H, D) {
   switch (subtype) {
     case 'stay_lift': return { dy: 0, dz: 0, rotX: -STAY_OPEN * p, foldX: 0 }
-    case 'bi_fold': return { dy: 0, dz: 0, rotX: -FOLD_OPEN * p, foldX: 2 * FOLD_OPEN * p }
+    // The lower front's fold is relative to the upper, so it ends hanging
+    // FOLD_LOWER_BACK from vertical, its bottom edge toward the cabinet.
+    case 'bi_fold': return { dy: 0, dz: 0, rotX: -FOLD_OPEN * p, foldX: (FOLD_OPEN + FOLD_LOWER_BACK) * p }
     case 'vertical_lift': return { dy: H * p, dz: 0.006 * p, rotX: 0, foldX: 0 }
     case 'up_and_over': return { dy: H * p, dz: -D * 0.35 * p + 0.12 * H * Math.sin(Math.PI * p), rotX: 0, foldX: 0 }
     default: return { dy: 0, dz: 0, rotX: 0, foldX: 0 }

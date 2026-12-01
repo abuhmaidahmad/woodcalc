@@ -154,7 +154,7 @@ Kitchen Planner saves/restores: walls, elements, cabinets, `baseHeight`, `projec
 - An accessory that stops fitting after a resize stays on the cabinet and is flagged (orange dashed outline + "!" on the plan, warning in the panel).
 - Lift-ups (wall cabinets, Phase B): one full-width front whatever the door count; bi-fold = two stacked fronts (`options.splitPct` = lower share, default 50), pull on the lower one only. Hinge machining skips fronts with `hingeCount: 0`.
 - Mechanism sizing: `Accessory.mechanism_table` rows (height + weight range); front weight = front area × board thickness × `Material.density_kg_m3` (blank → `CORE_DENSITY` by core). Picked size replaces the first hardware line; its price (if set) replaces the set price.
-- 3D: `LiftFronts` opens in Open fronts mode (stay lift tilts 100°, bi-fold folds 90°, vertical / up-and-over rise one front height). Ceiling check `liftCeilingClash` uses the same clearances.
+- 3D: `LiftFronts` opens in Open fronts mode (stay lift tilts 100°, bi-fold's upper front swings to 110° with the lower hanging 35° back from vertical, vertical / up-and-over rise one front height). Ceiling check `liftCeilingClash` uses the same clearances.
 - Spec: `docs/accessories-liftup-spec.md`. Phases A–B done; half-moon and basket 3D are Phases C–D.
 
 ### Legs & Toe Kick

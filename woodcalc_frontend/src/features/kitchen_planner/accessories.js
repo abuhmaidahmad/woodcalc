@@ -136,7 +136,10 @@ export const LIFT_SUBTYPES = ['stay_lift', 'bi_fold', 'vertical_lift', 'up_and_o
 // How far the stay lift's front tilts up from closed, and the bi-fold's upper
 // front; shared with the 3D preview so the ceiling check matches what's drawn.
 export const STAY_LIFT_OPEN_DEG = 100;
-export const BI_FOLD_OPEN_DEG = 90;
+// Open bi-fold: the upper front swings up past horizontal and the lower front
+// hangs from it, angled back toward the cabinet (like Blum AVENTOS HF).
+export const BI_FOLD_OPEN_DEG = 110;
+export const BI_FOLD_LOWER_BACK_DEG = 35;
 const FRONT_T_MM = 19;
 
 export function liftEntry(cab) {
@@ -173,13 +176,15 @@ export function withAccessoryOptions(cab, uid, patch) {
   return cabinetAccessories(cab).map(a => (a.uid === uid ? { ...a, options: { ...(a.options || {}), ...patch } } : a));
 }
 
-// How far above the cabinet top the open front reaches (mm).
-export function liftOpenClearanceMm(subtype, frontH) {
+// How far above the cabinet top the open front reaches (mm). For a bi-fold the
+// highest point is the joint at the upper front's bottom edge.
+export function liftOpenClearanceMm(subtype, frontH, split = 0.5) {
+  const rise = (len, deg) => len * Math.sin((deg - 90) * Math.PI / 180);
   switch (subtype) {
     case 'stay_lift':
-      return Math.round(frontH * Math.sin((STAY_LIFT_OPEN_DEG - 90) * Math.PI / 180) + FRONT_T_MM);
+      return Math.round(rise(frontH, STAY_LIFT_OPEN_DEG) + FRONT_T_MM);
     case 'bi_fold':
-      return 2 * FRONT_T_MM;
+      return Math.round(rise(biFoldHeights(frontH, split).upper, BI_FOLD_OPEN_DEG) + FRONT_T_MM);
     case 'vertical_lift':
     case 'up_and_over':
       return Math.round(frontH);
@@ -194,7 +199,7 @@ export function liftCeilingClash(cab, ceilingHeight) {
   const ceiling = Number(ceilingHeight) || 0;
   if (!entry || !ceiling) return null;
   const top = (Number(cab.elevation) || 0) + (Number(cab.height) || 0);
-  const reach = top + liftOpenClearanceMm(liftSubtype(entry), Number(cab.height) || 0);
+  const reach = top + liftOpenClearanceMm(liftSubtype(entry), Number(cab.height) || 0, liftSplit(entry));
   return reach > ceiling ? { reachMm: Math.round(reach), ceilingMm: ceiling } : null;
 }
 
