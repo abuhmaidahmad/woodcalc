@@ -220,3 +220,8 @@ Kitchen Planner saves/restores: walls, elements, cabinets, `baseHeight`, `projec
 
 ## Resume Trigger
 Say **"let's continue ERP woodworking system"** or **"read CONTEXT.md"** to restore full context in any session.
+
+### Drawings (elevations) — `docs/elevation-drawings-spec.md`
+- Phase 1 done: Drawings tab (`DrawingsTab.jsx`). `elevations.js` assigns each cabinet to the wall behind it (back edge within 150mm of the wall face, aligned ±5°), positions along the wall as seen facing it, islands grouped by facing; fronts laid out to match the cut list (tested against `calculateCabinet`). Walls are stored in planner px (mm × `PLANNER_SCALE`), cabinets/elements in mm.
+- `ElevationDrawing.jsx` draws the SVG in mm: fronts with swing symbols, handles, Gola band, worktop, legs, windows/doors, badges; chains for base and wall units (from the wall corners), openings, overall length, and the height chain at the side.
+- Next: Phase 2 dimensioned floor plan, Phase 3 print sheets with title block.

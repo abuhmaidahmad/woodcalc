@@ -3320,5 +3320,17 @@
     "category_cutlery_insert": "منظم أدوات المائدة",
     "category_larder": "مخزن سحب",
     "category_other": "أخرى"
+  },
+  "drawings": {
+    "sill": "ارتفاع الجلسة",
+    "tab": "📏 الرسومات",
+    "elevations": "الواجهات",
+    "wallName": "الجدار {{n}}",
+    "islandName": "الجزيرة {{n}}",
+    "units": "وحدات",
+    "window": "شباك",
+    "door": "باب",
+    "mm": "جميع الأبعاد بالمليمتر",
+    "empty": "أضف خزائن على الجدران لرؤية واجهاتها"
   }
 }
