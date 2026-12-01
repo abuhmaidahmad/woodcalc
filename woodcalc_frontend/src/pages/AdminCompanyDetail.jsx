@@ -3,6 +3,7 @@ import Logo from '../components/Logo'
 import { useNavigate, useParams } from 'react-router-dom'
 import { getCompany, updateCompany, extendTrial } from '../api/platformAdmin'
 import { useTranslation } from '../i18n/LanguageContext'
+import CompanyBillingPanel from '../components/admin/CompanyBillingPanel'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
@@ -17,10 +18,6 @@ const STATUS_KEYS = {
 }
 const ROLE_KEYS = {
   owner: 'adminCompanyDetail.roleOwner', admin: 'adminCompanyDetail.roleAdmin', staff: 'adminCompanyDetail.roleStaff',
-}
-const INVOICE_STATUS_COLORS = { pending: '#e07b00', paid: '#2AC87A', failed: '#c33' }
-const INVOICE_STATUS_KEYS = {
-  pending: 'adminCompanyDetail.invoicePending', paid: 'adminCompanyDetail.invoicePaid', failed: 'adminCompanyDetail.invoiceFailed',
 }
 
 function fmtDate(d, locale) {
@@ -66,7 +63,6 @@ export default function AdminCompanyDetail() {
   if (!company) return <div style={{ padding: 40, textAlign: 'center', color: '#bbb', fontFamily: 'Inter, sans-serif' }}>{t('adminCompanyDetail.notFound')}</div>
 
   const members = company.members || []
-  const invoices = company.invoices || []
   const paymentMethods = company.payment_methods || []
 
   return (
@@ -160,30 +156,10 @@ export default function AdminCompanyDetail() {
           </div>
         )}
 
-        {/* Invoices */}
-        <div style={{ fontSize: 16, fontWeight: 700, color: DARK, marginBottom: 12 }}>{t('adminCompanyDetail.invoicesTitle')}</div>
-        {invoices.length === 0 ? (
-          <div style={{ background: '#fff', borderRadius: 12, padding: 24, textAlign: 'center', color: '#bbb', boxShadow: '0 1px 4px rgba(0,0,0,0.06)', marginBottom: 20 }}>
-            {t('adminCompanyDetail.noInvoices')}
-          </div>
-        ) : (
-          <div style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', boxShadow: '0 1px 4px rgba(0,0,0,0.06)', marginBottom: 20 }}>
-            {invoices.map((inv, i) => (
-              <div key={inv.id} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 20px', borderBottom: i < invoices.length - 1 ? '1px solid #F7F4F0' : 'none', flexWrap: 'wrap', gap: 8 }}>
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13, color: DARK }}>{inv.plan} · {parseFloat(inv.amount).toFixed(2)} {inv.currency}</div>
-                  <div style={{ fontSize: 12, color: '#888', marginTop: 2 }}>{fmtDate(inv.created_at, locale)}</div>
-                </div>
-                <span style={{ fontSize: 10, fontWeight: 700, color: INVOICE_STATUS_COLORS[inv.status] || '#888', background: (INVOICE_STATUS_COLORS[inv.status] || '#888') + '18', padding: '3px 8px', borderRadius: 4 }}>
-                  {t(INVOICE_STATUS_KEYS[inv.status] || inv.status)}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
+        <CompanyBillingPanel companyId={id} onCompanyUpdated={c => setCompany(prev => ({ ...prev, ...c }))} />
 
         {/* Payment methods */}
-        <div style={{ fontSize: 16, fontWeight: 700, color: DARK, marginBottom: 12 }}>{t('adminCompanyDetail.paymentMethodsTitle')}</div>
+        <div style={{ fontSize: 16, fontWeight: 700, color: DARK, margin: '24px 0 12px' }}>{t('adminCompanyDetail.paymentMethodsTitle')}</div>
         {paymentMethods.length === 0 ? (
           <div style={{ background: '#fff', borderRadius: 12, padding: 24, textAlign: 'center', color: '#bbb', boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}>
             {t('adminCompanyDetail.noPaymentMethods')}

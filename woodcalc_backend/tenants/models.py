@@ -22,7 +22,7 @@ class Company(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     name = models.CharField(max_length=255)
     slug = models.SlugField(max_length=255, unique=True)
-    plan = models.CharField(max_length=20, choices=Plan.choices, default=Plan.TRIAL)
+    plan = models.CharField(max_length=20, default=Plan.TRIAL)
     status = models.CharField(max_length=20, choices=Status.choices, default=Status.TRIALING)
     trial_ends_at = models.DateTimeField(null=True, blank=True)
     subscription_ends_at = models.DateTimeField(null=True, blank=True)
@@ -34,7 +34,10 @@ class Company(models.Model):
     def __str__(self):
         return self.name
 
-    def start_trial(self, days=30):
+    def start_trial(self, days=None):
+        if days is None:
+            from billing.models import BillingSettings
+            days = BillingSettings.load().trial_days
         self.status = self.Status.TRIALING
         self.trial_ends_at = timezone.now() + timedelta(days=days)
         self.save(update_fields=["status", "trial_ends_at"])

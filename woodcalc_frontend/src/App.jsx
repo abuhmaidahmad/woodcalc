@@ -58,6 +58,7 @@ const LeadDesignView = lazy(() => import('./pages/LeadDesignView'));
 const AdminCompanies = lazy(() => import('./pages/AdminCompanies'));
 const AdminCompanyDetail = lazy(() => import('./pages/AdminCompanyDetail'));
 const AdminFeedback = lazy(() => import('./pages/AdminFeedback'));
+const AdminPricing = lazy(() => import('./pages/AdminPricing'));
 const InstallerJobs = lazy(() => import('./pages/field_ops/InstallerJobs'));
 const InstallerJobDetail = lazy(() => import('./pages/field_ops/InstallerJobDetail'));
 const FieldOpsDashboard = lazy(() => import('./pages/field_ops/FieldOpsDashboard'));
@@ -148,6 +149,9 @@ export default function App() {
         } />
         <Route path="/admin/companies/:id" element={
           <AdminRoute><AdminCompanyDetail /></AdminRoute>
+        } />
+        <Route path="/admin/pricing" element={
+          <AdminRoute><AdminPricing /></AdminRoute>
         } />
         <Route path="/admin/feedback" element={
           <AdminRoute><AdminFeedback /></AdminRoute>
