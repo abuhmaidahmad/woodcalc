@@ -636,6 +636,14 @@ function HalfMoonTrays({ W, H, D, hand = 'left' }) {
   const R = Math.max(0.15, Math.min(D - 0.07, reachOpening, reachBlind))
   const trayYs = [0.09, Math.max(0.25, H * 0.52)]
   const railR = R - 0.008
+  // A solid 12mm half disc (a partial cylinder would leave its straight side open).
+  const trayGeo = useMemo(() => {
+    const shape = new THREE.Shape()
+    shape.absarc(0, 0, R, Math.PI, 2 * Math.PI, false)
+    shape.closePath()
+    return new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, curveSegments: 48 })
+  }, [R])
+  useEffect(() => () => trayGeo.dispose(), [trayGeo])
   return (
     <group position={[px, 0, pz]}>
       <mesh position={[0, (trayYs[1] + 0.08) / 2 + 0.02, 0]}>
@@ -644,8 +652,7 @@ function HalfMoonTrays({ W, H, D, hand = 'left' }) {
       </mesh>
       {trayYs.map((y, i) => (
         <group key={i} position={[0, y, 0]}>
-          <mesh castShadow receiveShadow>
-            <cylinderGeometry args={[R, R, 0.012, 56, 1, false, Math.PI / 2, Math.PI]} />
+          <mesh geometry={trayGeo} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.006, 0]} castShadow receiveShadow>
             <meshStandardMaterial color="#3b3e42" roughness={0.55} />
           </mesh>
           {[0.035, 0.065].map(h => (
