@@ -16,6 +16,8 @@ export function hingePositions(doorHeight, cfg) {
 export function hingeRule(parts, { cfg }) {
   const c = cfg.hinge;
   parts.filter(p => p.source === 'Door').forEach(door => {
+    // A lift-up front hangs on its lift mechanism: no hinge cups.
+    if (door.hingeCount === 0) return;
     const y = door.hingeSide === 'right' ? door.width - c.edgeDistance : c.edgeDistance;
     hingePositions(door.length, c).forEach(x => {
       door.machining_ops.push(hole({ face: 'TOP', x, y, diameter: c.cupDiameter, depth: c.cupDepth, rule: 'hinge' }));

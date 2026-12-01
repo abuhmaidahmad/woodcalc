@@ -1,8 +1,10 @@
 import { describe, it, expect } from 'vitest'
 import { calculateCabinet, cabinetConfig, shelfCountFor } from './formulaEngine'
+import { buildMachining } from './machining'
 import {
   checkAccessoryFit, accessoryMisfits, withAccessoryAdded, withAccessoryRemoved, withAccessoryQty,
   accessoryBomSummary, accessoryCost, acceptsAccessories, cabinetAccessoryKind,
+  withAccessoryOptions, liftCeilingClash, liftFrontWeightKg, pickLiftMechanism,
 } from './accessories'
 
 const STAY_LIFT = {
@@ -134,5 +136,72 @@ describe('BOM and formula engine', () => {
     const unpriced = accessoryCost(withAcc(blind(), HALF_MOON))
     expect(unpriced.total).toBe(0)
     expect(unpriced.unpriced).toEqual(['Half-moon corner'])
+  })
+})
+
+describe('lift-up fronts (Phase B)', () => {
+  const wide = (extra = {}) => wall({ width: 800, height: 600, ...extra })
+  const MECH_TABLE = [
+    { name: 'HK size A', sku: 'A1', min_height: 300, max_height: 450, min_weight: 0, max_weight: 4, price: 35 },
+    { name: 'HK size B', sku: 'B1', min_height: 300, max_height: 600, min_weight: 0, max_weight: 12, price: null },
+  ]
+
+  it('gives a stay lift one full-width front with no hinges, even on a two-door width', () => {
+    const plain = calculateCabinet(cabinetConfig(wide()))
+    const lifted = calculateCabinet(cabinetConfig(withAcc(wide(), STAY_LIFT)))
+    expect(plain.doors.length).toBe(2)
+    expect(lifted.doors.map(d => [d.width, d.height, d.hinges])).toEqual([[797, 597, 0]])
+    expect(lifted.hardware.handles).toBe(1)
+  })
+
+  it('splits a bi-fold into two stacked fronts with the pull on the lower one', () => {
+    const cab = withAcc(wide({ height: 720 }), BIFOLD)
+    const r = calculateCabinet(cabinetConfig(cab))
+    expect(r.doors.map(d => [d.width, d.height, d.handle])).toEqual([[797, 357, false], [797, 357, true]])
+    const uid = cab.accessories[0].uid
+    const lowerBig = { ...cab, accessories: withAccessoryOptions(cab, uid, { splitPct: 60 }) }
+    const heights = calculateCabinet(cabinetConfig(lowerBig)).doors.map(d => d.height)
+    expect(heights).toEqual([285.6, 428.4])
+    expect(heights[0] + heights[1] + 3).toBeCloseTo(717, 3)
+  })
+
+  it('bores no hinge cups on lift-up fronts', () => {
+    const cups = (c) => buildMachining(cabinetConfig(c)).parts
+      .filter(p => p.source === 'Door')
+      .flatMap(p => p.machining_ops.filter(o => o.rule === 'hinge'))
+    expect(cups(wide()).length).toBeGreaterThan(0)
+    expect(cups(withAcc(wide(), STAY_LIFT))).toEqual([])
+  })
+
+  it('warns when the opened front would reach the ceiling', () => {
+    const vertical = { ...STAY_LIFT, id: 9, sku: 'V', subtype: 'vertical_lift' }
+    const low = withAcc(wall({ height: 400, elevation: 1450 }), vertical)
+    expect(liftCeilingClash(low, 2800)).toBe(null)
+    const high = withAcc(wall({ height: 540, elevation: 1800 }), vertical)
+    expect(liftCeilingClash(high, 2800)).toEqual({ reachMm: 2880, ceilingMm: 2800 })
+    expect(liftCeilingClash(withAcc(wall({ height: 540, elevation: 1800 }), BIFOLD), 2800)).toBe(null)
+  })
+
+  it('weighs the front from its material and picks the mechanism size', () => {
+    const materials = { F1: { sku: 'F1', board_thickness: 18, core_material: 'mdf' } }
+    const cab = withAcc(wall({ width: 600, height: 400, frontMaterialCode: 'F1' }), { ...STAY_LIFT, mechanism_table: MECH_TABLE })
+    expect(liftFrontWeightKg(cab, materials)).toBeCloseTo(3.2, 1)
+    expect(pickLiftMechanism(cab, cab.accessories[0], materials).row.sku).toBe('A1')
+    const heavy = { ...materials, F1: { ...materials.F1, density_kg_m3: 1400 } }
+    expect(pickLiftMechanism(cab, cab.accessories[0], heavy).row.sku).toBe('B1')
+    const tooTall = { ...cab, height: 700 }
+    expect(pickLiftMechanism(tooTall, cab.accessories[0], materials).none).toBe(true)
+  })
+
+  it('lists the picked size instead of the generic mechanism line, and prices it', () => {
+    const materials = { F1: { sku: 'F1', board_thickness: 18, core_material: 'mdf' } }
+    const cab = withAcc(wall({ width: 600, height: 400, frontMaterialCode: 'F1' }), { ...STAY_LIFT, mechanism_table: MECH_TABLE })
+    const bom = accessoryBomSummary([cab], { materialsMap: materials })
+    expect(bom.hardware.map(h => h.name)).toEqual(['HK size A · A1'])
+    expect(accessoryCost(cab, { materialsMap: materials }).total).toBe(35)
+    expect(accessoryBomSummary([cab]).hardware.map(h => h.name)).toEqual(['HK size A · A1'])
+    const noTable = withAcc(wall({ width: 600, height: 400 }), STAY_LIFT)
+    expect(accessoryBomSummary([noTable]).hardware.map(h => h.name)).toEqual(['Stay lift mechanism (pair)'])
+    expect(accessoryCost(noTable).total).toBe(40)
   })
 })

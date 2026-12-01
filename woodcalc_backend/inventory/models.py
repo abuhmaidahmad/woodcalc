@@ -108,6 +108,10 @@ class Material(models.Model):
         max_digits=5, decimal_places=2, null=True, blank=True,
         help_text='Offcut waste % added to this board in proposals; blank uses the company default',
     )
+    density_kg_m3 = models.PositiveIntegerField(
+        null=True, blank=True,
+        help_text='Board density (kg/m3) for front weights (lift-up sizing); blank uses the core material default',
+    )
     texture_physical_width_mm = models.PositiveIntegerField(
         blank=True, null=True, default=600,
         help_text='Real-world width this texture image represents (mm), for scaling grain in 3D view',
@@ -370,6 +374,12 @@ class Accessory(models.Model):
     # [{"name": "Lift mechanism (pair)", "qty": 1}]. Listed in the BOM, not priced
     # separately -- price covers the whole set.
     hardware_lines = models.JSONField(default=list, blank=True)
+    # Lift-ups: which mechanism size a cabinet needs, by cabinet height (mm) and
+    # front weight (kg), e.g. [{"name": "HK top 20K2301", "sku": "", "min_height": 350,
+    # "max_height": 400, "min_weight": 0, "max_weight": 5.5, "price": null}]. The picked
+    # size replaces the first hardware line in the BOM; its price, when set,
+    # replaces the set price. Empty = no sizing.
+    mechanism_table = models.JSONField(default=list, blank=True)
     price = models.DecimalField(max_digits=10, decimal_places=2, null=True, blank=True, help_text='Per set')
     currency = models.CharField(max_length=3, default='JOD')
     image = models.ImageField(upload_to='accessories/', null=True, blank=True)

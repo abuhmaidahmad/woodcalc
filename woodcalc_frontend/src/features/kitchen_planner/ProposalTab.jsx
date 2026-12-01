@@ -359,7 +359,7 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t, wasteD
   const ledCost = parseFloat((ledM * ledPrice).toFixed(3))
   // Accessories (lift-ups, corner fittings, pull-outs) priced per set from the
   // snapshot taken when they were added to the cabinet.
-  const acc = accessoryCost(cab)
+  const acc = accessoryCost(cab, { materialsMap })
   const hardwareCost = hingeCost + legCost + confirmCost + dowelCost + screwCost + handleCost + softCost + grilleCost + ledCost + acc.total
 
   breakdown.push({ label: t('proposalTab.breakdownHinges'),      qty: (h.hinges || 0)     + ' ' + t('proposalTab.unitPcs'), unit: prices.hinge_pc,     cost: hingeCost })

@@ -30,6 +30,7 @@ const LOW_POWER = typeof window !== 'undefined' && (
 )
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
+import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG } from './accessories'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -416,7 +417,7 @@ function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, chi
   )
 }
 
-function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null }) {
+function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null, noBacking = false }) {
   const GAP = 0.002
   const PROUD = 0.020
   const DOOR_T = 0.019
@@ -509,7 +510,7 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
 
   return (
     <group position={[x, y, 0]}>
-      {!isOpen && (
+      {!isOpen && !noBacking && (
         <mesh position={[0, 0, D / 2 + 0.001]}>
           <boxGeometry args={[panelW + GAP * 2 + 0.002, panelH + GAP * 2 + 0.002, 0.002]} />
           <meshStandardMaterial color={carcassColor} roughness={0.8} />
@@ -521,6 +522,93 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
           {front}
         </OpeningFront>
       ) : front}
+    </group>
+  )
+}
+
+// ---- Lift-up fronts (wall cabinets) ----
+// One full-width front (two stacked for a bi-fold) that, in Open fronts mode,
+// opens the way its mechanism does: a stay lift tilts up on its top edge, a
+// bi-fold folds its two fronts up, a vertical lift rises straight up and an
+// up-and-over swings up over the cabinet top. The open angles come from
+// accessories.js, which also uses them for the ceiling check.
+const STAY_OPEN = STAY_LIFT_OPEN_DEG * Math.PI / 180
+const FOLD_OPEN = BI_FOLD_OPEN_DEG * Math.PI / 180
+
+function liftPose(subtype, p, H, D) {
+  switch (subtype) {
+    case 'stay_lift': return { dy: 0, dz: 0, rotX: -STAY_OPEN * p, foldX: 0 }
+    case 'bi_fold': return { dy: 0, dz: 0, rotX: -FOLD_OPEN * p, foldX: 2 * FOLD_OPEN * p }
+    case 'vertical_lift': return { dy: H * p, dz: 0.006 * p, rotX: 0, foldX: 0 }
+    case 'up_and_over': return { dy: H * p, dz: -D * 0.35 * p + 0.12 * H * Math.sin(Math.PI * p), rotX: 0, foldX: 0 }
+    default: return { dy: 0, dz: 0, rotX: 0, foldX: 0 }
+  }
+}
+
+function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
+  const { enabled, openKeys, toggle, carcassColor } = useContext(CabinetFrontsContext)
+  const isOpen = enabled && openKeys.includes(frontKey)
+  const outer = useRef()
+  const fold = useRef()
+  const progress = useRef(isOpen ? 1 : 0)
+  const invalidate = useThree(state => state.invalidate)
+  useEffect(() => { invalidate() }, [isOpen, invalidate])
+  const pivotY = H / 2
+  const pivotZ = D / 2 + 0.001
+  const GAP = 0.003
+  const biFold = subtype === 'bi_fold'
+  const lowerH = biFold ? (H - GAP) * split : H
+  const upperH = biFold ? H - GAP - lowerH : 0
+  const jointY = H / 2 - upperH - GAP / 2
+  const apply = (p) => {
+    const pose = liftPose(subtype, p, H, D)
+    if (outer.current) {
+      outer.current.position.set(0, pivotY + pose.dy, pivotZ + pose.dz)
+      outer.current.rotation.x = pose.rotX
+    }
+    if (fold.current) fold.current.rotation.x = pose.foldX
+  }
+  useFrame((state, dt) => {
+    const target = isOpen ? 1 : 0
+    const p = progress.current
+    if (p === target) return
+    const next = Math.abs(target - p) < 0.002 ? target : p + (target - p) * Math.min(1, dt * 6)
+    progress.current = next
+    apply(next)
+    if (next === target) state.gl.shadowMap.needsUpdate = true
+    state.invalidate()
+  })
+  const pose0 = liftPose(subtype, progress.current, H, D)
+  const handlers = enabled ? {
+    onClick: (e) => { e.stopPropagation(); if (e.delta > 5) return; toggle(frontKey) },
+    onPointerOver: (e) => { e.stopPropagation(); document.body.style.cursor = 'pointer' },
+    onPointerOut: () => { document.body.style.cursor = '' },
+  } : {}
+  const front = (key, y, h, extra = {}) => (
+    <DoorPanel key={key} x={0} y={y} D={D} doorW={W} doorH={h} noBacking {...panel} {...extra} />
+  )
+  return (
+    <group>
+      {!isOpen && (
+        <mesh position={[0, 0, D / 2 + 0.001]}>
+          <boxGeometry args={[W, H, 0.002]} />
+          <meshStandardMaterial color={carcassColor} roughness={0.8} />
+        </mesh>
+      )}
+      <group ref={outer} position={[0, pivotY + pose0.dy, pivotZ + pose0.dz]} rotation={[pose0.rotX, 0, 0]} {...handlers}>
+        <group position={[0, -pivotY, -pivotZ]}>
+          {biFold ? (
+            <>
+              {front('lift-up', H / 2 - upperH / 2, upperH, { hideHandle: true })}
+              <group ref={fold} position={[0, jointY, pivotZ]} rotation={[pose0.foldX, 0, 0]}>
+                <group position={[0, -jointY, -pivotZ]}>
+                  {front('lift-lo', -H / 2 + lowerH / 2, lowerH, { handlePosition: 'bottom' })}
+                </group>
+              </group>
+            </>
+          ) : front('lift', 0, H, { handlePosition: 'bottom' })}
+        </group>
+      </group>
     </group>
   )
 }
@@ -761,7 +849,7 @@ function doorHinge(i, count, singleSide = 'left') {
   return i % 2 === 0 ? 'left' : 'right'
 }
 
-function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null }) {
+function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null }) {
   const matProps = getMaterialProps(frontMaterial)
   const golaHex = GOLA_COLORS[golaColor] || GOLA_COLORS.black
   const effectiveDoorStyle = isWallCabinet ? 'Push' : doorStyle
@@ -819,6 +907,11 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
         drawerIdx++
       }
     })
+  } else if (lift && isWallCabinet && !isTall) {
+    doors.push(
+      <LiftFronts key="lift" subtype={lift.subtype} split={lift.split ?? 0.5} W={W} H={doorH} D={D}
+        panel={{ frontColor, frontMaterial, frontMaterialCode, textureMap, matProps, doorStyle, golaHex, golaColor, isWallCabinet }} />
+    )
   } else if (niche) {
     // Appliance Niche (formulaEngine.js nicheDoorHeights): a door on the carcass
     // bottom and one ending 3mm under the top, the opening between them. Each
@@ -2238,6 +2331,12 @@ function LEDStripLight({ length, rotation = [0, 0, 0], position = [0, 0, 0], wit
 // `cab` keeps a stable object reference for every cabinet except the one
 // being edited (state updates use `cabinets.map(c => c.id === id ? {...} : c)`),
 // so memoizing here turns an O(N) rebuild into O(1) per edit.
+function liftFor3D(cab) {
+  const entry = liftEntry(cab)
+  if (!entry) return null
+  return { subtype: liftSubtype(entry), split: liftIsBiFold(entry) ? liftSplit(entry) : null }
+}
+
 const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThickness = 30, textureMap = {}, roomHeightMm = 2800, openMode = false, openKeys = NO_OPEN_KEYS, onToggleFront = null }) {
   const W = cab.width / 1000
   const H = cab.height / 1000
@@ -2585,6 +2684,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
               blindSide={cab.blindSide || 'left'}
               hingeSide={cab.hingeSide || 'left'}
               niche={niche}
+              lift={liftFor3D(cab)}
             />
           )}
         </group>

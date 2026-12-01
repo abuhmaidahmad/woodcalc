@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { authFetch, isReadOnly } from '../api/auth'
 import { useTranslation } from '../i18n/LanguageContext'
 import AccessoryCatalogTab from './AccessoryCatalogTab'
+import { CORE_DENSITY } from '../features/kitchen_planner/accessories'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
@@ -38,7 +39,7 @@ const EMPTY_FORM = {
   name: '', sku: '', material_type: 'front', finish: 'matt', core_material: '',
   supplier: '', fallback_hex: '#C8902A',
   board_width: 2440, board_height: 1220, board_thickness: 18, has_grain: false,
-  price_per_board: '', price_unit: 'board', waste_pct: '', roughness: 0.4, metalness: 0.0,
+  price_per_board: '', price_unit: 'board', waste_pct: '', density_kg_m3: '', roughness: 0.4, metalness: 0.0,
   texture_physical_width_mm: 600, texture_physical_height_mm: 600,
 }
 
@@ -248,6 +249,7 @@ export default function MaterialCatalog() {
       price_per_board: tex.price_per_board || '',
       price_unit: tex.price_unit || 'board',
       waste_pct: tex.waste_pct ?? '',
+      density_kg_m3: tex.density_kg_m3 ?? '',
       roughness: tex.roughness ?? 0.4,
       metalness: tex.metalness ?? 0.0,
       texture_physical_width_mm: tex.texture_physical_width_mm || 600,
@@ -281,6 +283,7 @@ export default function MaterialCatalog() {
       // Glass has no board core -- send it blank so the backend's particleboard default doesn't apply.
       if (!needsCore(form)) fd.set('core_material', '')
       fd.set('waste_pct', form.waste_pct === null || form.waste_pct === undefined ? '' : form.waste_pct)
+      fd.set('density_kg_m3', form.density_kg_m3 === null || form.density_kg_m3 === undefined ? '' : form.density_kg_m3)
 
       const url = editing
         ? API + `/api/inventory/materials/${editing.id}/`
@@ -689,6 +692,14 @@ export default function MaterialCatalog() {
               <Field label={t('materialCatalog.wastePctLabel')} value={form.waste_pct} type="number" onChange={v => setForm(f => ({ ...f, waste_pct: v }))} placeholder={t('materialCatalog.wastePctPlaceholder')} />
               <div style={{ fontSize: 11, color: '#999', alignSelf: 'end', paddingBottom: 8 }}>{t('materialCatalog.wastePctHint')}</div>
             </div>
+
+            {form.material_type === 'front' && (
+              <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+                <Field label={t('accessories.densityLabel')} value={form.density_kg_m3} type="number" onChange={v => setForm(f => ({ ...f, density_kg_m3: v }))}
+                  placeholder={String(CORE_DENSITY[form.core_material] || 700)} />
+                <div style={{ fontSize: 11, color: '#999', alignSelf: 'end', paddingBottom: 8 }}>{t('accessories.densityHint')}</div>
+              </div>
+            )}
 
             {/* Fallback color */}
             <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
