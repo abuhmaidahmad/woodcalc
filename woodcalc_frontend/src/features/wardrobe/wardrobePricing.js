@@ -1,5 +1,5 @@
 export const VAT_RATE = 0.16
-export const USD_RATE = 0.71
+export const USD_RATE = 0.71  // 1 USD = x JD
 export const MATERIAL_ROLES = ['Carcass', 'Front', 'Back', 'Drawer box']
 
 export const ROLE_TYPES = {

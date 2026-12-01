@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { normalizeProductionPricing, boardRate, boardsNeeded, cuttingCost, assemblyCategory, assemblyCost, DEFAULT_PRODUCTION_PRICING } from './productionPricing'
+import { normalizeProductionPricing, boardRate, boardsNeeded, cuttingCost, assemblyCategory, assemblyCost, wastePctFor, DEFAULT_PRODUCTION_PRICING } from './productionPricing'
 import { computeProposalTotals } from './ProposalTab'
 
 const t = (k, vars) => (vars ? `${k} ${JSON.stringify(vars)}` : k)
@@ -104,5 +104,29 @@ describe('proposal totals', () => {
     expect(Number.isFinite(old.grandTotal)).toBe(true)
     expect(old.grandTotal).toBeCloseTo(fresh.grandTotal)
     old.pricedCabinets.forEach(c => expect(c.pricing.total).toBeGreaterThan(0))
+  })
+})
+
+describe('material waste', () => {
+  const mm = { OAK: { sku: 'OAK', waste_pct: '15.00', price_per_board: '58.80', price_unit: 'board', board_width: 2800, board_height: 2100 }, WHT: { sku: 'WHT', waste_pct: null } }
+
+  it('uses the material waste when set, else the company default', () => {
+    expect(wastePctFor('OAK', mm, 10)).toBe(15)
+    expect(wastePctFor('WHT', mm, 10)).toBe(10)
+    expect(wastePctFor(null, mm, 10)).toBe(10)
+    expect(wastePctFor('OAK', { OAK: { waste_pct: '0' } }, 10)).toBe(0)
+  })
+
+  it('counts boards with the material waste', () => {
+    const c = cuttingCost({ OAK: { code: 'OAK', label: 'Oak', m2: 5.5 } }, mm, { waste_pct: 0 })
+    expect(c.boards).toBe(2)
+  })
+
+  it('adds waste to the board material cost', () => {
+    const cab = { id: 1, category: 'base', subtype: 'Door', width: 600, height: 720, depth: 560, doorStyle: 'Handle', material: 'particleboard', frontMaterialCode: 'OAK' }
+    const none = computeProposalTotals({ cabinets: [cab], margin: 0, extras: [], materialsMap: { OAK: { ...mm.OAK, waste_pct: '0' } }, production: { waste_pct: 0 }, t })
+    const withWaste = computeProposalTotals({ cabinets: [cab], margin: 0, extras: [], materialsMap: mm, production: { waste_pct: 0 }, t })
+    const front = r => r.pricedCabinets[0].pricing.breakdown.find(b => b.label.startsWith('proposalTab.breakdownDoorPanel'))
+    expect(front(withWaste).cost).toBeCloseTo(front(none).cost * 1.15, 2)
   })
 })
