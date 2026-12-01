@@ -211,8 +211,11 @@ export function elevationGroups({ cabinets = [], walls = [], elements = [], room
     const right = rightOf(roomNormal);
     const seg = wallSegment(walls[i]);
     const origin = Math.min(dot(seg.a, right), dot(seg.b, right));
+    const originPoint = dot(seg.a, right) <= dot(seg.b, right) ? seg.a : seg.b;
     groups.push({
       key: `wall-${i}`, kind: 'wall', wallIndex: i, length: r1(seg.len), ceiling,
+      // Plan frame: elevation x runs from originPoint along `right`; the room is on `normal`'s side.
+      frame: { origin: originPoint, right, normal: roomNormal },
       items: cabs.map(c => placeCabinet(c, right, origin, badges)).sort((p, q) => p.x - q.x),
       openings: openingsOnWall(elements, i, right, origin),
     });
@@ -228,7 +231,12 @@ export function elevationGroups({ cabinets = [], walls = [], elements = [], room
     const origin = Math.min(...cabs.map(c => dot(cabinetFrame(c).center, right) - c.width / 2));
     const items = cabs.map(c => placeCabinet(c, right, origin, badges)).sort((p, q) => p.x - q.x);
     const length = Math.max(...items.map(it => it.x + it.w));
-    groups.push({ key: `island-${k}`, kind: 'island', islandIndex: n, length: r1(length), ceiling, items, openings: [] });
+    const { back, front } = cabinetFrame(cabs[0]);
+    const originPoint = { x: back.x - right.x * (dot(back, right) - origin), y: back.y - right.y * (dot(back, right) - origin) };
+    groups.push({
+      key: `island-${k}`, kind: 'island', islandIndex: n, length: r1(length), ceiling, items, openings: [],
+      frame: { origin: originPoint, right, normal: front },
+    });
   });
   return groups;
 }

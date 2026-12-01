@@ -224,4 +224,5 @@ Say **"let's continue ERP woodworking system"** or **"read CONTEXT.md"** to rest
 ### Drawings (elevations) — `docs/elevation-drawings-spec.md`
 - Phase 1 done: Drawings tab (`DrawingsTab.jsx`). `elevations.js` assigns each cabinet to the wall behind it (back edge within 150mm of the wall face, aligned ±5°), positions along the wall as seen facing it, islands grouped by facing; fronts laid out to match the cut list (tested against `calculateCabinet`). Walls are stored in planner px (mm × `PLANNER_SCALE`), cabinets/elements in mm.
 - `ElevationDrawing.jsx` draws the SVG in mm: fronts with swing symbols, handles, Gola band, worktop, legs, windows/doors, badges; chains for base and wall units (from the wall corners), openings, overall length, and the height chain at the side.
-- Next: Phase 2 dimensioned floor plan, Phase 3 print sheets with title block.
+- Phase 2 done: `floorPlan.js` + `FloorPlanDrawing.jsx` (first entry in the Drawings tab): walls from `computeWallBodies`, windows/doors (doors swing into the room), cabinets (wall units dashed), countertop outline, badges; dims = each wall's inside length (outside the wall), openings chain, cabinet run chains from the corners (in front of the units; islands behind), overall outer sizes. Elevation groups carry a plan `frame` (origin, right, normal) for this.
+- Next: Phase 3 print sheets with title block.

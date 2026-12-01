@@ -3322,6 +3322,7 @@
     "category_other": "Other"
   },
   "drawings": {
+    "floorPlan": "Floor plan",
     "sill": "Sill",
     "tab": "📏 Drawings",
     "elevations": "Elevations",
