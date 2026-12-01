@@ -3,6 +3,7 @@ import Logo from '../components/Logo'
 import { useNavigate } from 'react-router-dom'
 import { authFetch, isReadOnly } from '../api/auth'
 import { useTranslation } from '../i18n/LanguageContext'
+import AccessoryCatalogTab from './AccessoryCatalogTab'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
@@ -372,7 +373,7 @@ export default function MaterialCatalog() {
 
         {/* Tab switcher */}
         <div style={{ display: 'flex', gap: 4, marginBottom: 20 }}>
-          {[['materials', t('materialCatalog.title')], ['drawerSystems', t('materialCatalog.tabDrawerSystems')]].map(([val, label]) => (
+          {[['materials', t('materialCatalog.title')], ['drawerSystems', t('materialCatalog.tabDrawerSystems')], ['accessories', t('accessories.catalogTitle')]].map(([val, label]) => (
             <button key={val} onClick={() => setActiveTab(val)}
               style={{ padding: '9px 18px', borderRadius: 8, border: 'none', cursor: 'pointer', fontSize: 13, fontWeight: 700,
                 background: activeTab === val ? DARK : '#fff',
@@ -443,6 +444,8 @@ export default function MaterialCatalog() {
             </div>
           )}
         </>}
+
+        {activeTab === 'accessories' && <AccessoryCatalogTab dir={dir} />}
 
         {activeTab === 'drawerSystems' && <>
           {/* Header */}

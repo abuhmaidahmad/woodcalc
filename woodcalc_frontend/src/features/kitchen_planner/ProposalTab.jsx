@@ -4,6 +4,7 @@ import { calculateCabinet, cabinetBadges, isCarcassCabinet, cabinetConfig, nonCa
 import { useCompanyStandards, useProductionPricing, useCompanyBranding } from '../../api/companySettings'
 import { ASSEMBLY_CATEGORIES, normalizeProductionPricing, cuttingCost, assemblyCost, assemblyCategory, wastePctFor } from './productionPricing'
 import { useTranslation } from '../../i18n/LanguageContext'
+import { accessoryCost } from './accessories'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
@@ -356,7 +357,10 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t, wasteD
   const ledM = ledStripMetersFor(cab)
   const ledPrice = prices.led_strip_m ?? DEFAULT_PRICES.led_strip_m
   const ledCost = parseFloat((ledM * ledPrice).toFixed(3))
-  const hardwareCost = hingeCost + legCost + confirmCost + dowelCost + screwCost + handleCost + softCost + grilleCost + ledCost
+  // Accessories (lift-ups, corner fittings, pull-outs) priced per set from the
+  // snapshot taken when they were added to the cabinet.
+  const acc = accessoryCost(cab)
+  const hardwareCost = hingeCost + legCost + confirmCost + dowelCost + screwCost + handleCost + softCost + grilleCost + ledCost + acc.total
 
   breakdown.push({ label: t('proposalTab.breakdownHinges'),      qty: (h.hinges || 0)     + ' ' + t('proposalTab.unitPcs'), unit: prices.hinge_pc,     cost: hingeCost })
   breakdown.push({ label: t('proposalTab.breakdownLegs'),        qty: (h.legs || 0)       + ' ' + t('proposalTab.unitPcs'), unit: prices.leg_pc,       cost: legCost })
@@ -364,6 +368,10 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t, wasteD
   breakdown.push({ label: t('proposalTab.breakdownHandles'),     qty: (h.handles || 0)    + ' ' + t('proposalTab.unitPcs'), unit: prices.handle_pc,    cost: handleCost })
   if (ledM > 0) breakdown.push({ label: t('proposalTab.breakdownLedStrip'), qty: ledM.toFixed(2) + ' ' + t('proposalTab.unitM'), unit: ledPrice, cost: ledCost })
   if (h.vent_grilles) breakdown.push({ label: t('proposalTab.breakdownVentGrilles'), qty: h.vent_grilles + ' ' + t('proposalTab.unitPcs'), unit: grillePrice, cost: grilleCost })
+  acc.rows.forEach(r => breakdown.push({
+    label: r.unpriced ? `${r.name} (${t('accessories.noPrice')})` : r.name,
+    qty: r.qty + ' ' + t('accessories.sets'), unit: r.unit, cost: r.cost,
+  }))
 
   // Cutting & edge banding (per board) and assembly (per cabinet) are priced for
   // the whole room in computeProposalTotals, not here.

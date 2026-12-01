@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import { BLIND_PANEL_WIDTH, isCarcassCabinet, cabinetBadges } from './formulaEngine'
+import { hasAccessoryMisfit } from './accessories'
 import { cabTextLayout, layoutPlan, needsFlip, isDarkFill, labelColors, BADGE_R } from './badgeLayout'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { countertopOutline, hasCountertop } from './countertopOverhang'
@@ -535,6 +536,15 @@ const CabinetShape2D = React.memo(function CabinetShape2D({ cab, isSelected, isB
       })()}
       {isColliding && (
         <rect x={0} y={0} width={w} height={h} fill="url(#collisionHatch)" stroke="#DC3232" strokeWidth={2} rx={2} style={{ pointerEvents: 'none' }} />
+      )}
+      {hasAccessoryMisfit(cab) && (
+        // An accessory that stopped fitting after a resize: kept on the cabinet, flagged
+        // until the user removes it or changes the size back.
+        <g style={{ pointerEvents: 'none' }}>
+          <rect x={1} y={1} width={Math.max(0, w - 2)} height={Math.max(0, h - 2)} fill="none" stroke="#D9822B" strokeWidth={2} strokeDasharray="4,3" rx={2} />
+          <circle cx={w - 7} cy={7} r={6} fill="#D9822B" />
+          <text x={w - 7} y={10.5} textAnchor="middle" fontSize={10} fontWeight={800} fill="#fff">!</text>
+        </g>
       )}
       {!isFrontPanel && <rect x={0} y={h} width={w} height={(cab.frontMaterialThickness || 18) * scale} fill={cab.frontColor} stroke={outlineColor} strokeWidth={0.75} />}
       {/* Label (+ width) from cabTextLayout: flipped so it never reads upside down, run

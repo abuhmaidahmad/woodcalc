@@ -147,6 +147,13 @@ Kitchen Planner saves/restores: walls, elements, cabinets, `baseHeight`, `projec
 | Legrabox/Tandembox | 1 unit per drawer zone |
 | Cam locks | Open/display cabinets only |
 
+### Accessories (`kitchen_planner/accessories.js`, `inventory.Accessory`)
+- Company catalog (Materials Catalog → Accessories): lift-ups, corner fittings, pull-outs, with editable size limits, price per set and hardware lines. Defaults seeded with blank prices.
+- A cabinet stores a snapshot in `cab.accessories[i].spec`, so catalog edits don't change saved kitchens. One accessory per category per cabinet.
+- `replaces_shelves` → `shelfCountFor` returns 0 (3D, cut list, CNC, proposal all follow). `replaces_hinges` → door hinges 0 (no hinge cups bored).
+- An accessory that stops fitting after a resize stays on the cabinet and is flagged (orange dashed outline + "!" on the plan, warning in the panel).
+- Spec: `docs/accessories-liftup-spec.md`. Phase A done; `front_split`, lift-up 3D/opening preview, half-moon and basket 3D are Phases B–D.
+
 ### Legs & Toe Kick
 - H720: leg 150mm, toe kick 150mm H × 75mm D
 - H800: leg 80mm, toe kick 80mm H × 75mm D
