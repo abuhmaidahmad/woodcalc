@@ -30,7 +30,7 @@ const LOW_POWER = typeof window !== 'undefined' && (
 )
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
-import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG } from './accessories'
+import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, halfMoonEntry, accessoryHand } from './accessories'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -611,6 +611,65 @@ function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
             </>
           ) : front('lift', 0, H, { handlePosition: 'bottom' })}
         </group>
+      </group>
+    </group>
+  )
+}
+
+// ---- Half-moon (blind corner) ----
+// Two half-round trays on a post at the door's free side. Closed they sit inside
+// the cabinet, curved edge toward the blind section; when the blind door is
+// opened in Open fronts mode they swing out 90 degrees through the opening.
+// Coordinates: cabinet group origin (carcass bottom, centred in x and z).
+const HALF_MOON_SWING = Math.PI / 2
+const CHROME = { color: '#d9dcdf', metalness: 0.9, roughness: 0.2 }
+
+function HalfMoonTrays({ W, H, D, hand = 'left', open = false }) {
+  const swing = useRef()
+  const progress = useRef(open ? 1 : 0)
+  const invalidate = useThree(state => state.invalidate)
+  useEffect(() => { invalidate() }, [open, invalidate])
+  const toward = hand === 'right' ? 1 : -1
+  const T = 0.018
+  const R = Math.max(0.1, Math.min((D - 0.1) / 2, 0.24))
+  const px = hand === 'right' ? -W / 2 + T + 0.03 : W / 2 - T - 0.03
+  const pz = D / 2 - 0.05
+  const angle = -toward * HALF_MOON_SWING
+  useFrame((state, dt) => {
+    const target = open ? 1 : 0
+    const p = progress.current
+    if (p === target || !swing.current) return
+    const next = Math.abs(target - p) < 0.002 ? target : p + (target - p) * Math.min(1, dt * 5)
+    progress.current = next
+    swing.current.rotation.y = angle * next
+    if (next === target) state.gl.shadowMap.needsUpdate = true
+    state.invalidate()
+  })
+  const trayYs = [0.10, Math.max(0.25, H * 0.55)]
+  const thetaStart = toward > 0 ? 0 : Math.PI
+  return (
+    <group position={[px, 0, pz]}>
+      <mesh position={[0, (trayYs[1] + 0.08) / 2 + 0.02, 0]}>
+        <cylinderGeometry args={[0.012, 0.012, trayYs[1] + 0.06, 12]} />
+        <meshStandardMaterial {...CHROME} />
+      </mesh>
+      <group ref={swing} rotation={[0, angle * progress.current, 0]}>
+        {trayYs.map((y, i) => (
+          <group key={i} position={[0, y, -R]}>
+            <mesh castShadow receiveShadow>
+              <cylinderGeometry args={[R, R, 0.008, 40, 1, false, thetaStart, Math.PI]} />
+              <meshStandardMaterial color="#e6e6e4" roughness={0.6} />
+            </mesh>
+            <mesh position={[0, 0.03, 0]} rotation={[Math.PI / 2, 0, toward > 0 ? -Math.PI / 2 : Math.PI / 2]}>
+              <torusGeometry args={[R, 0.004, 6, 40, Math.PI]} />
+              <meshStandardMaterial {...CHROME} />
+            </mesh>
+            <mesh position={[0, 0.03, 0]} rotation={[Math.PI / 2, 0, 0]}>
+              <cylinderGeometry args={[0.004, 0.004, 2 * R, 6]} />
+              <meshStandardMaterial {...CHROME} />
+            </mesh>
+          </group>
+        ))}
       </group>
     </group>
   )
@@ -2556,6 +2615,9 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
           />
         )
       })()}
+      {showInterior && isBlindCab && halfMoonEntry(cab) && (
+        <HalfMoonTrays W={W} H={H} D={D} hand={accessoryHand(cab, halfMoonEntry(cab))} open={openKeys.includes('d-0')} />
+      )}
       {showLegs && cab.skirtingSides && cab.skirtingSides.length > 0 && (
         <SkirtingBoard sides={cab.skirtingSides} W={W} D={D} legH={legH} skirtingMaterial={cab.skirtingMaterial} countertopMat={countertopMat} />
       )}

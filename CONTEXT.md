@@ -155,7 +155,8 @@ Kitchen Planner saves/restores: walls, elements, cabinets, `baseHeight`, `projec
 - Lift-ups (wall cabinets, Phase B): one full-width front whatever the door count; bi-fold = two stacked fronts (`options.splitPct` = lower share, default 50), pull on the lower one only. Hinge machining skips fronts with `hingeCount: 0`.
 - Mechanism sizing: `Accessory.mechanism_table` rows (height + weight range); front weight = front area × board thickness × `Material.density_kg_m3` (blank → `CORE_DENSITY` by core). Picked size replaces the first hardware line; its price (if set) replaces the set price.
 - 3D: `LiftFronts` opens in Open fronts mode (stay lift tilts 100°, bi-fold's upper front swings to 110° with the lower hanging 35° back from vertical, vertical / up-and-over rise one front height). Ceiling check `liftCeilingClash` uses the same clearances.
-- Spec: `docs/accessories-liftup-spec.md`. Phases A–B done; half-moon and basket 3D are Phases C–D.
+- Half-moon (Phase C): fit by door opening (`min_door_opening` vs width − `BLIND_SECTION_MM` 650, kept equal to `BLIND_PANEL_WIDTH`); hand = `options.hand` or the blind side, and the BOM lists left/right-hand sets separately. 3D `HalfMoonTrays` (two trays on a post at the door's free side) shows when the cabinet is opened and swings out when the blind door (`d-0`) opens.
+- Spec: `docs/accessories-liftup-spec.md`. Phases A–C done; basket 3D is Phase D.
 
 ### Legs & Toe Kick
 - H720: leg 150mm, toe kick 150mm H × 75mm D

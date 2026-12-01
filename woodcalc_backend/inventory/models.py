@@ -367,6 +367,9 @@ class Accessory(models.Model):
     min_height = models.PositiveIntegerField(null=True, blank=True, help_text='mm')
     max_height = models.PositiveIntegerField(null=True, blank=True, help_text='mm')
     min_depth = models.PositiveIntegerField(null=True, blank=True, help_text='mm')
+    # Blind corners: the clear door opening (cabinet width less the blind section)
+    # the fitting needs to swing out through.
+    min_door_opening = models.PositiveIntegerField(null=True, blank=True, help_text='mm, blind corners only')
     replaces_shelves = models.BooleanField(default=False)
     replaces_hinges = models.BooleanField(default=False)
     front_split = models.CharField(max_length=15, choices=FRONT_SPLIT_CHOICES, default='none')

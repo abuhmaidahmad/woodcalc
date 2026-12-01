@@ -152,7 +152,8 @@ class AccessoryCatalogTests(TestCase):
         from .starter_catalog import seed_starter_catalog
         fresh = Company.objects.create(name='C', slug='c', status=Company.Status.ACTIVE)
         seed_starter_catalog(fresh)
-        self.assertTrue(self.Accessory.objects.filter(tenant=fresh, subtype='half_moon').exists())
+        half_moon = self.Accessory.objects.get(tenant=fresh, subtype='half_moon')
+        self.assertEqual((half_moon.min_door_opening, half_moon.min_width), (400, None))
         self.assertTrue(all(a.price is None for a in self.Accessory.objects.filter(tenant=fresh)))
 
     def test_mechanism_table_is_validated_and_cleaned(self):

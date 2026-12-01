@@ -3,7 +3,7 @@ import { useTranslation } from '../../i18n/LanguageContext'
 import {
   cabinetAccessories, cabinetAccessoryKind, checkAccessoryFit, withAccessoryAdded,
   withAccessoryRemoved, withAccessoryQty, withAccessoryOptions, liftIsBiFold, liftSplit, biFoldHeights,
-  pickLiftMechanism, liftFrontWeightKg, liftCeilingClash,
+  pickLiftMechanism, liftFrontWeightKg, liftCeilingClash, accessoryHand, blindDoorOpening,
 } from './accessories'
 
 const ACCENT = '#C8902A'
@@ -62,6 +62,9 @@ export default function AccessoryPanel({ cab, catalog, onChange, sectionStyle, l
               <div style={{ fontSize: 10.5, color: WARN, marginTop: 6, fontWeight: 600 }}>
                 ⚠ {t('accessories.noLongerFits')} {fit.reasons.map(r => fitReasonText(t, r)).join(' · ')}
               </div>
+            )}
+            {entry.spec.category === 'corner' && cab.subtype === 'Blind' && (
+              <HandPicker cab={cab} entry={entry} onChange={onChange} t={t} />
             )}
             {entry.spec.category === 'lift_up' && cab.category === 'wall' && (
               <LiftDetails cab={cab} entry={entry} onChange={onChange} materialsMap={materialsMap} ceilingHeight={ceilingHeight} t={t} />
@@ -141,6 +144,29 @@ function LiftDetails({ cab, entry, onChange, materialsMap, ceilingHeight, t }) {
         <div style={{ ...line, color: WARN, fontWeight: 600 }}>⚠ {t('accessories.liftCeiling', { reach: clash.reachMm, ceiling: clash.ceilingMm })}</div>
       )}
       <div style={{ ...line, color: '#aaa' }}>{t('accessories.liftPreviewHint')}</div>
+    </div>
+  )
+}
+
+function HandPicker({ cab, entry, onChange, t }) {
+  const hand = accessoryHand(cab, entry)
+  const auto = !entry.options?.hand
+  const chip = (on) => ({ flex: 1, padding: '5px 4px', borderRadius: 6, textAlign: 'center', cursor: 'pointer', fontSize: 11, fontWeight: 700,
+    border: `1.5px solid ${on ? ACCENT : '#E0DAD4'}`, background: on ? ACCENT + '15' : '#fff', color: on ? ACCENT : '#666' })
+  return (
+    <div style={{ marginTop: 6, paddingTop: 6, borderTop: '1px solid #E8E0D4' }}>
+      <div style={{ fontSize: 10.5, color: '#666', marginBottom: 4 }}>
+        {t('accessories.hand')}{auto ? ` · ${t('accessories.handAuto')}` : ''}
+      </div>
+      <div style={{ display: 'flex', gap: 4 }}>
+        {['left', 'right'].map(h => (
+          <div key={h} style={chip(hand === h)}
+            onClick={() => onChange(withAccessoryOptions(cab, entry.uid, { hand: h === (cab.blindSide === 'right' ? 'right' : 'left') ? undefined : h }))}>
+            {t(`accessories.hand_${h}`)}
+          </div>
+        ))}
+      </div>
+      <div style={{ fontSize: 10.5, color: '#666', marginTop: 5 }}>{t('accessories.doorOpening', { mm: blindDoorOpening(cab) })}</div>
     </div>
   )
 }

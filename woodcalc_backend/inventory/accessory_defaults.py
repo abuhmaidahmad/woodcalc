@@ -17,7 +17,7 @@ DEFAULT_ACCESSORIES = [
          compatible_cabinet_types=['wall'], min_width=450, max_width=1200, min_height=350, max_height=800,
          replaces_hinges=True, hardware_lines=[{'name': 'Up-and-over lift mechanism (pair)', 'qty': 1}], sort_order=13),
     dict(sku='ACC-CRN-HALFMOON', name='Half-moon corner', category='corner', subtype='half_moon',
-         compatible_cabinet_types=['blind_corner'], min_width=900, min_height=600, min_depth=500,
+         compatible_cabinet_types=['blind_corner'], min_door_opening=400, min_height=600, min_depth=500,
          replaces_shelves=True,
          hardware_lines=[{'name': 'Half-moon tray set (2 trays)', 'qty': 1},
                          {'name': 'Swing-out pivot fitting', 'qty': 1}], sort_order=20),
