@@ -3216,6 +3216,12 @@
     }
   },
   "accessories": {
+    "fieldPricePerBasket": "Price per basket (JD)",
+    "pullTiers": "Baskets",
+    "pullMount": "Mounted",
+    "pullMount_door": "Behind the door",
+    "pullMount_front": "Pull-out front",
+    "pullFrontHint": "The front pulls out with the baskets: one front, no hinges.",
     "fit_doorOpening": "Needs a door opening of at least {{min}} mm (this one has {{has}} mm)",
     "field_min_door_opening": "Min door opening",
     "hand": "Hand",
