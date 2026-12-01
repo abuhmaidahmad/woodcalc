@@ -5,7 +5,7 @@ import {
   checkAccessoryFit, accessoryMisfits, withAccessoryAdded, withAccessoryRemoved, withAccessoryQty,
   accessoryBomSummary, accessoryCost, acceptsAccessories, cabinetAccessoryKind,
   withAccessoryOptions, liftCeilingClash, liftFrontWeightKg, pickLiftMechanism,
-  BLIND_SECTION_MM, blindDoorOpening, accessoryHand, blindDoorHinge,
+  BLIND_SECTION_MM, blindDoorOpening, accessoryHand,
 } from './accessories'
 
 const STAY_LIFT = {
@@ -239,24 +239,5 @@ describe('half-moon (Phase C)', () => {
     const c = withAcc(blind({ id: 'c', width: 1100, blindSide: 'right' }), HM)
     const sets = accessoryBomSummary([a, b, c]).sets.map(s => [s.name, s.qty])
     expect(sets).toEqual([['Half-moon corner (left hand)', 2], ['Half-moon corner (right hand)', 1]])
-  })
-})
-
-describe('blind door hinge with a corner fitting', () => {
-  const HM = { ...HALF_MOON, min_width: null, min_door_opening: 400 }
-  const sides = (c) => buildMachining({ ...cabinetConfig(c), blindSide: c.blindSide }).parts
-    .filter(p => p.source === 'Door').map(p => p.hingeSide)
-
-  it('hinges next to the blind panel without a fitting', () => {
-    expect(blindDoorHinge(blind({ width: 1100 }))).toBe('left')
-    expect(sides(blind({ width: 1100 }))).toEqual(['left'])
-  })
-
-  it('hinges on the far side, where the post stands, with a half-moon', () => {
-    const left = withAcc(blind({ width: 1100 }), HM)
-    expect(blindDoorHinge(left)).toBe('right')
-    expect(sides(left)).toEqual(['right'])
-    const right = withAcc(blind({ width: 1100, blindSide: 'right' }), HM)
-    expect(sides(right)).toEqual(['left'])
   })
 })

@@ -30,7 +30,7 @@ const LOW_POWER = typeof window !== 'undefined' && (
 )
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
-import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, halfMoonEntry, accessoryHand, blindDoorHinge } from './accessories'
+import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, halfMoonEntry, accessoryHand } from './accessories'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -906,7 +906,7 @@ function doorHinge(i, count, singleSide = 'left') {
   return i % 2 === 0 ? 'left' : 'right'
 }
 
-function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', blindHinge = null, hingeSide = 'left', niche = null, lift = null }) {
+function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null }) {
   const matProps = getMaterialProps(frontMaterial)
   const golaHex = GOLA_COLORS[golaColor] || GOLA_COLORS.black
   const effectiveDoorStyle = isWallCabinet ? 'Push' : doorStyle
@@ -1035,8 +1035,8 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
           handlePosition={handlePosition || 'bottom'}
           isWallCabinet={isWallCabinet}
           frontKey={`d-${i}`}
-          // A blind door hinges beside the blind panel, or on the far side with a corner fitting (blindDoorHinge).
-          hinge={isBlind ? (blindHinge || (blindSide === 'left' ? 'left' : 'right')) : doorHinge(i, numDoors, hingeSide)}
+          // A blind door hinges on the stile beside the blind panel.
+          hinge={isBlind ? (blindSide === 'left' ? 'left' : 'right') : doorHinge(i, numDoors, hingeSide)}
         />
       )
     }
@@ -2742,7 +2742,6 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
               splitEnabled={requestedDoorCount > 1}
               isBlind={isBlindCab}
               blindSide={cab.blindSide || 'left'}
-              blindHinge={isBlindCab ? blindDoorHinge(cab) : null}
               hingeSide={cab.hingeSide || 'left'}
               niche={niche}
               lift={liftFor3D(cab)}
