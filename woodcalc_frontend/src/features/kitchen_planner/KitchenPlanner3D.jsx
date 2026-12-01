@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH, detectCornerJoins, isShelfEligible, getDefaultDoorCount, resolveZonePreset, golaNeedsChannelAbove, golaFrontReductionMm, DOUBLE_OVEN_BOTTOM, shelfCountFor, OPEN_BOX_BACK_GAP, hasBoxBoardBack, hasGlassShelves, isGolaBaseFiller, APPLIANCE_NICHE, nicheDoorHeights, nicheShelfSplit, isHoodCabinet, hoodCabinetSpec, hasHob, isOvenMicroTower, ovenMicroTowerSpec, ovenTowerShelves } from './formulaEngine'
+import { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH, detectCornerJoins, isShelfEligible, getDefaultDoorCount, resolveZonePreset, golaNeedsChannelAbove, golaFrontReductionMm, DOUBLE_OVEN_BOTTOM, shelfCountFor, shelfThicknessFor, OPEN_BOX_BACK_GAP, hasBoxBoardBack, hasGlassShelves, isGolaBaseFiller, APPLIANCE_NICHE, nicheDoorHeights, nicheShelfSplit, isHoodCabinet, hoodCabinetSpec, hasHob, isOvenMicroTower, ovenMicroTowerSpec, ovenTowerShelves } from './formulaEngine'
 import { OrbitControls, ContactShadows, Environment, RoundedBox, AdaptiveDpr, AdaptiveEvents } from '@react-three/drei'
 import { EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
@@ -217,7 +217,7 @@ function SidePanelSlab({ W, H, D, cab, frontColor, frontMaterial, textureMap, li
 // backInset: the back's distance in from the rear edge (open boxes set it 18mm in).
 // topRails: base cabinets have a front and back rail under the countertop instead
 // of a full top panel (used when an opened cabinet shows its inside).
-function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount = 1, glassShelf = false, openFront = false, isGola = false, texEntry = null, backInset = 0, topRails = false, edge = null }) {
+function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount = 1, glassShelf = false, openFront = false, isGola = false, texEntry = null, backInset = 0, topRails = false, edge = null, shelfThick = 0.018 }) {
   const T = 0.018
   const shelfD = D - backInset - T - 0.01
   const shelfZ = backInset / 2 - 0.005
@@ -242,7 +242,7 @@ function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount
         envMapIntensity={0.8} repeatU={a / physW} repeatV={b / physH} />
     )
   }
-  const shelfT = glassShelf ? 0.008 : T // 8mm clear glass, or standard 18mm wood panel
+  const shelfT = glassShelf ? 0.008 : shelfThick
   const usableH = H - T * 2
   const shelves = []
   for (let i = 1; i <= shelfCount; i++) {
@@ -2368,6 +2368,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         <HollowGlassCarcass W={W} H={H} D={D} color={boxColor} materialName={boxMaterial} matProps={boxMatProps} texEntry={boxTexEntry}
           shelfCount={shelfCountFor(cab)}
           glassShelf={hasGlassShelves(cab)}
+          shelfThick={shelfThicknessFor(cab) / 1000}
           isGola={isGlass && doorStyle === 'Gola' && isBase && !isShelf}
           backInset={hasBoxBoardBack(cab) ? OPEN_BOX_BACK_GAP / 1000 : 0} />
       ) : isNiche ? (
@@ -2529,18 +2530,21 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         const T = 0.018
         const n = shelfCountFor(cab)
         const glass = hasGlassShelves(cab)
-        const shelfT = glass ? 0.008 : T
+        const shelfT = glass ? 0.008 : shelfThicknessFor(cab) / 1000
         const usableH = H - T * 2
         const backInset = hasBoxBoardBack(cab) ? OPEN_BOX_BACK_GAP / 1000 : 0
         const shelfFront = backInset / 2 - 0.005 + (D - backInset - T - 0.01) / 2
         const z = shelfFront - 0.030
         const len = Math.max(0.05, W - T * 2 - 0.004)
-        return Array.from({ length: n }, (_, k) => {
-          const underside = T + (usableH * (k + 1)) / (n + 1) - shelfT / 2
-          return glass
-            ? <LEDStripLight key={`shelf-led-${k}`} length={Math.max(0.05, W - 0.04)} rotation={[0, Math.PI / 2, 0]} position={[0, underside - 0.0125 / 2, z]} />
-            : <FlushShelfLEDStrip key={`shelf-led-${k}`} length={len} y={underside} z={z} />
-        })
+        return [
+          <FlushShelfLEDStrip key="top-led" length={len} y={H - T} z={D / 2 - 0.030} />,
+          ...Array.from({ length: n }, (_, k) => {
+            const underside = T + (usableH * (k + 1)) / (n + 1) - shelfT / 2
+            return glass
+              ? <LEDStripLight key={`shelf-led-${k}`} length={Math.max(0.05, W - 0.04)} rotation={[0, Math.PI / 2, 0]} position={[0, underside - 0.0125 / 2, z]} />
+              : <FlushShelfLEDStrip key={`shelf-led-${k}`} length={len} y={underside} z={z} />
+          }),
+        ]
       })()}
       {cab.ledStripUnder && isWall && (
         <LEDStripLight length={Math.max(0.05, W - 0.04)} rotation={[0, Math.PI / 2, 0]}

@@ -134,7 +134,14 @@ export function buildParts(result, config, layout) {
       case 'Shelf (18mm)':
         for (let i = 0; i < p.qty; i++) {
           const z0 = shelfZs[shelfIdx++];
-          parts.push(placed(`shelf-${shelfIdx}`, p.name, 'horizUp', { x0: r2(W / 2 - p.width / 2), x1: r2(W / 2 + p.width / 2), y0: 0, y1: p.depth, z0, z1: r2(z0 + th) }, 'TOP', { adjustable: true, plannedHeight: z0 }));
+          const lift = p.doubleShelf ? th : 0;
+          parts.push(placed(`shelf-${shelfIdx}`, p.name, 'horizUp', { x0: r2(W / 2 - p.width / 2), x1: r2(W / 2 + p.width / 2), y0: 0, y1: p.depth, z0: r2(z0 + lift), z1: r2(z0 + lift + th) }, 'TOP', { adjustable: true, plannedHeight: z0 }));
+        }
+        break;
+      case 'Shelf layer (18mm)':
+        for (let i = 0; i < p.qty; i++) {
+          const z0 = shelfZs[i];
+          parts.push(placed(`shelf-layer-${i + 1}`, p.name, 'horizUp', { x0: r2(W / 2 - p.width / 2), x1: r2(W / 2 + p.width / 2), y0: 0, y1: p.depth, z0, z1: r2(z0 + th) }, 'TOP'));
         }
         break;
       case 'Back panel (HDF)':

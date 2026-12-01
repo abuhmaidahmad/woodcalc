@@ -18,6 +18,7 @@ const PART_NAMES_AR = {
   'Blind stile': 'قائم العمى',
   'Blind filler': 'سدة جزء الميت',
   'Shelf (18mm)': 'رف (18مم)',
+  'Shelf layer (18mm)': 'طبقة رف سفلية (18مم)',
   'Drawer side (12mm)': 'جانب درج (12مم)',
   'Drawer back/front (12mm)': 'ظهر/وجه علبة الدرج (12مم)',
   'Drawer base (8mm HDF)': 'قاعدة درج (HDF 8مم)',
