@@ -13,6 +13,11 @@ const CATEGORY_COLORS = {
   waste_bin: '#5A6A80', cutlery_insert: '#8A5AA0', larder: '#A0702A', other: '#888',
 }
 const NUM_FIELDS = ['min_width', 'max_width', 'min_height', 'max_height', 'min_depth', 'min_door_opening']
+// The cabinets each category usually fits, preselected when the category changes.
+const CATEGORY_CABINETS = {
+  lift_up: ['wall'], corner: ['blind_corner'], pull_out_basket: ['base'], bottle_pull_out: ['base'],
+  waste_bin: ['base'], cutlery_insert: ['base'], larder: ['tall'],
+}
 
 const EMPTY = {
   name: '', sku: '', brand: '', supplier: '', category: 'lift_up', subtype: '',
@@ -179,7 +184,8 @@ export default function AccessoryCatalogTab({ dir }) {
               <Field label={t('accessories.fieldBrand')} value={form.brand} onChange={v => set('brand', v)} />
               <Select label={t('accessories.fieldSupplier')} value={form.supplier} onChange={v => set('supplier', v)}
                 options={[['', '—'], ...suppliers.map(s => [String(s.id), s.name])]} />
-              <Select label={t('accessories.fieldCategory')} value={form.category} onChange={v => set('category', v)}
+              <Select label={t('accessories.fieldCategory')} value={form.category}
+                onChange={v => setForm(f => ({ ...f, category: v, compatible_cabinet_types: CATEGORY_CABINETS[v] || f.compatible_cabinet_types }))}
                 options={CATEGORIES.map(c => [c, t(`accessories.category_${c}`)])} />
               <Field label={t('accessories.fieldSubtype')} value={form.subtype} onChange={v => set('subtype', v)} placeholder="stay_lift, half_moon ..." />
             </Grid>

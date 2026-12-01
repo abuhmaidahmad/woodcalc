@@ -30,7 +30,7 @@ const LOW_POWER = typeof window !== 'undefined' && (
 )
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
-import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, halfMoonEntry, accessoryHand } from './accessories'
+import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand } from './accessories'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -636,6 +636,14 @@ function HalfMoonTrays({ W, H, D, hand = 'left' }) {
   const R = Math.max(0.15, Math.min(D - 0.07, reachOpening, reachBlind))
   const trayYs = [0.09, Math.max(0.25, H * 0.52)]
   const railR = R - 0.008
+  // A solid 12mm half disc (a partial cylinder would leave its straight side open).
+  const trayGeo = useMemo(() => {
+    const shape = new THREE.Shape()
+    shape.absarc(0, 0, R, Math.PI, 2 * Math.PI, false)
+    shape.closePath()
+    return new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, curveSegments: 48 })
+  }, [R])
+  useEffect(() => () => trayGeo.dispose(), [trayGeo])
   return (
     <group position={[px, 0, pz]}>
       <mesh position={[0, (trayYs[1] + 0.08) / 2 + 0.02, 0]}>
@@ -644,8 +652,7 @@ function HalfMoonTrays({ W, H, D, hand = 'left' }) {
       </mesh>
       {trayYs.map((y, i) => (
         <group key={i} position={[0, y, 0]}>
-          <mesh castShadow receiveShadow>
-            <cylinderGeometry args={[R, R, 0.012, 56, 1, false, Math.PI / 2, Math.PI]} />
+          <mesh geometry={trayGeo} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.006, 0]} castShadow receiveShadow>
             <meshStandardMaterial color="#3b3e42" roughness={0.55} />
           </mesh>
           {[0.035, 0.065].map(h => (
@@ -666,6 +673,104 @@ function HalfMoonTrays({ W, H, D, hand = 'left' }) {
               <meshStandardMaterial {...CHROME} />
             </mesh>
           ))}
+        </group>
+      ))}
+    </group>
+  )
+}
+
+// ---- LeMans (blind corner) ----
+// Two kidney-shaped trays on a post at the door's hinge: the big lobe sits in
+// the blind section toward the back, the small lobe in the opening, joined by a
+// notch along the front. Shown at rest once the cabinet is opened in Open
+// fronts mode. Outline in (u, v): u from the post toward the blind side, v from
+// the front toward the back (m).
+function leMansOutline(reachBlind, reachOpening, depth) {
+  const r1 = Math.min(reachBlind * 0.42, depth * 0.48)
+  const u1 = reachBlind - r1, v1 = depth - r1
+  const r2 = Math.min(reachOpening * 0.45, depth * 0.4, r1 * 0.9)
+  const u2 = -(reachOpening - r2), v2 = r2 + 0.01
+  const pts = []
+  const arc = (cu, cv, r, from, to, n) => {
+    for (let i = 0; i <= n; i++) {
+      const a = from + (to - from) * (i / n)
+      pts.push([cu + r * Math.cos(a), cv + r * Math.sin(a)])
+    }
+  }
+  const quad = (a, c, b, n) => {
+    for (let i = 1; i < n; i++) {
+      const t = i / n, m = 1 - t
+      pts.push([m * m * a[0] + 2 * m * t * c[0] + t * t * b[0], m * m * a[1] + 2 * m * t * c[1] + t * t * b[1]])
+    }
+  }
+  arc(u2, v2, r2, -Math.PI / 2, -1.5 * Math.PI, 18)
+  // Back edge bows out slightly toward the cabinet back.
+  quad([u2, v2 + r2], [(u1 + u2) / 2, depth], [u1, v1 + r1], 12)
+  arc(u1, v1, r1, Math.PI / 2, -Math.PI / 2, 24)
+  // The kidney's waist: a deep notch along the front between the two lobes.
+  const f1 = [u1, v1 - r1], f2 = [u2, v2 - r2]
+  quad(f1, [(f1[0] + f2[0]) / 2, (f1[1] + f2[1]) / 2 + depth * 0.45], f2, 16)
+  return pts
+}
+
+function LeMansTrays({ W, H, D, hand = 'left' }) {
+  const T = 0.018
+  const blindW = BLIND_PANEL_WIDTH / 1000
+  const toBlind = hand === 'right' ? 1 : -1
+  const px = hand === 'right' ? W / 2 - blindW - 0.03 : -W / 2 + blindW + 0.03
+  const pz = D / 2 - 0.05
+  const { trayGeo, railGeo, railPosts, bracket } = useMemo(() => {
+    const reachBlind = blindW + 0.03 - T - 0.012
+    const reachOpening = Math.max(0.12, W - blindW - 0.03 - T - 0.012)
+    const outline = leMansOutline(reachBlind, reachOpening, D - 0.08)
+    const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(toBlind * u, -v)))
+    const trayGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, curveSegments: 4 })
+    const curve = new THREE.CatmullRomCurve3(outline.map(([u, v]) => new THREE.Vector3(toBlind * u, 0, -v)), true)
+    const railGeo = new THREE.TubeGeometry(curve, 160, 0.004, 6, true)
+    // Short uprights tying the rail to the tray, about every 9cm along the edge.
+    const railPosts = curve.getSpacedPoints(Math.max(8, Math.round(curve.getLength() / 0.09))).slice(1)
+      .map(p => [p.x, p.z])
+    // Arm from the post to the tray: to the nearest edge point, then 6cm on
+    // toward the tray's middle so it reaches under the tray.
+    const cx = outline.reduce((a, [u]) => a + u, 0) / outline.length
+    const cv = outline.reduce((a, [, v]) => a + v, 0) / outline.length
+    const [nu, nv] = outline.reduce((best, pt) => (Math.hypot(...pt) < Math.hypot(...best) ? pt : best))
+    const dl = Math.hypot(cx - nu, cv - nv) || 1
+    const tu = nu + (cx - nu) / dl * 0.06, tv = nv + (cv - nv) / dl * 0.06
+    const tx = toBlind * tu, tz = -tv
+    const bracket = { length: Math.hypot(tx, tz), angle: Math.atan2(-tz, tx), mid: [tx / 2, tz / 2] }
+    return { trayGeo, railGeo, railPosts, bracket }
+  }, [W, D, toBlind, blindW])
+  useEffect(() => () => { trayGeo.dispose(); railGeo.dispose() }, [trayGeo, railGeo])
+  const trayYs = [0.09, Math.max(0.25, H * 0.52)]
+  return (
+    <group position={[px, 0, pz]}>
+      <mesh position={[0, (trayYs[1] + 0.08) / 2 + 0.02, 0]}>
+        <cylinderGeometry args={[0.013, 0.013, trayYs[1] + 0.06, 12]} />
+        <meshStandardMaterial {...CHROME} />
+      </mesh>
+      {trayYs.map((y, i) => (
+        <group key={i} position={[0, y, 0]}>
+          <mesh geometry={trayGeo} rotation={[Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} castShadow receiveShadow>
+            <meshStandardMaterial color="#3b3e42" roughness={0.55} />
+          </mesh>
+          <mesh geometry={railGeo} position={[0, 0.045, 0]}>
+            <meshStandardMaterial {...CHROME} />
+          </mesh>
+          {railPosts.map(([x, z], k) => (
+            <mesh key={k} position={[x, 0.03, z]}>
+              <cylinderGeometry args={[0.0025, 0.0025, 0.032, 5]} />
+              <meshStandardMaterial {...CHROME} />
+            </mesh>
+          ))}
+          <mesh position={[bracket.mid[0], -0.008, bracket.mid[1]]} rotation={[0, bracket.angle, 0]}>
+            <boxGeometry args={[bracket.length, 0.016, 0.03]} />
+            <meshStandardMaterial color="#5b5f64" metalness={0.6} roughness={0.35} />
+          </mesh>
+          <mesh position={[0, -0.008, 0]}>
+            <cylinderGeometry args={[0.022, 0.022, 0.04, 14]} />
+            <meshStandardMaterial color="#5b5f64" metalness={0.6} roughness={0.35} />
+          </mesh>
         </group>
       ))}
     </group>
@@ -2628,9 +2733,11 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
       {showInterior && isBlindCab && (
         <BlindFrontPanel W={W} H={H} D={D} blindSide={cab.blindSide || 'left'} color={carcassColor} matProps={carcassMatProps} />
       )}
-      {showInterior && isBlindCab && halfMoonEntry(cab) && (
-        <HalfMoonTrays W={W} H={H} D={D} hand={accessoryHand(cab, halfMoonEntry(cab))} />
-      )}
+      {showInterior && isBlindCab && cornerFittingEntry(cab) && (() => {
+        const fitting = cornerFittingEntry(cab)
+        const Trays = cornerFittingKind(fitting) === 'lemans' ? LeMansTrays : HalfMoonTrays
+        return <Trays W={W} H={H} D={D} hand={accessoryHand(cab, fitting)} />
+      })()}
       {showLegs && cab.skirtingSides && cab.skirtingSides.length > 0 && (
         <SkirtingBoard sides={cab.skirtingSides} W={W} D={D} legH={legH} skirtingMaterial={cab.skirtingMaterial} countertopMat={countertopMat} />
       )}

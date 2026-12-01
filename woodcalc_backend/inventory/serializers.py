@@ -1,3 +1,5 @@
+import re
+
 from rest_framework import serializers
 from .models import CoreMaterial, Material, Supplier, StockMovement, StockAlert, DrawerSystem, Sink, CabinetTemplate, Accessory
 
@@ -81,6 +83,10 @@ class AccessorySerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 f"Must be a list using only: {', '.join(Accessory.CABINET_TYPES)}")
         return value
+
+    def validate_subtype(self, value):
+        # Planner logic keys on lower_snake_case type keys (stay_lift, lemans ...).
+        return re.sub(r'[\s-]+', '_', (value or '').strip().lower())
 
     def validate_fixed_widths(self, value):
         if not isinstance(value, list) or any(not isinstance(v, int) or v <= 0 for v in value):

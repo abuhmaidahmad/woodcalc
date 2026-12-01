@@ -156,9 +156,21 @@ export function accessoryHand(cab, entry) {
 
 const isHanded = (entry) => entry?.spec?.category === 'corner';
 
-export function halfMoonEntry(cab) {
+// The corner fitting (half-moon, LeMans ...) on a blind corner, if any.
+export function cornerFittingEntry(cab) {
   if (cab?.subtype !== 'Blind') return null;
-  return cabinetAccessories(cab).find(a => a.spec.subtype === 'half_moon' || a.spec.category === 'corner') || null;
+  return cabinetAccessories(cab).find(a => a.spec.category === 'corner') || null;
+}
+
+export const halfMoonEntry = cornerFittingEntry;
+
+// Which 3D model a corner fitting uses.
+export function subtypeKey(spec) {
+  return String(spec?.subtype || '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+export function cornerFittingKind(entry) {
+  return subtypeKey(entry?.spec) === 'lemans' ? 'lemans' : 'half_moon';
 }
 
 // ---- Lift-up systems (wall cabinets) ----
@@ -180,12 +192,12 @@ export function liftEntry(cab) {
 
 export function liftSubtype(entry) {
   if (!entry) return null;
-  if (LIFT_SUBTYPES.includes(entry.spec.subtype)) return entry.spec.subtype;
+  if (LIFT_SUBTYPES.includes(subtypeKey(entry.spec))) return subtypeKey(entry.spec);
   return entry.spec.front_split === 'two_fronts' ? 'bi_fold' : 'stay_lift';
 }
 
 export function liftIsBiFold(entry) {
-  return !!entry && (entry.spec.front_split === 'two_fronts' || entry.spec.subtype === 'bi_fold');
+  return !!entry && (entry.spec.front_split === 'two_fronts' || subtypeKey(entry.spec) === 'bi_fold');
 }
 
 // Share of the front height the lower bi-fold front takes (0.2-0.8, default half).
