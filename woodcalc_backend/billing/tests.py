@@ -122,6 +122,16 @@ class InvoiceTests(TestCase):
         self.assertEqual(first.number, "AB-500")
         self.assertEqual(second.number, "AB-501")
 
+    def test_numbering_skips_numbers_already_used(self):
+        settings = BillingSettings.load()
+        settings.invoice_prefix = "CD-"
+        settings.next_invoice_number = 10
+        settings.save()
+        create_invoice(self.company, self.plan)
+        settings.next_invoice_number = 10
+        settings.save()
+        self.assertEqual(create_invoice(self.company, self.plan).number, "CD-11")
+
     def test_plan_price_change_keeps_old_invoice(self):
         invoice = create_invoice(self.company, self.plan)
         old_amount = invoice.amount

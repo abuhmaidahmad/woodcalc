@@ -80,6 +80,8 @@ def allocate_invoice_number():
     with transaction.atomic():
         billing_settings = BillingSettings.objects.select_for_update().get(pk=1)
         number = billing_settings.next_invoice_number
+        while Invoice.objects.filter(number=f"{billing_settings.invoice_prefix}{number}").exists():
+            number += 1
         billing_settings.next_invoice_number = number + 1
         billing_settings.save(update_fields=["next_invoice_number", "updated_at"])
     return f"{billing_settings.invoice_prefix}{number}"
