@@ -712,7 +712,7 @@ function LeMansTrays({ W, H, D, hand = 'left' }) {
   const toBlind = hand === 'right' ? 1 : -1
   const px = hand === 'right' ? W / 2 - blindW - 0.03 : -W / 2 + blindW + 0.03
   const pz = D / 2 - 0.05
-  const { trayGeo, railGeo } = useMemo(() => {
+  const { trayGeo, railGeo, railPosts, bracket } = useMemo(() => {
     const reachBlind = blindW + 0.03 - T - 0.012
     const reachOpening = Math.max(0.12, W - blindW - 0.03 - T - 0.012)
     const outline = leMansOutline(reachBlind, reachOpening, D - 0.08)
@@ -720,7 +720,19 @@ function LeMansTrays({ W, H, D, hand = 'left' }) {
     const trayGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.012, bevelEnabled: false, curveSegments: 4 })
     const curve = new THREE.CatmullRomCurve3(outline.map(([u, v]) => new THREE.Vector3(toBlind * u, 0, -v)), true)
     const railGeo = new THREE.TubeGeometry(curve, 160, 0.004, 6, true)
-    return { trayGeo, railGeo }
+    // Short uprights tying the rail to the tray, about every 9cm along the edge.
+    const railPosts = curve.getSpacedPoints(Math.max(8, Math.round(curve.getLength() / 0.09))).slice(1)
+      .map(p => [p.x, p.z])
+    // Arm from the post to the tray: to the nearest edge point, then 6cm on
+    // toward the tray's middle so it reaches under the tray.
+    const cx = outline.reduce((a, [u]) => a + u, 0) / outline.length
+    const cv = outline.reduce((a, [, v]) => a + v, 0) / outline.length
+    const [nu, nv] = outline.reduce((best, pt) => (Math.hypot(...pt) < Math.hypot(...best) ? pt : best))
+    const dl = Math.hypot(cx - nu, cv - nv) || 1
+    const tu = nu + (cx - nu) / dl * 0.06, tv = nv + (cv - nv) / dl * 0.06
+    const tx = toBlind * tu, tz = -tv
+    const bracket = { length: Math.hypot(tx, tz), angle: Math.atan2(-tz, tx), mid: [tx / 2, tz / 2] }
+    return { trayGeo, railGeo, railPosts, bracket }
   }, [W, D, toBlind, blindW])
   useEffect(() => () => { trayGeo.dispose(); railGeo.dispose() }, [trayGeo, railGeo])
   const trayYs = [0.09, Math.max(0.25, H * 0.52)]
@@ -737,6 +749,20 @@ function LeMansTrays({ W, H, D, hand = 'left' }) {
           </mesh>
           <mesh geometry={railGeo} position={[0, 0.045, 0]}>
             <meshStandardMaterial {...CHROME} />
+          </mesh>
+          {railPosts.map(([x, z], k) => (
+            <mesh key={k} position={[x, 0.03, z]}>
+              <cylinderGeometry args={[0.0025, 0.0025, 0.032, 5]} />
+              <meshStandardMaterial {...CHROME} />
+            </mesh>
+          ))}
+          <mesh position={[bracket.mid[0], -0.008, bracket.mid[1]]} rotation={[0, bracket.angle, 0]}>
+            <boxGeometry args={[bracket.length, 0.016, 0.03]} />
+            <meshStandardMaterial color="#5b5f64" metalness={0.6} roughness={0.35} />
+          </mesh>
+          <mesh position={[0, -0.008, 0]}>
+            <cylinderGeometry args={[0.022, 0.022, 0.04, 14]} />
+            <meshStandardMaterial color="#5b5f64" metalness={0.6} roughness={0.35} />
           </mesh>
         </group>
       ))}
