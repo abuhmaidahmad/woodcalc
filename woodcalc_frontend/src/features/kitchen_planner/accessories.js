@@ -20,11 +20,21 @@ const NON_ACCESSORY_SUBTYPES = new Set([
 
 const SPEC_FIELDS = [
   'name', 'sku', 'brand', 'category', 'subtype', 'compatible_cabinet_types',
-  'min_width', 'max_width', 'fixed_widths', 'min_height', 'max_height', 'min_depth',
+  'min_width', 'max_width', 'fixed_widths', 'min_height', 'max_height', 'min_depth', 'min_door_opening',
   'replaces_shelves', 'replaces_hinges', 'front_split', 'hardware_lines', 'mechanism_table', 'price', 'currency',
 ];
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
+
+// Hidden section of a blind corner; must match BLIND_PANEL_WIDTH in
+// formulaEngine.js (not imported: formulaEngine imports this module).
+export const BLIND_SECTION_MM = 650;
+
+// Clear door opening of a blind corner (mm), or null for other cabinets.
+export function blindDoorOpening(cab) {
+  if (cab?.subtype !== 'Blind') return null;
+  return Math.max(0, (Number(cab.width) || 0) - BLIND_SECTION_MM);
+}
 
 export function accessorySpec(acc) {
   const spec = {};
@@ -87,6 +97,11 @@ export function checkAccessoryFit(cab, spec) {
   }
   const minD = num(spec.min_depth);
   if (minD != null && D < minD) reasons.push({ key: 'depthMin', params: { min: minD } });
+  const minOpening = num(spec.min_door_opening);
+  const opening = blindDoorOpening(cab);
+  if (minOpening != null && opening != null && opening < minOpening) {
+    reasons.push({ key: 'doorOpening', params: { min: minOpening, has: opening } });
+  }
   return { ok: reasons.length === 0, reasons };
 }
 
@@ -129,6 +144,22 @@ export function withAccessoryQty(cab, uid, qty) {
 }
 
 const qtyOf = (entry) => Math.max(1, Number(entry.qty) || 1);
+
+// ---- Corner fittings (half-moon) ----
+
+// Which side the fitting is handed for: the user's choice, else the blind side.
+export function accessoryHand(cab, entry) {
+  const chosen = entry?.options?.hand;
+  if (chosen === 'left' || chosen === 'right') return chosen;
+  return cab?.blindSide === 'right' ? 'right' : 'left';
+}
+
+const isHanded = (entry) => entry?.spec?.category === 'corner';
+
+export function halfMoonEntry(cab) {
+  if (cab?.subtype !== 'Blind') return null;
+  return cabinetAccessories(cab).find(a => a.spec.subtype === 'half_moon' || a.spec.category === 'corner') || null;
+}
 
 // ---- Lift-up systems (wall cabinets) ----
 
@@ -250,8 +281,14 @@ export function accessoryBomSummary(cabinets, { materialsMap = {} } = {}) {
   const hardware = {};
   (cabinets || []).forEach(cab => cabinetAccessories(cab).forEach(entry => {
     const q = qtyOf(entry);
-    const key = entry.spec.sku || entry.spec.name;
-    if (!sets[key]) sets[key] = { sku: entry.spec.sku || '', name: entry.spec.name, brand: entry.spec.brand || '', qty: 0 };
+    const hand = isHanded(entry) ? accessoryHand(cab, entry) : null;
+    const key = `${entry.spec.sku || entry.spec.name}|${hand || ''}`;
+    if (!sets[key]) {
+      sets[key] = {
+        sku: entry.spec.sku || '', brand: entry.spec.brand || '', qty: 0, hand,
+        name: hand ? `${entry.spec.name} (${hand === 'left' ? 'left' : 'right'} hand)` : entry.spec.name,
+      };
+    }
     sets[key].qty += q;
     entryHardwareLines(cab, entry, materialsMap).forEach(line => {
       const name = String(line.name).trim();

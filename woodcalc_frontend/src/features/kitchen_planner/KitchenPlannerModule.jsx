@@ -584,7 +584,7 @@ function HardwareSummary({ cabinets, calculateCabinet, ACCENT, DARK, materialsMa
             </div>
           </div>
           {accessoryBom.sets.map(set => (
-            <div key={set.sku || set.name} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, padding: '5px 0', borderTop: '1px solid #F0EBE5' }}>
+            <div key={`${set.sku || set.name}|${set.hand || ''}`} style={{ display: 'flex', justifyContent: 'space-between', fontSize: 12.5, padding: '5px 0', borderTop: '1px solid #F0EBE5' }}>
               <span style={{ color: DARK, fontWeight: 600 }}>{set.name}{set.sku ? <span style={{ color: '#999', fontWeight: 400 }}> · {set.sku}</span> : null}</span>
               <span style={{ fontWeight: 800, color: ACCENT }}>{set.qty} {t('accessories.sets')}</span>
             </div>

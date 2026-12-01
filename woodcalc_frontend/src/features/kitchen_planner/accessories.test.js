@@ -1,10 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { calculateCabinet, cabinetConfig, shelfCountFor } from './formulaEngine'
+import { calculateCabinet, cabinetConfig, shelfCountFor, BLIND_PANEL_WIDTH } from './formulaEngine'
 import { buildMachining } from './machining'
 import {
   checkAccessoryFit, accessoryMisfits, withAccessoryAdded, withAccessoryRemoved, withAccessoryQty,
   accessoryBomSummary, accessoryCost, acceptsAccessories, cabinetAccessoryKind,
   withAccessoryOptions, liftCeilingClash, liftFrontWeightKg, pickLiftMechanism,
+  BLIND_SECTION_MM, blindDoorOpening, accessoryHand,
 } from './accessories'
 
 const STAY_LIFT = {
@@ -205,5 +206,38 @@ describe('lift-up fronts (Phase B)', () => {
     const noTable = withAcc(wall({ width: 600, height: 400 }), STAY_LIFT)
     expect(accessoryBomSummary([noTable]).hardware.map(h => h.name)).toEqual(['Stay lift mechanism (pair)'])
     expect(accessoryCost(noTable).total).toBe(40)
+  })
+})
+
+describe('half-moon (Phase C)', () => {
+  const HM = { ...HALF_MOON, min_width: null, min_door_opening: 400 }
+
+  it('uses the same blind section as the formula engine', () => {
+    expect(BLIND_SECTION_MM).toBe(BLIND_PANEL_WIDTH)
+  })
+
+  it('checks the door opening, not just the total width', () => {
+    expect(blindDoorOpening(blind({ width: 1000 }))).toBe(350)
+    const narrow = checkAccessoryFit(blind({ width: 1000 }), HM)
+    expect(narrow.reasons).toEqual([{ key: 'doorOpening', params: { min: 400, has: 350 } }])
+    expect(checkAccessoryFit(blind({ width: 1100 }), HM).ok).toBe(true)
+    expect(blindDoorOpening(base())).toBe(null)
+  })
+
+  it('takes its hand from the blind side unless the user picks one', () => {
+    const left = withAcc(blind({ width: 1100 }), HM)
+    expect(accessoryHand(left, left.accessories[0])).toBe('left')
+    const right = withAcc(blind({ width: 1100, blindSide: 'right' }), HM)
+    expect(accessoryHand(right, right.accessories[0])).toBe('right')
+    const picked = { ...left, accessories: withAccessoryOptions(left, left.accessories[0].uid, { hand: 'right' }) }
+    expect(accessoryHand(picked, picked.accessories[0])).toBe('right')
+  })
+
+  it('lists left- and right-hand sets separately in the BOM', () => {
+    const a = withAcc(blind({ id: 'a', width: 1100 }), HM)
+    const b = withAcc(blind({ id: 'b', width: 1100 }), HM)
+    const c = withAcc(blind({ id: 'c', width: 1100, blindSide: 'right' }), HM)
+    const sets = accessoryBomSummary([a, b, c]).sets.map(s => [s.name, s.qty])
+    expect(sets).toEqual([['Half-moon corner (left hand)', 2], ['Half-moon corner (right hand)', 1]])
   })
 })

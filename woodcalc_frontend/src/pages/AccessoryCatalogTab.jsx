@@ -12,12 +12,12 @@ const CATEGORY_COLORS = {
   lift_up: '#2A7AC8', corner: '#7A5A3A', pull_out_basket: '#2A8A4A', bottle_pull_out: '#4A9AB0',
   waste_bin: '#5A6A80', cutlery_insert: '#8A5AA0', larder: '#A0702A', other: '#888',
 }
-const NUM_FIELDS = ['min_width', 'max_width', 'min_height', 'max_height', 'min_depth']
+const NUM_FIELDS = ['min_width', 'max_width', 'min_height', 'max_height', 'min_depth', 'min_door_opening']
 
 const EMPTY = {
   name: '', sku: '', brand: '', supplier: '', category: 'lift_up', subtype: '',
   compatible_cabinet_types: ['wall'], min_width: '', max_width: '', fixed_widths: '',
-  min_height: '', max_height: '', min_depth: '',
+  min_height: '', max_height: '', min_depth: '', min_door_opening: '',
   replaces_shelves: false, replaces_hinges: false, front_split: 'none',
   hardware_lines: [{ name: '', qty: 1 }], mechanism_table: [], price: '', is_active: true, sort_order: 0,
 }

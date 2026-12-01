@@ -3216,6 +3216,13 @@
     }
   },
   "accessories": {
+    "fit_doorOpening": "Needs a door opening of at least {{min}} mm (this one has {{has}} mm)",
+    "field_min_door_opening": "Min door opening",
+    "hand": "Hand",
+    "handAuto": "follows the blind side",
+    "hand_left": "Left",
+    "hand_right": "Right",
+    "doorOpening": "Door opening {{mm}} mm",
     "mechTitle": "Mechanism sizes (optional)",
     "mechHint": "Picked by cabinet height and front weight. The picked size replaces the first hardware line in the BOM, and its price (if set) replaces the set price.",
     "mechName": "Size name, e.g. HK top 20K2301",
