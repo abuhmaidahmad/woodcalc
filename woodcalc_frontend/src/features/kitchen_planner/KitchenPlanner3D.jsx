@@ -617,19 +617,19 @@ function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
 }
 
 // ---- Half-moon (blind corner) ----
-// Two half-round trays with a raised rail on a post at the door's free side,
-// flat edge against that side wall and the curve reaching toward the blind
-// section. They show, at rest inside the cabinet, once the cabinet is opened
-// in Open fronts mode. Coordinates: cabinet group origin (carcass bottom,
+// Two half-round trays with a raised rail on a post at the door's hinge side
+// (where the opening meets the blind section), flat edge along the post line
+// and the curve reaching into the blind section. They show, at rest inside the
+// cabinet, once the cabinet is opened in Open fronts mode. Coordinates: cabinet group origin (carcass bottom,
 // centred in x and z).
 const CHROME = { color: '#d9dcdf', metalness: 0.9, roughness: 0.2 }
 const RAIL_POST_ANGLES = [0.35, 0.95, 1.57, 2.19, 2.79]
 
 function HalfMoonTrays({ W, H, D, hand = 'left' }) {
   const toward = hand === 'right' ? 1 : -1
-  const T = 0.018
   const R = Math.max(0.1, Math.min((D - 0.08) / 2, 0.26))
-  const px = hand === 'right' ? -W / 2 + T + 0.015 : W / 2 - T - 0.015
+  const blindEdge = BLIND_PANEL_WIDTH / 1000
+  const px = hand === 'right' ? W / 2 - blindEdge - 0.03 : -W / 2 + blindEdge + 0.03
   const pz = D / 2 - 0.03
   const trayYs = [0.09, Math.max(0.25, H * 0.52)]
   const thetaStart = toward > 0 ? 0 : Math.PI
