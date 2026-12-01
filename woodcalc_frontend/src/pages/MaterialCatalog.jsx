@@ -37,7 +37,7 @@ const EMPTY_FORM = {
   name: '', sku: '', material_type: 'front', finish: 'matt', core_material: '',
   supplier: '', fallback_hex: '#C8902A',
   board_width: 2440, board_height: 1220, board_thickness: 18, has_grain: false,
-  price_per_board: '', price_unit: 'board', roughness: 0.4, metalness: 0.0,
+  price_per_board: '', price_unit: 'board', waste_pct: '', roughness: 0.4, metalness: 0.0,
   texture_physical_width_mm: 600, texture_physical_height_mm: 600,
 }
 
@@ -246,6 +246,7 @@ export default function MaterialCatalog() {
       has_grain: !!tex.has_grain,
       price_per_board: tex.price_per_board || '',
       price_unit: tex.price_unit || 'board',
+      waste_pct: tex.waste_pct ?? '',
       roughness: tex.roughness ?? 0.4,
       metalness: tex.metalness ?? 0.0,
       texture_physical_width_mm: tex.texture_physical_width_mm || 600,
@@ -278,6 +279,7 @@ export default function MaterialCatalog() {
       if (imageFile) fd.append('texture_image', imageFile)
       // Glass has no board core -- send it blank so the backend's particleboard default doesn't apply.
       if (!needsCore(form)) fd.set('core_material', '')
+      fd.set('waste_pct', form.waste_pct === null || form.waste_pct === undefined ? '' : form.waste_pct)
 
       const url = editing
         ? API + `/api/inventory/materials/${editing.id}/`
@@ -680,6 +682,11 @@ export default function MaterialCatalog() {
               </div>
             </div>
 
+            <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+              <Field label={t('materialCatalog.wastePctLabel')} value={form.waste_pct} type="number" onChange={v => setForm(f => ({ ...f, waste_pct: v }))} placeholder={t('materialCatalog.wastePctPlaceholder')} />
+              <div style={{ fontSize: 11, color: '#999', alignSelf: 'end', paddingBottom: 8 }}>{t('materialCatalog.wastePctHint')}</div>
+            </div>
+
             {/* Fallback color */}
             <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
               <div>
@@ -923,6 +930,7 @@ function MaterialCard({ texture, onEdit, onDelete, deleting, t, dir }) {
           <Chip label={t('materialCatalog.boardDims', { width: texture.board_width || 2440, height: texture.board_height || 1220 })} />
           <Chip label={t('materialCatalog.thicknessChip', { thickness: texture.board_thickness || 18 })} />
           {texture.price_per_board && <Chip label={`${parseFloat(texture.price_per_board).toFixed(2)} JD${PRICE_UNIT_SHORT[texture.price_unit || 'board']}`} accent />}
+          {texture.waste_pct !== null && texture.waste_pct !== undefined && texture.waste_pct !== '' && <Chip label={t('materialCatalog.wasteChip', { pct: +parseFloat(texture.waste_pct).toFixed(2) })} />}
         </div>
 
         {texture.supplier_name && (

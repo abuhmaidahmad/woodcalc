@@ -2,7 +2,7 @@ import React, { useState, useMemo, useEffect } from 'react'
 import { countertopRunMm } from './countertopOverhang'
 import { calculateCabinet, cabinetBadges, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, panelFace, edgeBandingByMaterialMm, flatPieceEdgeBanding, glassShelfSpec, ledStripMetersFor, getCompanyGlassDoor, resolveDrawerMaterials } from './formulaEngine'
 import { useCompanyStandards, useProductionPricing, useCompanyBranding } from '../../api/companySettings'
-import { ASSEMBLY_CATEGORIES, normalizeProductionPricing, cuttingCost, assemblyCost, assemblyCategory } from './productionPricing'
+import { ASSEMBLY_CATEGORIES, normalizeProductionPricing, cuttingCost, assemblyCost, assemblyCategory, wastePctFor } from './productionPricing'
 import { useTranslation } from '../../i18n/LanguageContext'
 
 const ACCENT = '#C8902A'
@@ -40,7 +40,7 @@ const DEFAULT_PRICES = {
 // productionPricing.js). Proposals saved before that still carry machining_cab /
 // labor_cab in their prices -- harmless, nothing reads them any more.
 
-const USD_RATE = 0.71  // 1 JD = x USD (editable)
+const USD_RATE = 0.71  // 1 USD = x JD (editable)
 
 const ZERO_COST = { materialCost: 0, hardwareCost: 0, total: 0, breakdown: [], cutParts: [] }
 
@@ -48,6 +48,15 @@ const ZERO_COST = { materialCost: 0, hardwareCost: 0, total: 0, breakdown: [], c
 // with no catalog material, the generic board type's price key) -- summed per
 // material to count the boards that cutting & edge banding is charged on.
 const cutPart = (code, genericKey, m2) => ({ code: code || null, genericKey, m2 })
+
+function boardRow(label, netM2, unit, wastePct, t) {
+  const grossM2 = netM2 * (1 + wastePct / 100)
+  const cost = parseFloat((grossM2 * unit).toFixed(3))
+  const fullLabel = wastePct > 0 && netM2 > 0
+    ? `${label} · ${t('proposalTab.plusWaste', { net: netM2.toFixed(3), pct: +wastePct.toFixed(2) })}`
+    : label
+  return { cost, row: { label: fullLabel, qty: grossM2.toFixed(3) + ' ' + t('proposalTab.unitM2'), unit, cost } }
+}
 
 function boardMatKey(material) {
   return material?.toLowerCase().includes('plywood') ? 'sheet18_ply_m2'
@@ -134,14 +143,13 @@ function hasCountertop(cab) {
 // hardware, no CNC/labor line (those price a full cabinet's box+door job, not a
 // one-piece cut), matching how the master cut list treats them too. They're a
 // single visible piece with no separate carcass/back -- priced by front material.
-function priceFlatPiece(cab, prices, materialsMap, t) {
+function priceFlatPiece(cab, prices, materialsMap, t, wasteDefault = 0) {
   const { width, depth } = nonCarcassPieceDims(cab)
   const pricePerM2 = materialPricePerM2(cab.frontMaterialCode, materialsMap, prices, cab.material)
   const m2 = (width * depth) / 1e6
-  const boardCost = parseFloat((m2 * pricePerM2).toFixed(3))
-  const breakdown = [
-    { label: t('proposalTab.breakdownPieceBoard'), qty: m2.toFixed(3) + ' ' + t('proposalTab.unitM2'), unit: pricePerM2, cost: boardCost },
-  ]
+  const piece = boardRow(t('proposalTab.breakdownPieceBoard'), m2, pricePerM2, wastePctFor(cab.frontMaterialCode, materialsMap, wasteDefault), t)
+  const boardCost = piece.cost
+  const breakdown = [piece.row]
   let materialCost = boardCost
   const cutParts = [cutPart(cab.frontMaterialCode, boardMatKey(cab.material), m2)]
 
@@ -161,11 +169,12 @@ function priceFlatPiece(cab, prices, materialsMap, t) {
     const cleat = fillerCleatDims(cab)
     const cleatPricePerM2 = materialPricePerM2(cab.carcassMaterialCode, materialsMap, prices, cab.material)
     const cleatM2 = (cleat.width * cleat.depth) / 1e6
-    const cleatCost = parseFloat((cleatM2 * cleatPricePerM2).toFixed(3))
+    const cleatLine = boardRow(t('proposalTab.breakdownFillerCleatBoard'), cleatM2, cleatPricePerM2, wastePctFor(cab.carcassMaterialCode, materialsMap, wasteDefault), t)
+    const cleatCost = cleatLine.cost
     const ebLengthM = cleat.width / 1000
     const ebCost = parseFloat((ebLengthM * prices.edge_banding_m).toFixed(3))
     breakdown.push(
-      { label: t('proposalTab.breakdownFillerCleatBoard'), qty: cleatM2.toFixed(3) + ' ' + t('proposalTab.unitM2'), unit: cleatPricePerM2, cost: cleatCost },
+      cleatLine.row,
       { label: t('proposalTab.breakdownFillerCleatEdge'), qty: ebLengthM.toFixed(2) + ' ' + t('proposalTab.unitM'), unit: prices.edge_banding_m, cost: ebCost },
     )
     materialCost = parseFloat((materialCost + cleatCost + ebCost).toFixed(3))
@@ -180,7 +189,7 @@ function priceFlatPiece(cab, prices, materialsMap, t) {
 // TANDEMBOX) has no wood parts at all -- either way, the runner hardware itself is
 // priced per the specific drawer system's own catalog rate (falling back to a generic
 // rate when that system has no price set yet).
-function priceDrawerBox(result, drawerSystemsCatalog, prices, t) {
+function priceDrawerBox(result, drawerSystemsCatalog, prices, t, materialsMap = {}, wasteDefault = 0) {
   if (!result.drawerBox || result.drawerFronts.length === 0) return { cost: 0, rows: [], cutParts: [] }
   const rows = []
   const cutParts = []
@@ -225,22 +234,22 @@ function priceDrawerBox(result, drawerSystemsCatalog, prices, t) {
     const hdfParts = box.parts_per_drawer.filter(p => p.name.includes('HDF'))
     if (boardParts.length > 0) {
       const m2_12 = boardParts.reduce((s, p) => s + (p.width * p.depth * p.qty / 1e6), 0) * box.count
-      const boardCost = parseFloat((m2_12 * prices.board12_m2).toFixed(3))
-      rows.push({ label: t('proposalTab.breakdownDrawerBoxBoard'), qty: m2_12.toFixed(3) + ' ' + t('proposalTab.unitM2'), unit: prices.board12_m2, cost: boardCost })
-      cost += boardCost
+      const line = boardRow(t('proposalTab.breakdownDrawerBoxBoard'), m2_12, prices.board12_m2, wastePctFor(drawerMats.box.materialCode, materialsMap, wasteDefault), t)
+      rows.push(line.row)
+      cost += line.cost
     }
     if (hdfParts.length > 0) {
       const m2_8 = hdfParts.reduce((s, p) => s + (p.width * p.depth * p.qty / 1e6), 0) * box.count
-      const hdfCost = parseFloat((m2_8 * prices.hdf8_m2).toFixed(3))
-      rows.push({ label: t('proposalTab.breakdownDrawerBoxHdf'), qty: m2_8.toFixed(3) + ' ' + t('proposalTab.unitM2'), unit: prices.hdf8_m2, cost: hdfCost })
-      cost += hdfCost
+      const line = boardRow(t('proposalTab.breakdownDrawerBoxHdf'), m2_8, prices.hdf8_m2, wastePctFor(drawerMats.bottom.materialCode, materialsMap, wasteDefault), t)
+      rows.push(line.row)
+      cost += line.cost
     }
   }
   return { cost, rows, cutParts }
 }
 
 // ─── Price a single cabinet ────────────────────────────────────────────────
-function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) {
+function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t, wasteDefault = 0) {
   if (!isCarcassCabinet(cab)) {
     // Purchased appliances (Fridge, Freestanding Oven/Fridge/Dishwasher/Hood, wall
     // Appliance) aren't sold through WoodCalc today -- design/space-planning
@@ -248,7 +257,7 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) {
     // (isCarcassCabinet is true for them) -- their carcass is fabricated and
     // priced like any tall cabinet below; only the oven unit itself is unpriced.
     if (APPLIANCE_SUBTYPES.includes(cab.subtype)) return ZERO_COST
-    return priceFlatPiece(cab, prices, materialsMap, t)
+    return priceFlatPiece(cab, prices, materialsMap, t, wasteDefault)
   }
 
   let result
@@ -279,11 +288,18 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) {
   const doorM2 = woodDoors.reduce((s, d) => s + (d.width * d.height / 1e6), 0)
   const drawerFrontM2 = result.drawerFronts.reduce((s, d) => s + (d.width * d.height / 1e6), 0)
 
-  const boardCost   = parseFloat((m2_18 * carcassPricePerM2).toFixed(3))
+  const carcassLine = boardRow(t('proposalTab.breakdownCarcassBoard'), m2_18, carcassPricePerM2, wastePctFor(cab.carcassMaterialCode, materialsMap, wasteDefault), t)
+  const frontLine   = boardRow(t('proposalTab.breakdownDoorPanel'), doorM2 + drawerFrontM2 + frontPanelM2, frontPricePerM2, wastePctFor(cab.frontMaterialCode, materialsMap, wasteDefault), t)
+  const boardCost   = carcassLine.cost
+  const doorMatCost = frontLine.cost
+  const hdfGrossM2  = panels8.reduce((s, p) => s
+    + (p.width * p.depth * p.qty / 1e6) * (1 + wastePctFor(p.materialCode, materialsMap, wasteDefault) / 100), 0)
   const hdfCost     = parseFloat(panels8.reduce((s, p) => s
-    + (p.width * p.depth * p.qty / 1e6) * materialPricePerM2(p.materialCode, materialsMap, prices, 'hdf', 'hdf8_m2'), 0).toFixed(3))
-  const hdfUnit     = m2_8 > 0 ? parseFloat((hdfCost / m2_8).toFixed(3)) : prices.hdf8_m2
-  const doorMatCost = parseFloat(((doorM2 + drawerFrontM2 + frontPanelM2) * frontPricePerM2).toFixed(3))
+    + (p.width * p.depth * p.qty / 1e6) * (1 + wastePctFor(p.materialCode, materialsMap, wasteDefault) / 100)
+    * materialPricePerM2(p.materialCode, materialsMap, prices, 'hdf', 'hdf8_m2'), 0).toFixed(3))
+  const hdfUnit     = hdfGrossM2 > 0 ? parseFloat((hdfCost / hdfGrossM2).toFixed(3)) : prices.hdf8_m2
+  const hdfWastePct = m2_8 > 0 ? (hdfGrossM2 / m2_8 - 1) * 100 : 0
+  const hdfLine     = boardRow(t('proposalTab.breakdownHdf8'), m2_8, hdfUnit, hdfWastePct, t)
 
   // One edge band line per band: the carcass material and the cabinet's front material.
   const edgeRows = Object.entries(edgeBandingByMaterialMm(result, cab.doorStyle,
@@ -291,7 +307,7 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) {
     .map(([mat, mm]) => ({ mat, m: mm / 1000, cost: parseFloat((mm / 1000 * prices.edge_banding_m).toFixed(3)) }))
   const edgeCost = edgeRows.reduce((s, r) => s + r.cost, 0)
 
-  const { cost: drawerBoxCost, rows: drawerBoxRows, cutParts: drawerCutParts } = priceDrawerBox(result, drawerSystemsCatalog, prices, t)
+  const { cost: drawerBoxCost, rows: drawerBoxRows, cutParts: drawerCutParts } = priceDrawerBox(result, drawerSystemsCatalog, prices, t, materialsMap, wasteDefault)
 
   const cutParts = [
     cutPart(cab.carcassMaterialCode, boardMatKey(cab.material), m2_18),
@@ -316,9 +332,9 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) {
   const glassDoorCost = parseFloat((glassDoorM2 * glassDoorPricePerM2).toFixed(3))
 
   const materialCost = boardCost + hdfCost + doorMatCost + edgeCost + drawerBoxCost + glassCost + glassDoorCost
-  breakdown.push({ label: t('proposalTab.breakdownCarcassBoard'), qty: m2_18.toFixed(3) + ' ' + t('proposalTab.unitM2'), unit: carcassPricePerM2, cost: boardCost })
-  breakdown.push({ label: t('proposalTab.breakdownHdf8'),    qty: m2_8.toFixed(3)  + ' ' + t('proposalTab.unitM2'), unit: hdfUnit, cost: hdfCost })
-  breakdown.push({ label: t('proposalTab.breakdownDoorPanel'), qty: (doorM2 + drawerFrontM2 + frontPanelM2).toFixed(3) + ' ' + t('proposalTab.unitM2'), unit: frontPricePerM2, cost: doorMatCost })
+  breakdown.push(carcassLine.row)
+  breakdown.push({ ...hdfLine.row, cost: hdfCost })
+  breakdown.push(frontLine.row)
   edgeRows.forEach(r => breakdown.push({ label: `${t('proposalTab.breakdownEdgeBand')} · ${r.mat}`, qty: r.m.toFixed(2) + ' ' + t('proposalTab.unitM'), unit: prices.edge_banding_m, cost: r.cost }))
   drawerBoxRows.forEach(r => breakdown.push(r))
   if (glassDoors.length) breakdown.push({ label: t('proposalTab.breakdownGlassDoors', { count: glassDoors.length }), qty: glassDoorM2.toFixed(3) + ' ' + t('proposalTab.unitM2'), unit: glassDoorPricePerM2, cost: glassDoorCost })
@@ -432,7 +448,7 @@ export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 
   const prices = { ...DEFAULT_PRICES, ...(savedPrices || {}) }
   const productionPricing = normalizeProductionPricing(production)
   const badgeNums = cabinetBadges(cabinets)
-  const baseCabinets = cabinets.map(cab => ({ ...cab, num: badgeNums.get(cab.id), pricing: priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t) }))
+  const baseCabinets = cabinets.map(cab => ({ ...cab, num: badgeNums.get(cab.id), pricing: priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t, productionPricing.waste_pct) }))
 
   const cutting  = cuttingCost(cutAreasByMaterial(baseCabinets, materialsMap, t), materialsMap, productionPricing, sheetUsage)
   const assembly = assemblyCost(baseCabinets.filter(c => c.pricing.assembled), productionPricing)
@@ -763,13 +779,13 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
           </div>
         </div>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-          <span style={{ fontSize: 11, color: '#555' }}>{t('proposalTab.oneJdEquals')}</span>
+          <span style={{ fontSize: 11, color: '#555' }}>{t('proposalTab.oneUsdEquals')}</span>
           <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
             <input type="number" value={usdRate} min={0.01} step={0.001}
               onChange={e => setUsdRate(parseFloat(e.target.value) || 0.71)}
               style={{ width: 64, padding: '3px 6px', border: '1.5px solid #E0DAD4', borderRadius: 5,
                 fontSize: 11, textAlign: 'right', outline: 'none' }} />
-            <span style={{ fontSize: 10, color: '#aaa' }}>USD</span>
+            <span style={{ fontSize: 10, color: '#aaa' }}>JD</span>
           </div>
         </div>
         <div style={{ display: 'flex', gap: 6, marginBottom: 4 }}>

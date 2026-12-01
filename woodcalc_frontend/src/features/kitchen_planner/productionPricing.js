@@ -74,6 +74,12 @@ export function boardSizeFor(code, materialsMap = {}) {
   return w > 0 && h > 0 ? { width: w, height: h } : { ...DEFAULT_BOARD }
 }
 
+export function wastePctFor(code, materialsMap = {}, defaultPct = 0) {
+  const v = code ? materialsMap[code]?.waste_pct : null
+  const n = v === null || v === undefined || v === '' ? NaN : Number(v)
+  return Number.isFinite(n) && n >= 0 ? n : defaultPct
+}
+
 // Boards needed for a material: ceil(part area x (1 + waste) / board area).
 export function boardsNeeded(partM2, board, wastePct) {
   const boardM2 = board.width * board.height / 1e6
@@ -107,7 +113,7 @@ export function cuttingCost(cutAreas, materialsMap, pricing, sheetUsage = []) {
   for (const [key, area] of Object.entries(cutAreas || {})) {
     if (area.code && actual.has(area.code)) continue
     const board = boardSizeFor(area.code, materialsMap)
-    push(area.code || null, area.label || key, board, boardsNeeded(area.m2, board, p.waste_pct), 'estimate', area.m2)
+    push(area.code || null, area.label || key, board, boardsNeeded(area.m2, board, wastePctFor(area.code, materialsMap, p.waste_pct)), 'estimate', area.m2)
   }
   for (const [sku, sizes] of actual) {
     const label = materialsMap[sku]?.name || sku

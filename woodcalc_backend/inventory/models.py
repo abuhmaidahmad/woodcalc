@@ -104,6 +104,10 @@ class Material(models.Model):
         choices=[('board', 'Per Board'), ('lm', 'Per Linear Meter'), ('m2', 'Per m²')],
         help_text='What price_per_board is quoted per -- countertop suppliers often quote per running meter',
     )
+    waste_pct = models.DecimalField(
+        max_digits=5, decimal_places=2, null=True, blank=True,
+        help_text='Offcut waste % added to this board in proposals; blank uses the company default',
+    )
     texture_physical_width_mm = models.PositiveIntegerField(
         blank=True, null=True, default=600,
         help_text='Real-world width this texture image represents (mm), for scaling grain in 3D view',
