@@ -263,6 +263,11 @@ describe('LeMans corner', () => {
     expect(cornerFittingKind(cornerFittingEntry(withAcc(blind({ width: 1100 }), HM)))).toBe('half_moon')
   })
 
+  it('accepts the type key in any case', () => {
+    const typed = withAcc(blind({ width: 1100 }), { ...LEMANS, subtype: ' Lemans ' })
+    expect(cornerFittingKind(cornerFittingEntry(typed))).toBe('lemans')
+  })
+
   it('lists its hand in the BOM', () => {
     const cab = withAcc(blind({ width: 1100, blindSide: 'right' }), LEMANS)
     expect(accessoryBomSummary([cab]).sets.map(s => s.name)).toEqual(['LeMans corner (right hand)'])

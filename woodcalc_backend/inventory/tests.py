@@ -170,3 +170,9 @@ class AccessoryCatalogTests(TestCase):
             'name': 'HK', 'sku': 'HK-B', 'mechanism_table': [{'name': 'X', 'min_weight': 9, 'max_weight': 3}]},
             format='json')
         self.assertEqual(bad.status_code, 400)
+
+    def test_type_key_is_normalised(self):
+        res = self.api.post('/api/inventory/accessories/', {
+            'name': 'LeMans', 'sku': 'LM-1', 'category': 'corner', 'subtype': ' Lemans '}, format='json')
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.json()['subtype'], 'lemans')
