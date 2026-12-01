@@ -129,6 +129,10 @@ export const isGlassDoorCabinet = (c) => c?.subtype === 'Glass Door';
 // (shelfMaterial: 'wood'): then they're 18mm boards cut from the box's own
 // material (carcass, or front when its Box Color is front).
 export const hasWoodShelfOpenBox = (c) => isOpenBox(c) && c?.shelfMaterial === 'wood';
+export const hasDoubleShelves = (c) => hasWoodShelfOpenBox(c) && !!c?.shelfDouble;
+export const shelfThicknessFor = (c) => (hasDoubleShelves(c) ? 2 * T : T);
+export const WIDE_EDGE_BAND_MM = 42;
+export const SHELF_LAYER = 'Shelf layer (18mm)';
 
 // Cabinets whose shelves are glass (glass open boxes and glass-door cabinets);
 // every other shelf-eligible cabinet gets 18mm wood shelves cut by calculateCabinet.
@@ -144,17 +148,17 @@ export const ledStripMetersFor = (c) => (c?.ledStripInterior ? 2 * (Number(c.hei
 // Shelf LED: an aluminium profile under the front edge of every shelf, as long
 // as the shelf is wide. Only open boxes offer it (ledStripShelves).
 export const shelfLedMeters = (c) => (isOpenBox(c) && c?.ledStripShelves
-  ? shelfCountFor(c) * Math.max(0, (Number(c.width) || 0) - 40) / 1000 : 0);
+  ? (shelfCountFor(c) + 1) * Math.max(0, (Number(c.width) || 0) - 40) / 1000 : 0);
 
 // Shelf spacing standard: shelves start ~300mm apart and can't be added closer
 // than 250mm (clear gap between 18mm shelves, inside the 36mm of top + bottom).
 const SHELF_STD_GAP = 300;
 const SHELF_MIN_GAP = 250;
-const shelvesForGap = (c, gap) => Math.max(0, Math.floor((c.height - 36 - gap) / (gap + T)));
+const shelvesForGap = (c, gap, t = T) => Math.max(0, Math.floor((c.height - 36 - gap) / (gap + t)));
 export const maxShelvesFor = (c) => {
   if (!isShelfEligible(c)) return 0;
   if (isOvenMicroTower(c)) return shelvesForGap({ height: ovenMicroTowerSpec(c).upperClearH + 36 }, SHELF_MIN_GAP);
-  if (c.subtype !== APPLIANCE_NICHE) return shelvesForGap(c, SHELF_MIN_GAP);
+  if (c.subtype !== APPLIANCE_NICHE) return shelvesForGap(c, SHELF_MIN_GAP, shelfThicknessFor(c));
   // An Appliance Niche's shelves only go behind its doors, never across the
   // opening, so each section takes its own share; never below the standard.
   const fit = nicheSectionsClearH(c).reduce((n, h) => n + shelvesForGap({ height: h + 36 }, SHELF_MIN_GAP), 0);
@@ -523,6 +527,7 @@ export function cabinetConfig(c) {
     baseHeight: c.baseHeight,
     openBoxMaterialSource: c.openBoxMaterialSource,
     shelfMaterial: c.shelfMaterial,
+    shelfDouble: hasDoubleShelves(c),
     nicheLowerDoorH: c.nicheLowerDoorH,
     nicheUpperDoorH: c.nicheUpperDoorH,
     hoodFrontH: c.hoodFrontH,
@@ -785,6 +790,11 @@ export function getEdgeBanding(partName, carcassColor, frontColor, carcassMat, f
 // board), whatever the door style.
 export function panelEdgeBanding(p, carcassColor, frontColor, carcassMat, frontMat, doorStyle) {
   const cc = carcassMat || carcassColor || 'Carcass'
+  if (p.shelfLayer) return { T: 'None', B: 'None', L: 'None', R: 'None' }
+  if (p.name === 'Shelf (18mm)' && p.doubleShelf) {
+    const band = `${p.faceMaterial === 'front' ? (frontMat || frontColor || 'Front') : cc} · ${WIDE_EDGE_BAND_MM}mm`
+    return { T: band, B: band, L: band, R: band }
+  }
   if (p.edgeFront) {
     const box = p.faceMaterial === 'front' ? (frontMat || frontColor || 'Front') : cc
     const ends = p.endsBanded ? box : 'None'
@@ -1083,15 +1093,33 @@ export function calculateCabinet(config) {
   if (shelves > 0 && woodShelfOpenBox) {
     // Open box: the box board itself, 10mm shallower than the space in front of
     // its 18mm board back (same depth as its glass shelves would be).
+    const doubleShelf = !!config.shelfDouble;
+    const shelfFace = config.openBoxMaterialSource === 'front' ? 'front' : 'carcass';
+    const openShelfD = round2(D - OPEN_BOX_BACK_GAP - T - 10);
     panels.push({
       name: 'Shelf (18mm)',
       qty: shelves,
       width: shelfW,
-      depth: round2(D - OPEN_BOX_BACK_GAP - T - 10),
+      depth: openShelfD,
       thickness: T,
-      faceMaterial: config.openBoxMaterialSource === 'front' ? 'front' : 'carcass',
-      notes: 'Per shelf, open box board, banded all round',
+      faceMaterial: shelfFace,
+      doubleShelf,
+      notes: doubleShelf
+        ? `Per shelf, top layer of a ${2 * T}mm double shelf, glued onto its ${SHELF_LAYER}, banded all round with ${WIDE_EDGE_BAND_MM}mm band`
+        : 'Per shelf, open box board, banded all round',
     });
+    if (doubleShelf) {
+      panels.push({
+        name: SHELF_LAYER,
+        qty: shelves,
+        width: shelfW,
+        depth: openShelfD,
+        thickness: T,
+        faceMaterial: shelfFace,
+        shelfLayer: true,
+        notes: `Per shelf, bottom layer glued under the shelf (${2 * T}mm total), no banding`,
+      });
+    }
   } else if (shelves > 0) {
     panels.push({
       name: 'Shelf (18mm)',

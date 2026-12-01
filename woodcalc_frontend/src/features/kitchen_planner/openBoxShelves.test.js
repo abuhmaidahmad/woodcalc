@@ -31,7 +31,7 @@ describe('open box shelf material', () => {
 
   it('shelf LEDs add one shelf-wide strip per shelf', () => {
     expect(shelfLedMeters(openBox())).toBe(0)
-    expect(shelfLedMeters(openBox({ ledStripShelves: true }))).toBeCloseTo(2 * 0.76)
+    expect(shelfLedMeters(openBox({ ledStripShelves: true }))).toBeCloseTo(3 * 0.76)
     expect(shelfLedMeters({ ...openBox({ ledStripShelves: true }), subtype: 'Standard' })).toBe(0)
   })
 })

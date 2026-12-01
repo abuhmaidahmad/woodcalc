@@ -2028,6 +2028,14 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                           })}
                         </div>
                       )}
+                      {selCab.subtype === 'Open Shelf' && selCab.shelfMaterial === 'wood' && (
+                        <div
+                          onClick={() => updateCab('shelfDouble', !selCab.shelfDouble)}
+                          style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 10px', marginBottom: 8, borderRadius: 6, border: `1.5px solid ${selCab.shelfDouble ? ACCENT : '#E0DAD4'}`, background: selCab.shelfDouble ? ACCENT + '12' : '#FAFAFA', cursor: 'pointer' }}>
+                          <div style={{ width: 16, height: 16, borderRadius: 4, border: `1.5px solid ${selCab.shelfDouble ? ACCENT : '#ccc'}`, background: selCab.shelfDouble ? ACCENT : '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 10, color: '#fff' }}>{selCab.shelfDouble ? '✓' : ''}</div>
+                          <span style={{ fontSize: 12, fontWeight: 600, color: selCab.shelfDouble ? ACCENT : '#666' }}>{t('kitchenPlannerModule.shelfDouble')}</span>
+                        </div>
+                      )}
                       <div style={s.propLabel}>{isGlassMaterial ? t('kitchenPlannerModule.shelvesGlass') : t('kitchenPlannerModule.shelvesWood')}</div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <button onClick={() => updateCab('shelfCount', Math.max(0, current - 1))}

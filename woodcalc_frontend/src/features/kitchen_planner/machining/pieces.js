@@ -30,6 +30,7 @@ export function partCode(partId) {
   if (PART_CODES[partId]) return PART_CODES[partId];
   let m;
   if ((m = partId.match(/^shelf-(\d+)$/))) return `SH${m[1]}`;
+  if ((m = partId.match(/^shelf-layer-(\d+)$/))) return `SH${m[1]}B`;
   if ((m = partId.match(/^door-(\d+)$/))) return `D${m[1]}`;
   if ((m = partId.match(/^drawer-front-(\d+)$/))) return `DF${m[1]}`;
   if ((m = partId.match(/^blind-stile-(\d+)$/))) return `BS${m[1]}`;
