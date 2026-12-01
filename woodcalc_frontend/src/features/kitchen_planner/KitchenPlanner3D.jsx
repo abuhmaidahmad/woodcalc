@@ -810,16 +810,24 @@ function wireBasketGeometry(w, d, h, { grid = true } = {}) {
   return merged
 }
 
-function PullOutAssembly({ W, H, D, bottle = false, tiers = 2 }) {
+// Lowest basket 60mm above the carcass bottom; the top one ends 130mm under the
+// carcass top, leaving room to reach in.
+const PULL_OUT_BOTTOM_GAP = 0.06
+const PULL_OUT_TOP_GAP = 0.13
+
+function PullOutAssembly({ W, H, D, bottle = false, tiers = 2, onFront = false }) {
   const T = 0.018
   const w = Math.max(0.08, W - 2 * T - 0.026)
-  const d = Math.max(0.2, D - 0.08)
+  // On a pull-out front the baskets hang off the front itself; behind a door
+  // they stop short of it.
+  const d = Math.max(0.2, D - (onFront ? 0.06 : 0.08))
   const h = bottle ? 0.08 : 0.12
-  const zc = D / 2 - 0.03 - d / 2
+  const frontZ = onFront ? D / 2 - 0.004 : D / 2 - 0.03
+  const zc = frontZ - d / 2
   const geo = useMemo(() => wireBasketGeometry(w, d, h), [w, d, h])
   useEffect(() => () => geo.dispose(), [geo])
-  const bottom = T + 0.03
-  const span = Math.max(0, H - 2 * T - 0.06 - h)
+  const bottom = T + PULL_OUT_BOTTOM_GAP
+  const span = Math.max(0, H - T - PULL_OUT_TOP_GAP - h - bottom)
   const ys = Array.from({ length: tiers }, (_, i) => bottom + (tiers > 1 ? span * i / (tiers - 1) : 0))
   const top = ys[ys.length - 1] + h
   return (
@@ -842,6 +850,22 @@ function PullOutAssembly({ W, H, D, bottle = false, tiers = 2 }) {
           <boxGeometry args={[0.012, top - bottom, 0.004]} />
           <meshStandardMaterial {...CHROME} />
         </mesh>
+      ))}
+      {onFront && [-1, 1].map(sx => (
+        // Front frame: an upright at each front corner, screwed to the back of
+        // the front with a plate at every basket.
+        <group key={`f${sx}`} position={[sx * (w / 2 - 0.02), 0, d / 2]}>
+          <mesh position={[0, (bottom + top) / 2, -0.006]}>
+            <boxGeometry args={[0.02, top - bottom + 0.02, 0.008]} />
+            <meshStandardMaterial {...CHROME} />
+          </mesh>
+          {ys.map((y, i) => (
+            <mesh key={i} position={[0, y + h / 2, 0.002]}>
+              <boxGeometry args={[0.045, 0.07, 0.006]} />
+              <meshStandardMaterial color="#8a8d91" metalness={0.5} roughness={0.4} />
+            </mesh>
+          ))}
+        </group>
       ))}
     </group>
   )
@@ -1174,7 +1198,7 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
         frontKey="pull" hinge="drawer"
         renderInside={() => (
           <group position={[0, -(H / 2 + yOff), 0]}>
-            <PullOutAssembly W={W} H={H} D={D} bottle={pullOut.bottle} tiers={pullOut.tiers} />
+            <PullOutAssembly W={W} H={H} D={D} bottle={pullOut.bottle} tiers={pullOut.tiers} onFront />
           </group>
         )} />
     )
