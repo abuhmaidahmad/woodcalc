@@ -10,6 +10,7 @@ import LinkProjectModal from '../rooms/LinkProjectModal'
 import GlassOrderModal from './GlassOrderModal'
 import ZonePresetPicker from './ZonePresetPicker'
 import AccessoryPanel from './AccessoryPanel'
+import DrawingsTab from './DrawingsTab'
 import { acceptsAccessories, accessoriesReplaceShelves, accessoryBomSummary } from './accessories'
 import { activeTotal } from './revisions'
 import RoomHistoryPanel from './RoomHistoryPanel'
@@ -1317,6 +1318,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
             ['room',     t('kitchenPlannerModule.tabRoom')],
             ['planner',  t('kitchenPlannerModule.tabCabinets')],
             ['bom',      t('kitchenPlannerModule.tabBom')],
+            ['drawings', t('drawings.tab')],
             ['3d',       t('kitchenPlannerModule.tab3d')],
             ['proposal', t('kitchenPlannerModule.tabProposal')],
             ['contract', t('kitchenPlannerModule.tabContract')],
@@ -2629,6 +2631,12 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
         </ErrorBoundary>
         {!cabinets.length && tab === '3d' && <div style={s.emptyState}><div style={{ fontSize: 48, marginBottom: 12 }}>🎮</div><div style={{ fontWeight: 600, color: DARK }}>{t('kitchenPlannerModule.addCabinetsFirst')}</div></div>}
       </div>
+
+{tab === 'drawings' && (
+  <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+    <DrawingsTab cabinets={cabinets} walls={walls} elements={elements} room={room} countertopThickness={countertopThickness} />
+  </div>
+)}
 
 {tab === 'proposal' && (
   <ProposalTab

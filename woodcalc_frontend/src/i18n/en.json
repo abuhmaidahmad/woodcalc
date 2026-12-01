@@ -3320,5 +3320,17 @@
     "category_cutlery_insert": "Cutlery insert",
     "category_larder": "Larder",
     "category_other": "Other"
+  },
+  "drawings": {
+    "sill": "Sill",
+    "tab": "📏 Drawings",
+    "elevations": "Elevations",
+    "wallName": "Wall {{n}}",
+    "islandName": "Island {{n}}",
+    "units": "units",
+    "window": "Window",
+    "door": "Door",
+    "mm": "All dimensions in mm",
+    "empty": "Add cabinets against your walls to see their elevations"
   }
 }
