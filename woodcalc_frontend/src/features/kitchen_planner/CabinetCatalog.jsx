@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react'
 import MaterialLibrary from './MaterialLibrary'
 import { planProjectDefaultsApply } from './projectDefaultsApply'
+import { useHeightStandards } from '../../api/companySettings'
+import { setupHeightOptions, projectHeightFields, wallTopFor, standardForBaseHeight, wallElevationFor, roomHeightStandard } from './heights'
 import { authFetch, withCompanyParam } from '../../api/auth'
 import { COUNTERTOP_MATERIALS, COUNTERTOP_CATEGORIES, COUNTERTOP_BRANDS, MATERIAL_DB, lamToCt } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
@@ -83,11 +85,25 @@ const Icons = {
 // generators. Translating them would split saved designs by language, same reasoning as
 // materialData.js. Only the surrounding UI chrome (category tabs, filters, buttons) is
 // translated here.
-export function buildLibrary(baseHeight) {
-  const wallInc = baseHeight === 720 ? 180 : 200
-  const wallHeights = []
-  for (let h = wallInc; h <= wallInc * 6; h += wallInc) wallHeights.push(h)
-  const wallElevation = baseHeight === 720 ? 1470 : 1480
+//
+// buildLibrary(standard) takes the room's height standard (heights.js): base
+// items at its base height, tall items at its tall height, one set of wall
+// items per wall height, each hung per its wall_mount rule (tops on one line,
+// or all from the same bottom). A plain base height (rooms set up before
+// height standards) means the matching built-in H720/H800 preset.
+export function buildLibrary(standardOrBaseHeight) {
+  const std = standardOrBaseHeight && typeof standardOrBaseHeight === 'object'
+    ? standardOrBaseHeight
+    : standardForBaseHeight(standardOrBaseHeight)
+  const baseHeight = std.base_height_mm
+  const tallHeight = std.tall_height_mm
+  const wallHeights = std.wall_heights_mm
+  const defaultWallHeight = std.default_wall_height_mm
+  const hang = h => wallElevationFor(std, h)
+  // Where wall units start: the one fixed bottom, or the default wall height's
+  // bottom on a top line.
+  const wallElevation = hang(defaultWallHeight)
+  const topLine = std.wall_mount === 'top_line'
   const baseWidths  = [200, 300, 400, 500, 600, 700, 800, 900, 1000, 1200]
   const wallWidths  = [200, 300, 400, 500, 600, 700, 800, 900]
   const tallWidths  = [300, 400, 500, 600, 700, 800, 900, 1000]
@@ -127,33 +143,33 @@ export function buildLibrary(baseHeight) {
   ]
 
   const wall = wallWidths.flatMap(w => wallHeights.flatMap(h => [
-    { id: `wall_std_${w}_${h}`,  label: `Wall ${w}`,      subtype: 'Standard',   width: w, height: h, depth: 300, icon: 'wall_standard',  category: 'wall', wallHeight: h, elevation: wallElevation },
-    { id: `wall_open_${w}_${h}`, label: `Open ${w}`,      subtype: 'Open Shelf', width: w, height: h, depth: 300, icon: 'wall_open',       category: 'wall', wallHeight: h, elevation: wallElevation },
-    { id: `wall_glass_${w}_${h}`,label: `Glass ${w}`,     subtype: 'Glass Door', width: w, height: h, depth: 300, icon: 'wall_glass',      category: 'wall', wallHeight: h, elevation: wallElevation },
+    { id: `wall_std_${w}_${h}`,  label: `Wall ${w}`,      subtype: 'Standard',   width: w, height: h, depth: 300, icon: 'wall_standard',  category: 'wall', wallHeight: h, elevation: hang(h), isDefaultHeight: h === defaultWallHeight },
+    { id: `wall_open_${w}_${h}`, label: `Open ${w}`,      subtype: 'Open Shelf', width: w, height: h, depth: 300, icon: 'wall_open',       category: 'wall', wallHeight: h, elevation: hang(h), isDefaultHeight: h === defaultWallHeight },
+    { id: `wall_glass_${w}_${h}`,label: `Glass ${w}`,     subtype: 'Glass Door', width: w, height: h, depth: 300, icon: 'wall_glass',      category: 'wall', wallHeight: h, elevation: hang(h), isDefaultHeight: h === defaultWallHeight },
     ...((w === 600 || w === 900) && h >= 500 ? [
-      { id: `wall_hood_${w}_${h}`, label: `Hood Cabinet ${w}`, subtype: 'Hood Cabinet', width: w, height: h, depth: 300, icon: 'wall_hood', category: 'wall', wallHeight: h, elevation: wallElevation },
+      { id: `wall_hood_${w}_${h}`, label: `Hood Cabinet ${w}`, subtype: 'Hood Cabinet', width: w, height: h, depth: 300, icon: 'wall_hood', category: 'wall', wallHeight: h, elevation: hang(h), isDefaultHeight: h === defaultWallHeight },
     ] : []),
   ]))
 
   const tall = [
-    ...tallWidths.map(w => ({ id: `tall_pantry_${w}`,      label: `Pantry ${w}`,       subtype: 'Pantry',       width: w, height: 2220, depth: 560, icon: 'tall_pantry',      category: 'tall' })),
+    ...tallWidths.map(w => ({ id: `tall_pantry_${w}`,      label: `Pantry ${w}`,       subtype: 'Pantry',       width: w, height: tallHeight, depth: 560, icon: 'tall_pantry',      category: 'tall' })),
     // Same 'Glass Door'/'Open Shelf' subtypes as the wall and base entries above,
     // at tall depth/height. Legs (isTall) and the hollow glass-shelf carcass
     // already key off category, not subtype, so these just work; a tall Gola
     // glass door falls back to a plain glass panel with no top profile piece
     // (see the isTall guard added to GlassDoor), same gap plain tall Gola doors
     // already have outside the lower/upper split case.
-    ...tallWidths.map(w => ({ id: `tall_glass_${w}`, label: `Glass ${w}`, subtype: 'Glass Door', width: w, height: 2220, depth: 560, icon: 'wall_glass', category: 'tall' })),
-    ...tallWidths.map(w => ({ id: `tall_open_${w}`,  label: `Open ${w}`,  subtype: 'Open Shelf', width: w, height: 2220, depth: 560, icon: 'wall_open',  category: 'tall' })),
-    ...tallWidths.filter(w => w >= 600).map(w => ({ id: `tall_oven_${w}`, label: `Oven Tower ${w}`, subtype: 'Oven Tower', width: w, height: 2220, depth: 560, icon: 'tall_oven', category: 'tall' })),
-    ...tallWidths.filter(w => w >= 600).map(w => ({ id: `tall_doven_${w}`,label: `Dbl Oven ${w}`,   subtype: 'Double Oven',width: w, height: 2220, depth: 560, icon: 'tall_double_oven', category: 'tall' })),
-    ...tallWidths.filter(w => w >= 600).map(w => ({ id: `tall_ovenmicro_${w}`, label: `Oven + Micro ${w}`, subtype: 'Oven + Microwave', width: w, height: 2220, depth: 560, icon: 'tall_oven_micro', category: 'tall' })),
+    ...tallWidths.map(w => ({ id: `tall_glass_${w}`, label: `Glass ${w}`, subtype: 'Glass Door', width: w, height: tallHeight, depth: 560, icon: 'wall_glass', category: 'tall' })),
+    ...tallWidths.map(w => ({ id: `tall_open_${w}`,  label: `Open ${w}`,  subtype: 'Open Shelf', width: w, height: tallHeight, depth: 560, icon: 'wall_open',  category: 'tall' })),
+    ...tallWidths.filter(w => w >= 600).map(w => ({ id: `tall_oven_${w}`, label: `Oven Tower ${w}`, subtype: 'Oven Tower', width: w, height: tallHeight, depth: 560, icon: 'tall_oven', category: 'tall' })),
+    ...tallWidths.filter(w => w >= 600).map(w => ({ id: `tall_doven_${w}`,label: `Dbl Oven ${w}`,   subtype: 'Double Oven',width: w, height: tallHeight, depth: 560, icon: 'tall_double_oven', category: 'tall' })),
+    ...tallWidths.filter(w => w >= 600).map(w => ({ id: `tall_ovenmicro_${w}`, label: `Oven + Micro ${w}`, subtype: 'Oven + Microwave', width: w, height: tallHeight, depth: 560, icon: 'tall_oven_micro', category: 'tall' })),
     // Door below + door above an open niche for a free-standing appliance (water
     // dispenser etc.); both door heights are typed in the properties panel.
-    ...tallWidths.map(w => ({ id: `tall_niche_${w}`, label: `Appliance Niche ${w}`, subtype: 'Appliance Niche', width: w, height: 2220, depth: 560, icon: 'tall_niche', category: 'tall' })),
-    ...[600, 700, 800, 900].map(w => ({ id: `tall_fridge_${w}`, label: `Fridge ${w}`,  subtype: 'Fridge',       width: w, height: 2220, depth: 600, icon: 'tall_fridge',      category: 'tall' })),
-    ...tallWidths.map(w => ({ id: `tall_broom_${w}`,        label: `Broom ${w}`,        subtype: 'Broom/Linen',  width: w, height: 2220, depth: 560, icon: 'tall_broom',       category: 'tall' })),
-    ...[1100, 1200].map(w => ({ id: `tall_blind_${w}`,       label: `Blind Tall ${w}`,   subtype: 'Blind',        width: w, height: 2220, depth: 560, icon: 'corner_blind',     category: 'tall' })),
+    ...tallWidths.map(w => ({ id: `tall_niche_${w}`, label: `Appliance Niche ${w}`, subtype: 'Appliance Niche', width: w, height: tallHeight, depth: 560, icon: 'tall_niche', category: 'tall' })),
+    ...[600, 700, 800, 900].map(w => ({ id: `tall_fridge_${w}`, label: `Fridge ${w}`,  subtype: 'Fridge',       width: w, height: tallHeight, depth: 600, icon: 'tall_fridge',      category: 'tall' })),
+    ...tallWidths.map(w => ({ id: `tall_broom_${w}`,        label: `Broom ${w}`,        subtype: 'Broom/Linen',  width: w, height: tallHeight, depth: 560, icon: 'tall_broom',       category: 'tall' })),
+    ...[1100, 1200].map(w => ({ id: `tall_blind_${w}`,       label: `Blind Tall ${w}`,   subtype: 'Blind',        width: w, height: tallHeight, depth: 560, icon: 'corner_blind',     category: 'tall' })),
   ]
 
   const vanity = [
@@ -162,34 +178,37 @@ export function buildLibrary(baseHeight) {
     ...vanityWidths.map(w => ({ id: `van_drw_${w}`,   label: `Vanity Drw ${w}`,   subtype: 'Drawers',      width: w, height: baseHeight, depth: 550, icon: 'vanity_drawers', category: 'vanity' })),
   ]
 
+  const diagonalHeight = topLine ? defaultWallHeight : (wallHeights[1] ?? defaultWallHeight)
   const corner = [
     { id: 'corner_blind_1000', label: 'Blind 1000',    subtype: 'Blind',   width: 1000, height: baseHeight, depth: 560,  icon: 'corner_blind',    category: 'corner' },
     { id: 'corner_blind_1100', label: 'Blind 1100',    subtype: 'Blind',   width: 1100, height: baseHeight, depth: 560,  icon: 'corner_blind',    category: 'corner' },
     { id: 'corner_blind_1200', label: 'Blind 1200',    subtype: 'Blind',   width: 1200, height: baseHeight, depth: 560,  icon: 'corner_blind',    category: 'corner' },
     { id: 'corner_l_900',      label: 'L-Shape 900',   subtype: 'L-Shape', width: 900,  height: baseHeight, depth: 900,  icon: 'corner_l',        category: 'corner' },
     { id: 'corner_l_1000',     label: 'L-Shape 1000',  subtype: 'L-Shape', width: 1000, height: baseHeight, depth: 1000, icon: 'corner_l',        category: 'corner' },
-    { id: 'corner_diag',       label: 'Diagonal Wall', subtype: 'Diagonal',width: 900,  height: wallHeights[1] || wallInc * 2, depth: 300, icon: 'corner_diagonal', category: 'corner' },
+    // Hung like the other wall units. Built-in presets keep their 2nd wall height
+    // (360 / 400); top-line presets use the default so it lines up with them.
+    { id: 'corner_diag',       label: 'Diagonal Wall', subtype: 'Diagonal',width: 900,  height: diagonalHeight, depth: 300, icon: 'corner_diagonal', category: 'corner', elevation: hang(diagonalHeight) },
   ]
 
   const specialty = [
     { id: 'spec_tv',      label: 'TV Unit',      subtype: 'Custom', width: 1800, height: 600,        depth: 400, icon: 'specialty_tv',     category: 'specialty', isCustom: true },
     { id: 'spec_laundry', label: 'Laundry',      subtype: 'Custom', width: 600,  height: baseHeight, depth: 560, icon: 'specialty_custom', category: 'specialty', isCustom: true },
-    { id: 'spec_linen',   label: 'Linen Tower',  subtype: 'Custom', width: 450,  height: 2220,       depth: 400, icon: 'tall_pantry',      category: 'specialty', isCustom: true },
+    { id: 'spec_linen',   label: 'Linen Tower',  subtype: 'Custom', width: 450,  height: tallHeight,       depth: 400, icon: 'tall_pantry',      category: 'specialty', isCustom: true },
     { id: 'spec_bar',     label: 'Bar Unit',     subtype: 'Custom', width: 900,  height: baseHeight, depth: 560, icon: 'base_standard',    category: 'specialty', isCustom: true },
-    { id: 'spec_coffee',  label: 'Coffee Station',subtype: 'Custom', width: 600,  height: 2220,       depth: 400, icon: 'tall_oven',        category: 'specialty', isCustom: true },
+    { id: 'spec_coffee',  label: 'Coffee Station',subtype: 'Custom', width: 600,  height: tallHeight,       depth: 400, icon: 'tall_oven',        category: 'specialty', isCustom: true },
   ]
 
   const accessories = [
     { id: 'acc_sidepanel_base', label: 'Side Panel Base', subtype: 'Side Panel', width: 18, height: baseHeight, depth: 581, icon: 'accessory_filler', category: 'accessories' },
-    { id: 'acc_sidepanel_wall', label: 'Side Panel Wall', subtype: 'Side Panel', width: 18, height: wallHeights[0], depth: 321, icon: 'accessory_filler', category: 'accessories', wallHeight: wallHeights[0], elevation: wallElevation },
-    { id: 'acc_sidepanel_tall', label: 'Side Panel Tall', subtype: 'Side Panel', width: 18, height: 2220, depth: 581, icon: 'accessory_filler', category: 'accessories' },
+    { id: 'acc_sidepanel_wall', label: 'Side Panel Wall', subtype: 'Side Panel', width: 18, height: wallHeights[0], depth: 321, icon: 'accessory_filler', category: 'accessories', wallHeight: wallHeights[0], elevation: hang(wallHeights[0]) },
+    { id: 'acc_sidepanel_tall', label: 'Side Panel Tall', subtype: 'Side Panel', width: 18, height: tallHeight, depth: 581, icon: 'accessory_filler', category: 'accessories' },
     // Top Panel is the Side Panel laid flat: an 18mm cover board capping a wall run,
     // a hood or a tall unit. Height is its thickness and Width its length; it's lifted
-    // to the top of the run it covers (wall cabinets at their default 4th height step,
-    // tall units at 2220 + leg height) and stays editable like any other elevation.
-    { id: 'acc_toppanel_wall', label: 'Top Panel Wall', subtype: 'Top Panel', width: 600, height: 18, depth: 321, icon: 'accessory_shelf', category: 'accessories', elevation: wallElevation + wallHeights[3] },
-    { id: 'acc_toppanel_hood', label: 'Top Panel Hood', subtype: 'Top Panel', width: 900, height: 18, depth: 320, icon: 'accessory_shelf', category: 'accessories', elevation: wallElevation + 850 },
-    { id: 'acc_toppanel_tall', label: 'Top Panel Tall', subtype: 'Top Panel', width: 600, height: 18, depth: 581, icon: 'accessory_shelf', category: 'accessories', elevation: 2220 + (baseHeight === 720 ? 150 : 80) },
+    // to the top of the run it covers (wall cabinets at the default wall height's top,
+    // tall units at tall + skirting) and stays editable like any other elevation.
+    { id: 'acc_toppanel_wall', label: 'Top Panel Wall', subtype: 'Top Panel', width: 600, height: 18, depth: 321, icon: 'accessory_shelf', category: 'accessories', elevation: hang(defaultWallHeight) + defaultWallHeight },
+    { id: 'acc_toppanel_hood', label: 'Top Panel Hood', subtype: 'Top Panel', width: 900, height: 18, depth: 320, icon: 'accessory_shelf', category: 'accessories', elevation: hang(850) + 850 },
+    { id: 'acc_toppanel_tall', label: 'Top Panel Tall', subtype: 'Top Panel', width: 600, height: 18, depth: 581, icon: 'accessory_shelf', category: 'accessories', elevation: tallHeight + std.skirting_height_mm },
     { id: 'acc_filler_50',   label: 'Filler 50mm',   subtype: 'Filler',    width: 50,   height: baseHeight, depth: 560, icon: 'accessory_filler', category: 'accessories' },
     { id: 'acc_filler_100',  label: 'Filler 100mm',  subtype: 'Filler',    width: 100,  height: baseHeight, depth: 560, icon: 'accessory_filler', category: 'accessories' },
     { id: 'acc_filler_150',  label: 'Filler 150mm',  subtype: 'Filler',    width: 150,  height: baseHeight, depth: 560, icon: 'accessory_filler', category: 'accessories' },
@@ -197,12 +216,12 @@ export function buildLibrary(baseHeight) {
     // to the shortest wall-cabinet option (editable afterwards like any other height),
     // hung at the same elevation wall cabinets start; depth matches the host run's own
     // cabinet depth, same as the base filler matching the base cabinet's 560mm depth.
-    { id: 'acc_filler_wall_50',  label: 'Filler Wall 50mm',  subtype: 'Filler', width: 50,  height: wallHeights[0], depth: 300, icon: 'accessory_filler', category: 'accessories', wallHeight: wallHeights[0], elevation: wallElevation },
-    { id: 'acc_filler_wall_100', label: 'Filler Wall 100mm', subtype: 'Filler', width: 100, height: wallHeights[0], depth: 300, icon: 'accessory_filler', category: 'accessories', wallHeight: wallHeights[0], elevation: wallElevation },
-    { id: 'acc_filler_wall_150', label: 'Filler Wall 150mm', subtype: 'Filler', width: 150, height: wallHeights[0], depth: 300, icon: 'accessory_filler', category: 'accessories', wallHeight: wallHeights[0], elevation: wallElevation },
-    { id: 'acc_filler_tall_50',  label: 'Filler Tall 50mm',  subtype: 'Filler', width: 50,  height: 2220, depth: 560, icon: 'accessory_filler', category: 'accessories' },
-    { id: 'acc_filler_tall_100', label: 'Filler Tall 100mm', subtype: 'Filler', width: 100, height: 2220, depth: 560, icon: 'accessory_filler', category: 'accessories' },
-    { id: 'acc_filler_tall_150', label: 'Filler Tall 150mm', subtype: 'Filler', width: 150, height: 2220, depth: 560, icon: 'accessory_filler', category: 'accessories' },
+    { id: 'acc_filler_wall_50',  label: 'Filler Wall 50mm',  subtype: 'Filler', width: 50,  height: wallHeights[0], depth: 300, icon: 'accessory_filler', category: 'accessories', wallHeight: wallHeights[0], elevation: hang(wallHeights[0]) },
+    { id: 'acc_filler_wall_100', label: 'Filler Wall 100mm', subtype: 'Filler', width: 100, height: wallHeights[0], depth: 300, icon: 'accessory_filler', category: 'accessories', wallHeight: wallHeights[0], elevation: hang(wallHeights[0]) },
+    { id: 'acc_filler_wall_150', label: 'Filler Wall 150mm', subtype: 'Filler', width: 150, height: wallHeights[0], depth: 300, icon: 'accessory_filler', category: 'accessories', wallHeight: wallHeights[0], elevation: hang(wallHeights[0]) },
+    { id: 'acc_filler_tall_50',  label: 'Filler Tall 50mm',  subtype: 'Filler', width: 50,  height: tallHeight, depth: 560, icon: 'accessory_filler', category: 'accessories' },
+    { id: 'acc_filler_tall_100', label: 'Filler Tall 100mm', subtype: 'Filler', width: 100, height: tallHeight, depth: 560, icon: 'accessory_filler', category: 'accessories' },
+    { id: 'acc_filler_tall_150', label: 'Filler Tall 150mm', subtype: 'Filler', width: 150, height: tallHeight, depth: 560, icon: 'accessory_filler', category: 'accessories' },
     { id: 'acc_sidepanel',   label: 'Side Panel',    subtype: 'Panel',     width: 18,   height: baseHeight, depth: 560, icon: 'accessory_filler', category: 'accessories' },
     { id: 'acc_shelf_400',   label: 'Shelf 400',     subtype: 'Shelf',     width: 400,  height: 30,         depth: 250, icon: 'accessory_shelf',  category: 'accessories' },
     { id: 'acc_shelf_600',   label: 'Shelf 600',     subtype: 'Shelf',     width: 600,  height: 30,         depth: 250, icon: 'accessory_shelf',  category: 'accessories' },
@@ -221,12 +240,13 @@ export function buildLibrary(baseHeight) {
     { id: 'acc_free_dish',       label: 'Freestanding Dishwasher', subtype: 'Freestanding Dishwasher', width: 600, height: baseHeight, depth: 560, icon: 'accessory_gap_dish',   category: 'accessories' },
     // A hood has no host wall cabinet underneath it (unlike other wall units), so it's a
     // standalone accessory even for the wall-mounted look -- `cab.hoodMount` ('wall' | 'island',
-    // set in the properties panel) picks which 3D component renders it. Reuses wallElevation
-    // to hang at the same height wall cabinets start, clear of head height.
-    { id: 'acc_free_hood', label: 'Freestanding Hood', subtype: 'Freestanding Hood', width: 900, height: 850, depth: 450, icon: 'accessory_gap_hood', category: 'accessories', elevation: wallElevation },
+    // set in the properties panel) picks which 3D component renders it. Hung like an 850 wall
+    // unit: from the wall units' bottom, or with its top on the top line.
+    { id: 'acc_free_hood', label: 'Freestanding Hood', subtype: 'Freestanding Hood', width: 900, height: 850, depth: 450, icon: 'accessory_gap_hood', category: 'accessories', elevation: hang(850) },
   ]
 
-  return { base, wall, tall, vanity, corner, specialty, accessories, wallElevation }
+  // heights is an object, not an array: callers walk the arrays above as cabinet lists.
+  return { base, wall, tall, vanity, corner, specialty, accessories, wallElevation, heights: { wall: wallHeights, defaultWall: defaultWallHeight } }
 }
 
 export function CountertopPicker({ selected, onSelect, companySlug }) {
@@ -386,7 +406,14 @@ export function CountertopPicker({ selected, onSelect, companySlug }) {
 
 function ProjectSetup({ onConfirm, initial, companySlug, getCabinets }) {
   const { t } = useTranslation()
-  const [baseHeight, setBaseHeight]     = useState(initial?.baseHeight || null)
+  // Height cards: the company's presets (Settings → Cabinet Heights), the
+  // default preselected for a new room and the room's own preset on reopening.
+  const { standards: companyHeights, defaultId: defaultHeightId } = useHeightStandards()
+  const heightOptions = setupHeightOptions(companyHeights, defaultHeightId, initial)
+  const [pickedHeightKey, setPickedHeightKey] = useState(null)
+  const heightKey = heightOptions.options.some(o => o.key === pickedHeightKey) ? pickedHeightKey : heightOptions.selectedKey
+  const heightStandard = heightOptions.options.find(o => o.key === heightKey).standard
+  const baseHeight = heightStandard.base_height_mm
   const [doorStyle, setDoorStyle]       = useState(initial?.doorStyle || null)
   const [golaColor, setGolaColor]       = useState(initial?.golaColor || 'black')
   const [handlePos, setHandlePos]       = useState(initial?.handlePos || 'bottom')
@@ -418,11 +445,11 @@ function ProjectSetup({ onConfirm, initial, companySlug, getCabinets }) {
   const [frontFinish, setFrontFinish]   = useState(initial?.frontFinish || 'matt')
   const [skirtingMaterial, setSkirtingMaterial] = useState(initial?.skirtingMaterial || 'match_countertop')
   const ready = baseHeight && doorStyle
-  const nextSetup = { baseHeight, doorStyle, golaColor, handlePos, carcassColor, carcassMaterial, carcassMaterialCode, carcassMaterialName, carcassTextureUrl, frontColor, frontFinish, frontMaterialCode, frontMaterialName, frontTextureUrl, frontMaterialThickness, skirtingMaterial, drawerSystem: drawerSystem?.name || 'Local Bearing', drawerBoxConstruction: drawerSystem?.box_construction || 'wood_box' }
+  const nextSetup = { ...projectHeightFields(heightStandard), baseHeight, doorStyle, golaColor, handlePos, carcassColor, carcassMaterial, carcassMaterialCode, carcassMaterialName, carcassTextureUrl, frontColor, frontFinish, frontMaterialCode, frontMaterialName, frontTextureUrl, frontMaterialThickness, skirtingMaterial, drawerSystem: drawerSystem?.name || 'Local Bearing', drawerBoxConstruction: drawerSystem?.box_construction || 'wood_box' }
   // Preview of what saving pushes onto the cabinets already in the room.
   const applyPlan = initial && getCabinets ? planProjectDefaultsApply(initial, nextSetup, getCabinets(), { resetFronts }) : null
   const otherChanges = applyPlan ? [
-    applyPlan.diff.baseHeight && t('cabinetCatalog.baseCabinetHeight'),
+    (applyPlan.diff.baseHeight || applyPlan.diff.heights) && t('cabinetCatalog.baseCabinetHeight'),
     applyPlan.diff.doorStyle && t('cabinetCatalog.defaultDoorStyle'),
     applyPlan.diff.handlePos && t('cabinetCatalog.handlePosition'),
     applyPlan.diff.golaColor && t('cabinetCatalog.golaColor'),
@@ -445,13 +472,21 @@ function ProjectSetup({ onConfirm, initial, companySlug, getCabinets }) {
         <div style={{ fontSize: 12, color: '#888', marginBottom: 20 }}>{t('cabinetCatalog.projectSetupDesc')}</div>
 
         <div style={{ fontSize: 11, fontWeight: 700, color: '#999', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>{t('cabinetCatalog.baseCabinetHeight')}</div>
-        <div style={{ display: 'flex', gap: 10, marginBottom: 18 }}>
-          {[720, 800].map(h => (
-            <div key={h} onClick={() => setBaseHeight(h)} style={{ flex: 1, padding: '12px 10px', border: `2px solid ${baseHeight === h ? ACCENT : '#E0DAD4'}`, borderRadius: 10, cursor: 'pointer', background: baseHeight === h ? ACCENT+'10' : '#FAFAFA', textAlign: 'center' }}>
-              <div style={{ fontSize: 20, fontWeight: 800, color: baseHeight === h ? ACCENT : DARK }}>{h}mm</div>
-              <div style={{ fontSize: 10, color: '#888', marginTop: 2 }}>{h === 720 ? t('cabinetCatalog.wallIncrements180') : t('cabinetCatalog.wallIncrements200')}</div>
-            </div>
-          ))}
+        <div style={{ display: 'flex', gap: 10, marginBottom: 18, flexWrap: 'wrap' }}>
+          {heightOptions.options.map(({ key, standard: s, roomOnly }) => {
+            const on = key === heightKey
+            return (
+              <div key={key} role="button" tabIndex={0} onClick={() => setPickedHeightKey(key)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') setPickedHeightKey(key) }}
+                style={{ flex: '1 1 120px', padding: '12px 10px', border: `2px solid ${on ? ACCENT : '#E0DAD4'}`, borderRadius: 10, cursor: 'pointer', background: on ? ACCENT+'10' : '#FAFAFA', textAlign: 'center' }}>
+                <div style={{ fontSize: 11, fontWeight: 700, color: on ? ACCENT : '#666' }}>{s.name}{roomOnly ? ` · ${t('cabinetCatalog.heightThisRoom')}` : ''}</div>
+                <div style={{ fontSize: 20, fontWeight: 800, color: on ? ACCENT : DARK }}>{s.base_height_mm}mm</div>
+                <div style={{ fontSize: 10, color: '#888', marginTop: 2 }}>{t('cabinetCatalog.heightCardDetail', { skirting: s.skirting_height_mm, tall: s.tall_height_mm })}</div>
+                <div style={{ fontSize: 10, color: '#888' }}>{s.wall_mount === 'top_line'
+                  ? t('cabinetCatalog.heightCardTopLine', { mm: wallTopFor(s) })
+                  : t('cabinetCatalog.heightCardWalls', { walls: s.wall_heights_mm.join('/') })}</div>
+              </div>
+            )
+          })}
         </div>
 
         <div style={{ fontSize: 11, fontWeight: 700, color: '#999', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>{t('cabinetCatalog.defaultDoorStyle')}</div>
@@ -608,20 +643,21 @@ function CabinetCard({ item, onAdd }) {
       <div style={{ width: 44, height: 44 }}>{Icons[item.icon] || Icons.specialty_custom}</div>
       <div style={{ fontSize: 10, fontWeight: 700, color: DARK, lineHeight: 1.2 }}>{item.label}</div>
       <div style={{ fontSize: 9, color: '#999', fontFamily: 'monospace' }}>{item.width}×{item.depth}mm</div>
+      {item.category === 'wall' && item.wallHeight && (
+        <div style={{ fontSize: 9, fontFamily: 'monospace', color: item.isDefaultHeight ? ACCENT : '#999', fontWeight: item.isDefaultHeight ? 700 : 400 }}>H{item.wallHeight}{item.isDefaultHeight ? ' ★' : ''}</div>
+      )}
       {item.subtype && item.subtype !== 'Standard' && <div style={{ fontSize: 8, color: ACCENT, fontWeight: 600, background: ACCENT+'15', padding: '1px 5px', borderRadius: 4 }}>{item.subtype}</div>}
     </div>
   )
 }
 
-function WallHeightFilter({ baseHeight, selected, onChange }) {
+// The room's wall heights (its height standard's wall_heights_mm), default starred.
+function WallHeightFilter({ heights, defaultHeight, selected, onChange }) {
   const { t } = useTranslation()
-  const inc = baseHeight === 720 ? 180 : 200
-  const heights = []
-  for (let h = inc; h <= inc * 6; h += inc) heights.push(h)
   return (
     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 8 }}>
       <button onClick={() => onChange(null)} style={{ padding: '3px 7px', borderRadius: 10, border: `1px solid ${!selected ? ACCENT : '#E0DAD4'}`, background: !selected ? ACCENT : '#fff', color: !selected ? '#fff' : '#666', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>{t('cabinetCatalog.all')}</button>
-      {heights.map(h => <button key={h} onClick={() => onChange(h)} style={{ padding: '3px 7px', borderRadius: 10, border: `1px solid ${selected === h ? ACCENT : '#E0DAD4'}`, background: selected === h ? ACCENT : '#fff', color: selected === h ? '#fff' : '#666', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>{h}</button>)}
+      {heights.map(h => <button key={h} onClick={() => onChange(h)} style={{ padding: '3px 7px', borderRadius: 10, border: `1px solid ${selected === h ? ACCENT : h === defaultHeight ? ACCENT + '80' : '#E0DAD4'}`, background: selected === h ? ACCENT : '#fff', color: selected === h ? '#fff' : '#666', fontSize: 9, fontWeight: 600, cursor: 'pointer' }}>{h}{h === defaultHeight ? ' ★' : ''}</button>)}
     </div>
   )
 }
@@ -731,7 +767,7 @@ function CabinetCatalog({ baseHeight, projectDefaults, onSetupComplete, onAddCab
 
   if (!baseHeight || !projectDefaults) return <ProjectSetup onConfirm={onSetupComplete} initial={projectDefaults ? { ...projectDefaults, baseHeight: baseHeight || projectDefaults.baseHeight } : null} companySlug={companySlug} getCabinets={getCabinets} />
 
-  const library = buildLibrary(baseHeight)
+  const library = buildLibrary(roomHeightStandard(projectDefaults, baseHeight))
   const items = library[activeCategory] || []
   let filtered = items
   if (activeCategory === 'wall' && wallHeightFilter) filtered = filtered.filter(i => i.wallHeight === wallHeightFilter)
@@ -773,7 +809,7 @@ function CabinetCatalog({ baseHeight, projectDefaults, onSetupComplete, onAddCab
       </div>
       <div style={{ padding: '0 8px', flexShrink: 0 }}>
         {activeCategory === 'wall'
-          ? <WallHeightFilter baseHeight={baseHeight} selected={wallHeightFilter} onChange={setWallHeightFilter} />
+          ? <WallHeightFilter heights={library.heights.wall} defaultHeight={library.heights.defaultWall} selected={wallHeightFilter} onChange={setWallHeightFilter} />
           : <SubtypeFilter items={items} selected={subtypeFilter} onChange={setSubtypeFilter} />}
       </div>
       <div style={{ flex: 1, overflowY: 'auto', padding: '4px 8px 12px' }}>

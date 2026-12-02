@@ -3,7 +3,7 @@ import { CT_OVERHANG_DEFAULTS, CT_OVERHANG_SIDES, countertopOverhang } from './c
 import { SINK_KINDS, SINK_FINISHES, resolveSink } from './sinkOptions'
 import { authFetch, withCompanyParam, isReadOnly, getRole } from '../../api/auth'
 import MaterialLibrary from './MaterialLibrary'
-import { calculateCabinet, ledStripMetersFor, setRoomBackPanel, cabinetBadges, setDrawerSystemCatalog, detectCornerJoins, isShelfEligible, getDefaultDoorCount, hasSingleDoorWidth, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, isOpenBox, hasGlassShelves, shelfCountFor, maxShelvesFor, panelFace, glassShelfSpec, getEdgeBanding, panelEdgeBanding, flatPieceEdgeBanding, edgeBandingByMaterialMm, flatPieceEdgeBandingByMaterialMm, getCompanyGlassDoor, glassOrderItems, APPLIANCE_NICHE, nicheDoorHeights, isHoodCabinet, hoodCabinetSpec, isOvenMicroTower, ovenMicroTowerSpec } from './formulaEngine'
+import { calculateCabinet, zonePresetSpec, ledStripMetersFor, setRoomBackPanel, cabinetBadges, setDrawerSystemCatalog, detectCornerJoins, isShelfEligible, getDefaultDoorCount, hasSingleDoorWidth, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, isOpenBox, hasGlassShelves, shelfCountFor, maxShelvesFor, panelFace, glassShelfSpec, getEdgeBanding, panelEdgeBanding, flatPieceEdgeBanding, edgeBandingByMaterialMm, flatPieceEdgeBandingByMaterialMm, getCompanyGlassDoor, glassOrderItems, APPLIANCE_NICHE, nicheDoorHeights, isHoodCabinet, hoodCabinetSpec, isOvenMicroTower, ovenMicroTowerSpec } from './formulaEngine'
 import { useCompanyStandards, useProductionPricing, useRoomSheetUsage } from '../../api/companySettings'
 import { useRoomLockActions } from '../rooms/useRoomLockActions'
 import LinkProjectModal from '../rooms/LinkProjectModal'
@@ -34,6 +34,7 @@ import { partNameAr } from './partNamesAr'
 import { applyProjectDefaults, backfillOverrideFlags } from './projectDefaultsApply'
 import OnboardingTour from '../../components/OnboardingTour'
 import configuratorSteps from '../../onboardingSteps/configurator'
+import { roomSkirtingHeight, cabinetHeightStamp, roomHeightStandard, wallResizeElevation } from './heights'
 
 // Numeric dimension input that keeps its own local text while typing.
 // A plain controlled <input value={number}> fights the user: clearing the
@@ -955,6 +956,9 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
       zonePreset: null,
       skirtingSides: ['front'],
       skirtingMaterial: projectDefaults?.skirtingMaterial || 'match_countertop',
+      // The room's height standard (skirting, tall, preset id); older rooms set up
+      // before presets only stamp baseHeight, as before.
+      ...(projectDefaults?.heightStandardId ? cabinetHeightStamp(roomHeightStandard(projectDefaults, baseHeight)) : {}),
       baseHeight: baseHeight || 800,
     }
     if (t.subtype === 'Side Panel') {
@@ -1000,6 +1004,10 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
       drawerBoxConstruction: rest.drawerBoxConstruction || 'wood_box',
       skirtingMaterial:  rest.skirtingMaterial  || 'match_countertop',
     }
+    // The chosen height standard (heights.js projectHeightFields).
+    for (const k of ['skirtingHeight', 'tallHeight', 'wallMount', 'wallTop', 'wallElevation', 'heightStandardId', 'heightStandard']) {
+      if (rest[k] !== undefined) nextDefaults[k] = rest[k]
+    }
     setBaseHeight(rest.baseHeight)
     setProjectDefaults(nextDefaults)
     // Only the groups the user changed in the modal are pushed onto existing
@@ -1025,6 +1033,13 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   const updateCab = (key, val) => setCabinets(p => p.map(c => {
     if (c.id !== selected) return c
     if (key === 'width') return { ...c, width: val, label: relabelForWidth(c.label, c.width, val) }
+    if (key === 'height') {
+      // Top-line rooms: a resized wall unit keeps its top on the wall line.
+      const elevation = wallResizeElevation(c, val, projectDefaults)
+      return elevation === null ? { ...c, height: val } : { ...c, height: val, elevation }
+    }
+    // Hung by hand: resizing no longer moves it.
+    if (key === 'elevation') return { ...c, elevation: val, elevationEdited: true }
     return { ...c, [key]: val }
   }))
   const updateEl  = (key, val) => setElements(p => p.map(e => e.id === selected ? { ...e, [key]: val } : e))
@@ -1086,8 +1101,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   // even when the room is saved without opening the Proposal tab. Falls back to the
   // same defaults ProposalTab seeds a fresh proposal with.
   const skirtingByMaterial = useMemo(() => computeMasterCutList(cabinets, calculateCabinet).skirtingByMaterial, [cabinets])
-  const skirtingCab = cabinets.find(c => c.skirtingSides && c.skirtingSides.length > 0)
-  const skirtingHeight = ((skirtingCab && skirtingCab.baseHeight) || baseHeight) === 720 ? 150 : 80
+  // The skirting strip is as high as the legs under the skirted cabinets (heights.js).
+  const skirtingHeight = roomSkirtingHeight(cabinets, { baseHeight, projectDefaults })
   const grandTotal = useMemo(() => computeProposalTotals({
     cabinets,
     prices: proposalSettings?.prices,
@@ -1845,7 +1860,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
             )}
             {leftPanelMode === 'designerAgent' && baseHeight && projectDefaults && !readOnly ? (
               <div style={{ flex: 1, overflow: 'hidden' }}>
-                <DesignerAgentChat onAddCabinet={addCabinet} companySlug={publicCompanySlug} />
+                <DesignerAgentChat onAddCabinet={addCabinet} companySlug={publicCompanySlug} baseHeight={baseHeight} projectDefaults={projectDefaults} />
               </div>
             ) : (
             <CabinetCatalog
@@ -2396,7 +2411,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                       })}
                     </div>
                     <div style={s.propSection}>{t('kitchenPlannerModule.interiorLayout')}</div>
-                    <ZonePresetPicker height={selCab.height} width={selCab.width} selected={selCab.zonePreset} onChange={p => updateCab('zonePreset', p)} />
+                    <ZonePresetPicker spec={zonePresetSpec(selCab)} width={selCab.width} selected={selCab.zonePreset} onChange={p => updateCab('zonePreset', p)} />
                   </>
                 )}
                 {isCarcassCabinet(selCab) && acceptsAccessories(selCab) && (

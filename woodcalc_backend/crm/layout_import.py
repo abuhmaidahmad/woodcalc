@@ -1,12 +1,12 @@
 import math
 import re
 
+from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS, cabinet_height_stamp, project_height_fields, wall_elevation_mm
+
 SCALE = 0.16
 WALL_THICKNESS = 120
 ENDPOINT_SNAP_PX = 60
 MARGIN = 500
-BASE_HEIGHT = 720
-LEG_HEIGHT = 150
 COUNTERTOP_THICKNESS = 30
 FRONT_THICKNESS = 18
 BLIND_PANEL_WIDTH = 650
@@ -93,9 +93,15 @@ def _r(v):
 
 
 class Converter:
-    def __init__(self, layout, sink=None):
+    def __init__(self, layout, sink=None, standard=None):
         self.layout = layout
         self.sink = sink
+        # The company's height standard (tenants.height_standards); the built-in
+        # H720 when none is given.
+        self.standard = standard or BUILTIN_HEIGHT_STANDARDS[0]
+        self.base_height = self.standard['base_height_mm']
+        self.leg_height = self.standard['skirting_height_mm']
+        self.tall_height = self.standard['tall_height_mm']
         self.report = {'mapped': [], 'warnings': [], 'skipped': [], 'checks': {}}
         self.cabinets = []
         self.elements = []
@@ -207,7 +213,7 @@ class Converter:
             'zonePreset': None,
             'skirtingSides': ['front'],
             'skirtingMaterial': pd['skirtingMaterial'],
-            'baseHeight': BASE_HEIGHT,
+            **cabinet_height_stamp(self.standard),
             'elevation': 0,
         }
 
@@ -286,13 +292,13 @@ class Converter:
         width, facing, frm = u['width'], u.get('facing'), u['from']
         d = self.base_depth
         if t == 'filler':
-            return self.on_wall(code, w, frm, width, d, facing, 'accessories', 'Filler', BASE_HEIGHT)
+            return self.on_wall(code, w, frm, width, d, facing, 'accessories', 'Filler', self.base_height)
         if t == 'base_drawers_3':
             fronts = u.get('drawer_fronts') or []
             self.warn(f'{code}: drawer fronts {fronts} not representable; 3D/BOM use 4 equal drawers, zonePreset set to nearest 3-drawer preset')
-            return self.on_wall(code, w, frm, width, d, facing, 'base', 'Drawers', BASE_HEIGHT, zonePreset='2_small_1_big_drawer')
+            return self.on_wall(code, w, frm, width, d, facing, 'base', 'Drawers', self.base_height, zonePreset='2_small_1_big_drawer')
         if t == 'sink_base_2door':
-            cab = self.on_wall(code, w, frm, width, d, facing, 'base', 'Sink', BASE_HEIGHT, doorCount=2)
+            cab = self.on_wall(code, w, frm, width, d, facing, 'base', 'Sink', self.base_height, doorCount=2)
             self.apply_sink(cab)
             spec = u.get('sink') or {}
             centre = frm + width / 2
@@ -302,16 +308,16 @@ class Converter:
             return cab
         if t == 'dishwasher_integrated':
             self.warn(f'{code}: no integrated dishwasher subtype; mapped to Freestanding Dishwasher (no matching door front)')
-            return self.on_wall(code, w, frm, width, d, facing, 'accessories', 'Freestanding Dishwasher', BASE_HEIGHT)
+            return self.on_wall(code, w, frm, width, d, facing, 'accessories', 'Freestanding Dishwasher', self.base_height)
         if t == 'base_pullout':
             self.warn(f'{code}: no pull-out subtype; mapped to Standard {width} with 1 hinged door')
-            return self.on_wall(code, w, frm, width, d, facing, 'base', 'Standard', BASE_HEIGHT, doorCount=1)
+            return self.on_wall(code, w, frm, width, d, facing, 'base', 'Standard', self.base_height, doorCount=1)
         if t == 'base_hob_oven':
-            cab = self.on_wall(code, w, frm, width, d, facing, 'base', 'Hob + Oven', BASE_HEIGHT)
+            cab = self.on_wall(code, w, frm, width, d, facing, 'base', 'Hob + Oven', self.base_height)
             self.report['checks']['hob_centre'] = frm + width / 2
             return cab
         if t == 'base_blind_corner':
-            cab = self.on_wall(code, w, frm, width, d, facing, 'corner', 'Blind', BASE_HEIGHT)
+            cab = self.on_wall(code, w, frm, width, d, facing, 'corner', 'Blind', self.base_height)
             self.check_blind(code, u)
             m = re.search(r'([xy])\s*=\s*(-?\d+)\.\.(-?\d+)', u.get('blind_side', ''))
             axis = 0 if m and m.group(1) == 'x' else 1
@@ -367,7 +373,7 @@ class Converter:
             thick_along_x = sx <= sy
             width, depth = (sx, sy) if thick_along_x else (sy, sx)
             rot = 0 if thick_along_x else 90
-            height = LEG_HEIGHT + BASE_HEIGHT if u.get('full_height_to_floor', True) else BASE_HEIGHT
+            height = self.leg_height + self.base_height if u.get('full_height_to_floor', True) else self.base_height
             return self.add_cabinet(code, c, width, depth, rot, 'accessories', 'Side Panel', height)
         facing = FACING[u['facing']]
         rot = self.rotation_for(facing)
@@ -377,7 +383,7 @@ class Converter:
         depth = min(span, self.base_depth)
         c = _add(c, _mul(facing, -(span - depth) / 2))
         if t == 'base_blind_corner':
-            cab = self.add_cabinet(code, c, width, depth, rot, 'corner', 'Blind', BASE_HEIGHT)
+            cab = self.add_cabinet(code, c, width, depth, rot, 'corner', 'Blind', self.base_height)
             self.check_blind(code, u)
             if 'blind_y' in u:
                 bp = (c[0], sum(u['blind_y']) / 2)
@@ -394,8 +400,9 @@ class Converter:
         code = u.get('code', t)
         w = self.wall(u['wall'])
         d = u.get('depth', self.defaults.get('depth', 350))
-        bottom = u.get('bottom', self.defaults.get('bottom', 1500))
-        body = u.get('body', self.defaults.get('body', 900))
+        # Unset in the layout: the preset's default wall height, hung per its wall_mount.
+        body = u.get('body', self.defaults.get('body', self.standard['default_wall_height_mm']))
+        bottom = u.get('bottom', self.defaults.get('bottom', wall_elevation_mm(self.standard, body)))
         top = u.get('top_box', self.defaults.get('top_box', 0))
         frm, width, facing = u['from'], u['width'], u.get('facing')
         if t == 'wall_unit':
@@ -438,7 +445,7 @@ class Converter:
             return
         w = self.wall(u['wall'])
         frm, width, d, facing = u['from'], u['width'], u.get('depth', 600), u.get('facing')
-        top_h = u.get('height_to', 2220)
+        top_h = u.get('height_to', self.tall_height)
         niche_w, niche_h = u.get('niche', [width - 40, top_h - 850])
         side = (width - niche_w) / 2
         box_h = u.get('top_box_height', top_h - niche_h)
@@ -467,7 +474,7 @@ class Converter:
                 y0 = max(ys) - dep if f[1] > 0 else min(ys)
                 c = ((min(xs) + max(xs)) / 2, y0 + dep / 2)
                 width, depth, rot = max(xs) - min(xs), dep, self.rotation_for(f)
-            elev = LEG_HEIGHT + BASE_HEIGHT
+            elev = self.leg_height + self.base_height
             self.add_cabinet(f'{wt["id"]}-OH', c, width, depth, rot, 'accessories', 'Shelf', COUNTERTOP_THICKNESS, elev, carcassColor=COUNTERTOP_COLOR)
             self.warn(f'{wt["id"]}: {dep} overhang faked with a Shelf at {elev} (carcass colour set to worktop colour, not worktop material)')
         self.report['warnings'].append('worktop polygons ignored: planner draws one countertop per base cabinet (W+40, D+40 front overhang)')
@@ -537,8 +544,8 @@ class Converter:
             'elements': self.elements,
             'cabinets': self.cabinets,
             'projectName': self.layout.get('name', 'Imported layout'),
-            'baseHeight': BASE_HEIGHT,
-            'projectDefaults': dict(PROJECT_DEFAULTS),
+            'baseHeight': self.base_height,
+            'projectDefaults': {**PROJECT_DEFAULTS, **project_height_fields(self.standard)},
             'grandTotal': 0,
             'countertopThickness': COUNTERTOP_THICKNESS,
             'backsplashSegments': [],
@@ -635,7 +642,7 @@ def find_collisions(cabinets, walls):
     return out
 
 
-def layout_to_planner_data(layout, sink=None):
-    conv = Converter(layout, sink=sink)
+def layout_to_planner_data(layout, sink=None, standard=None):
+    conv = Converter(layout, sink=sink, standard=standard)
     data = conv.convert()
     return data, conv.report

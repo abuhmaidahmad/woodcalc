@@ -123,3 +123,88 @@ class ImportLayoutCommandTests(TestCase):
         self.run_cmd('--tenant', 'b', '--client-name', 'C', '--project-name', 'P', '--name', 'K')
         self.assertEqual(Client.objects.filter(name='C').count(), 2)
         self.assertFalse(Room.objects.filter(project=self.project, name='K').exists())
+
+
+DEMADERA = {
+    'id': 'demadera', 'name': 'Demadera 740',
+    'base_height_mm': 740, 'skirting_height_mm': 130, 'tall_height_mm': 2420,
+    'wall_heights_mm': [360, 540, 720, 1080, 1260], 'default_wall_height_mm': 1080,
+    'wall_mount': 'top_line', 'wall_top_mm': 2550,
+    'drawer_small_mm': 185, 'drawer_big_mm': 370,
+}
+
+
+class LayoutHeightStandardTests(TestCase):
+    def test_default_is_the_builtin_h720(self):
+        data, _ = layout_to_planner_data(load_fixture())
+        by_code = {c['importCode']: c for c in data['cabinets']}
+        self.assertEqual(data['baseHeight'], 720)
+        self.assertEqual(by_code['D1']['height'], 720)
+        self.assertEqual(by_code['D1']['skirtingHeight'], 150)
+        self.assertEqual(data['projectDefaults']['heightStandardId'], 'h720')
+        self.assertEqual(data['projectDefaults']['wallElevation'], 1470)
+
+    def test_uses_the_given_standard(self):
+        layout = load_fixture()
+        for u in layout.get('tall_units', []):
+            u.pop('height_to', None)
+        data, _ = layout_to_planner_data(layout, standard=DEMADERA)
+        by_code = {c['importCode']: c for c in data['cabinets']}
+        self.assertEqual(data['baseHeight'], 740)
+        self.assertEqual(by_code['D1']['height'], 740)
+        self.assertEqual((by_code['D1']['skirtingHeight'], by_code['D1']['tallHeight']), (130, 2420))
+        self.assertEqual((by_code['D1']['drawerSmall'], by_code['D1']['drawerBig']), (185, 370))
+        self.assertEqual(by_code['FH-SL']['height'], 2420)  # height_to defaults to the tall height
+        pd = data['projectDefaults']
+        self.assertEqual((pd['heightStandardId'], pd['wallMount'], pd['wallTop']), ('demadera', 'top_line', 2550))
+        self.assertEqual(pd['heightStandard'], DEMADERA)
+
+    def test_wall_units_without_layout_defaults_follow_the_preset(self):
+        layout = load_fixture()
+        layout.pop('wall_unit_defaults', None)
+        for u in layout.get('wall_units', []):
+            u.pop('bottom', None)
+            u.pop('body', None)
+        data, _ = layout_to_planner_data(layout, standard=DEMADERA)
+        ua1 = next(c for c in data['cabinets'] if c['importCode'] == 'UA1')
+        self.assertEqual((ua1['height'], ua1['elevation']), (1080, 1470))
+        data, _ = layout_to_planner_data(layout)
+        ua1 = next(c for c in data['cabinets'] if c['importCode'] == 'UA1')
+        self.assertEqual((ua1['height'], ua1['elevation']), (720, 1470))
+
+    def test_command_uses_the_company_default(self):
+        from tenants.models import CompanySettings
+        company = Company.objects.create(name='D', slug='d')
+        CompanySettings.objects.update_or_create(company=company, defaults={'flags': {
+            'height_standards': [DEMADERA], 'default_height_standard': 'demadera'}})
+        client = Client.objects.create(tenant=company, name='C')
+        project = Project.objects.create(client=client, name='P')
+        room = Room.objects.create(project=project, name='Kitchen')
+        call_command('import_layout', '--file', str(FIXTURE), '--tenant', 'd', '--room', str(room.pk),
+                     stdout=StringIO(), stderr=StringIO())
+        room.refresh_from_db()
+        self.assertEqual(room.planner_data['baseHeight'], 740)
+        self.assertEqual(room.planner_data['projectDefaults']['heightStandardId'], 'demadera')
+
+    def test_command_uses_the_target_rooms_own_preset(self):
+        from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS
+        from tenants.models import CompanySettings
+        company = Company.objects.create(name='E', slug='e')
+        CompanySettings.objects.update_or_create(company=company, defaults={'flags': {
+            'height_standards': [DEMADERA], 'default_height_standard': 'demadera'}})
+        client = Client.objects.create(tenant=company, name='C')
+        project = Project.objects.create(client=client, name='P')
+        h800 = BUILTIN_HEIGHT_STANDARDS[1]
+        room = Room.objects.create(project=project, name='Kitchen', planner_data={
+            'baseHeight': 800, 'projectDefaults': {'heightStandardId': 'h800', 'heightStandard': h800}})
+        call_command('import_layout', '--file', str(FIXTURE), '--tenant', 'e', '--room', str(room.pk),
+                     stdout=StringIO(), stderr=StringIO())
+        room.refresh_from_db()
+        self.assertEqual(room.planner_data['baseHeight'], 800)
+        self.assertEqual(room.planner_data['projectDefaults']['heightStandardId'], 'h800')
+        # A room with no preset of its own gets the company default.
+        bare = Room.objects.create(project=project, name='Bare', planner_data={'baseHeight': 720})
+        call_command('import_layout', '--file', str(FIXTURE), '--tenant', 'e', '--room', str(bare.pk),
+                     stdout=StringIO(), stderr=StringIO())
+        bare.refresh_from_db()
+        self.assertEqual(bare.planner_data['projectDefaults']['heightStandardId'], 'demadera')

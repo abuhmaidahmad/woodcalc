@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { authFetch, getToken } from './auth';
+import { BUILTIN_HEIGHT_STANDARDS, DEFAULT_HEIGHT_STANDARD_ID } from '../features/kitchen_planner/heights';
 import { getCompanyBackPanel, setCompanyBackPanel, getCompanyGlass, setCompanyGlass, getCompanyGlassDoor, setCompanyGlassDoor, getCompanyDrawerMaterials, setCompanyDrawerMaterials } from '../features/kitchen_planner/formulaEngine';
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app';
@@ -18,6 +19,7 @@ export async function updateCompanySettings(patch) {
   const data = await res.json();
   if (!res.ok) throw new Error(data?.detail || Object.values(data || {}).flat().join(' ') || 'Failed to save');
   applyStandardFlags(data);
+  setHeightStandardsValue(data);
   setBrandingValue({ logoUrl: data.logo_url ?? branding?.logoUrl ?? null, profile: data.company_profile || null });
   return data;
 }
@@ -75,7 +77,7 @@ let loadPromise = null;
 export function loadCompanyStandards() {
   if (!loadPromise) {
     loadPromise = getCompanySettings()
-      .then(flags => { applyStandardFlags(flags); setProductionPricingValue(flags.production_pricing || {}); setBrandingValue({ logoUrl: flags.logo_url || null, profile: flags.company_profile || null }); })
+      .then(flags => { applyStandardFlags(flags); setHeightStandardsValue(flags); setProductionPricingValue(flags.production_pricing || {}); setBrandingValue({ logoUrl: flags.logo_url || null, profile: flags.company_profile || null }); })
       .catch(() => { loadPromise = null; });
   }
   return loadPromise;
@@ -150,4 +152,40 @@ export function useRoomSheetUsage(roomId, enabled = true) {
     return () => { alive = false; };
   }, [roomId, enabled]);
   return usage;
+}
+
+// ─── Cabinet height standards ────────────────────────────────────────────────
+// flags.height_standards (the backend returns the built-in H720/H800 when the
+// company has saved none) and flags.default_height_standard. Until loaded --
+// and on public/logged-out views -- the built-ins.
+const BUILTIN_HEIGHTS = { standards: BUILTIN_HEIGHT_STANDARDS, defaultId: DEFAULT_HEIGHT_STANDARD_ID, loaded: false };
+let heightStandards = BUILTIN_HEIGHTS;
+const heightListeners = new Set();
+function setHeightStandardsValue(flags) {
+  const list = Array.isArray(flags?.height_standards) && flags.height_standards.length ? flags.height_standards : BUILTIN_HEIGHT_STANDARDS;
+  const ids = list.map(s => s.id);
+  const defaultId = ids.includes(flags?.default_height_standard) ? flags.default_height_standard : ids[0];
+  heightStandards = { standards: list, defaultId, loaded: true };
+  heightListeners.forEach(l => l(heightStandards));
+}
+
+export function getHeightStandards() {
+  return heightStandards;
+}
+
+// { standards, defaultId, loaded } -- re-renders when the company's presets
+// load or are saved from Settings.
+export function useHeightStandards(enabled = true) {
+  const [value, setValue] = useState(heightStandards);
+  useEffect(() => {
+    heightListeners.add(setValue);
+    setValue(heightStandards);
+    if (enabled && getToken()) loadCompanyStandards();
+    return () => { heightListeners.delete(setValue); };
+  }, [enabled]);
+  return value;
+}
+
+export function saveHeightStandards(standards, defaultId) {
+  return updateCompanySettings({ height_standards: standards, default_height_standard: defaultId });
 }

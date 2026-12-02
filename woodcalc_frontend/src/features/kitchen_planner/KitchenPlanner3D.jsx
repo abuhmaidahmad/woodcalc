@@ -32,6 +32,7 @@ import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
 import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut } from './accessories'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { legHeightFor, cabinetBaseHeight } from './heights'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -1002,7 +1003,7 @@ function NotchedSidePanel({ H, D, T = 0.018, x, notches = [], color, matProps = 
 // so the L/C profiles sit inside a real milled shadow gap.
 function GolaCarcass({ W, H, D, color, matProps = {}, isDrawers, baseHeight, zones, isTall, isSink }) {
   const T = 0.018
-  const baseH = (baseHeight || 800) / 1000
+  const baseH = cabinetBaseHeight({ baseHeight }) / 1000
   // Tall units: no top notch — a C-notch at base-cabinet-top level keeps the
   // horizontal Gola line continuous around the kitchen (Richelieu art.1004).
   const notches = isTall
@@ -1230,7 +1231,7 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
   } else if (isTall && splitEnabled) {
     // Tall units: lower + upper door split at base-cabinet-top level (all styles). Excludes broom/linen units, which use one continuous door.
     const isGolaTall = effectiveDoorStyle === 'Gola'
-    const baseH = (baseHeight || 800) / 1000
+    const baseH = cabinetBaseHeight({ baseHeight }) / 1000
     const GAP = 0.003
     const yChan = baseH - H / 2
     const lowerH = isGolaTall ? baseH - GOLA_FRONT_DROP - GAP : baseH - GAP
@@ -1366,7 +1367,7 @@ function Backsplash3D({ seg, cabinets, countertopMat, countertopThickness, backs
   const cab = cabinets.find(c => c.id === seg.cabinetId)
   if (!cab) return null
 
-  const legHmm = cab.baseHeight === 720 ? 150 : cab.baseHeight === 800 ? 80 : 80
+  const legHmm = legHeightFor(cab)
   const legH = legHmm / 1000
   const H = cab.height / 1000
   const ctThickness = countertopThickness / 1000
@@ -1784,7 +1785,7 @@ function SkirtingCornerJoins({ cabinets, countertopMat }) {
         if (!a || !b) return null
         const matKey = a.skirtingMaterial || b.skirtingMaterial || 'match_countertop'
         const { color, roughness, metalness } = skirtingColorProps(matKey, countertopMat)
-        const legHmm = a.baseHeight === 720 ? 150 : a.baseHeight === 800 ? 80 : 80
+        const legHmm = legHeightFor(a)
         const legH = legHmm / 1000
         return (
           <mesh key={i} position={[j.x / 1000, legH / 2, j.y / 1000]} castShadow receiveShadow>
@@ -2001,7 +2002,7 @@ function OvenTowerAppliance({ W, H, D, isDouble, shelves = { lower: 0, upper: 0 
   const edgeGap = 0.003
   const ovenW = W - edgeGap * 2
   const ovenH = 0.595
-  const baseH = (baseHeight || 800) / 1000
+  const baseH = cabinetBaseHeight({ baseHeight }) / 1000
   const stripT = 0.018
   const doorZ0 = D / 2 + stripT + 0.002
   const doorZ1 = D / 2 + stripT + 0.0335
@@ -2639,10 +2640,10 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
   const x = cab.x / 1000
   const z = cab.y / 1000
   const rot = (cab.rotation || 0) * Math.PI / 180
-  // Leg height follows the project's base height setting (720mm -> 150mm legs, 800mm -> 80mm legs),
-  // matching formulaEngine.js chooseToeKickAndLegs(). cab.baseHeight is stamped on every cabinet
-  // (base AND tall) at creation/setup time, independent of the cabinet's own box height (cab.height).
-  const legHmm = cab.baseHeight === 720 ? 150 : cab.baseHeight === 800 ? 80 : 80
+  // Leg height is the cabinet's stamped skirtingHeight (from the room's height standard), or for
+  // older rooms the base-height rule (720mm -> 150mm legs, else 80mm) -- see heights.js, shared
+  // with formulaEngine.js chooseToeKickAndLegs(). Independent of the cabinet's own box height.
+  const legHmm = legHeightFor(cab)
   const legH = legHmm / 1000
   const legR = 0.008
 
@@ -2900,7 +2901,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         // hasPantryFixedPanel); its front edge is banded in front color and shows
         // through the door gap. Gola units sit it behind the C-channel notch.
         const T = 0.018
-        const baseH = (cab.baseHeight || 800) / 1000
+        const baseH = cabinetBaseHeight(cab) / 1000
         const frontZ = D / 2 - (doorStyle === 'Gola' ? GOLA_NOTCH_DEPTH : 0) + 0.0005
         const depth = D - 0.030
         return (

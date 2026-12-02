@@ -2,7 +2,7 @@ import math
 
 CABINET_FIELDS = (
     "id", "label", "category", "subtype", "width", "height", "depth", "x", "y", "rotation", "elevation",
-    "baseHeight", "wallHeight", "material", "doorStyle", "doorCount", "hingeSide", "handlePosition",
+    "baseHeight", "skirtingHeight", "tallHeight", "heightStandardId", "wallHeight", "material", "doorStyle", "doorCount", "hingeSide", "handlePosition",
     "golaColor", "shelves", "shelfCount", "glassShelfCount", "drawerType", "drawerSystem", "drawerBoxConstruction", "openBoxMaterialSource",
     "nicheLowerDoorH", "nicheUpperDoorH", "ovenMicroDrawerH", "ovenMicroGrillH", "ovenMicroH", "ovenMicroW",
     "ovenMicroSides", "panelThickness", "frontMaterial", "frontMaterialCode",
@@ -188,6 +188,20 @@ def _countertop(data, cabinets):
     }
 
 
+def _skirting_height(data):
+    """The room's skirting/leg height: stamped by its height standard, or for rooms
+    set up before height standards the old rule (720 -> 150, else 80), as the
+    planner's heights.js legHeightFor."""
+    defaults = data.get("projectDefaults") if isinstance(data.get("projectDefaults"), dict) else {}
+    stamped = defaults.get("skirtingHeight")
+    if isinstance(stamped, (int, float)) and not isinstance(stamped, bool):
+        return stamped
+    base = data.get("baseHeight")
+    if base is None:
+        return None
+    return 150 if base == 720 else 80
+
+
 def build_design_snapshot(room):
     data = room.planner_data if isinstance(room.planner_data, dict) else {}
     raw_walls = [w for w in data.get("walls") or [] if isinstance(w, dict)]
@@ -200,6 +214,7 @@ def build_design_snapshot(room):
         "revision_number": room.revision_number,
         "room": pick_renamed(data.get("room"), ROOM_FIELDS),
         "base_height_mm": _scalar(data.get("baseHeight")),
+        "skirting_height_mm": _skirting_height(data),
         "wall_thickness_mm": _scalar(data.get("wallThickness")),
         "walls": _walls(raw_walls),
         "elements": [_element(e, raw_walls) for e in data.get("elements") or [] if isinstance(e, dict)],

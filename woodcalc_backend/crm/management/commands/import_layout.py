@@ -6,6 +6,7 @@ from django.db import transaction
 from crm.layout_import import LayoutError, layout_to_planner_data
 from crm.models import Client, Project, Room
 from inventory.models import Sink
+from tenants.height_standards import default_height_standard, room_height_standard
 from tenants.models import Company
 
 
@@ -83,7 +84,9 @@ class Command(BaseCommand):
             raise CommandError(f'Cannot read layout: {e}')
 
         try:
-            data, report = layout_to_planner_data(layout, sink=sink)
+            # The target room's own height standard, else the company default.
+            standard = (room_height_standard(room.planner_data) if room else None) or default_height_standard(company)
+            data, report = layout_to_planner_data(layout, sink=sink, standard=standard)
         except (LayoutError, KeyError) as e:
             raise CommandError(f'Invalid layout: {e}')
 

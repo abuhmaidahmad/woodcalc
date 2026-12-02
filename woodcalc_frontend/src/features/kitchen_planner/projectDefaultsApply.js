@@ -1,3 +1,5 @@
+import { cabinetHeightStamp, roomHeightStandard, sameHeights, wallElevationFor } from './heights'
+
 // Applying a changed Project Setup (the ⚙ H720mm modal) to cabinets that
 // already exist in the room.
 //
@@ -29,7 +31,15 @@ const FALLBACKS = {
   drawerBoxConstruction: 'wood_box',
   skirtingMaterial: 'match_countertop',
   baseHeight: null,
+  skirtingHeight: null,
+  tallHeight: null,
+  wallTop: null,
+  wallElevation: null,
+  heightStandardId: null,
 }
+
+// The room's height standard beyond baseHeight (heights.js projectHeightFields).
+const HEIGHT_FIELDS = ['skirtingHeight', 'tallHeight', 'wallTop', 'wallElevation', 'heightStandardId']
 
 // projectDefaults key -> cabinet key(s)
 export const CARCASS_FIELDS = {
@@ -77,6 +87,7 @@ export function diffProjectDefaults(prev, next) {
     front: groupChanged(prev, next, FRONT_FIELDS),
     drawer: groupChanged(prev, next, DRAWER_FIELDS),
     baseHeight: !prev || norm(prev, 'baseHeight') !== norm(next, 'baseHeight'),
+    heights: !!next?.heightStandardId && (!prev || HEIGHT_FIELDS.some(k => norm(prev, k) !== norm(next, k))),
     ...simple,
   }
 }
@@ -109,12 +120,27 @@ export function planProjectDefaultsApply(prev, next, cabinets = [], { resetFront
 export function applyProjectDefaults(prev, next, cabinets = [], { resetFronts = false } = {}) {
   const diff = diffProjectDefaults(prev, next)
   const baseHeight = next?.baseHeight
+  // A changed height standard moves tall units still at the old tall height and
+  // re-hangs wall units still where the old rule put them; anything sized or
+  // hung by hand stays.
+  const oldStd = diff.heights && prev ? roomHeightStandard(prev, prev.baseHeight) : null
+  const newStd = diff.heights ? roomHeightStandard(next, baseHeight) : null
+  const keepsHeights = !!prev && sameHeights(roomHeightStandard(prev, prev.baseHeight), roomHeightStandard(next, baseHeight))
   return (cabinets || []).map(c => {
     const out = { ...c }
     if (baseHeight) {
       // Stamped on every cabinet so the 3D view derives the right leg height.
       out.baseHeight = baseHeight
       if (diff.baseHeight && c.category === 'base') out.height = baseHeight
+    }
+    if (next?.heightStandardId) {
+      const { drawerSmall, drawerBig, ...stamp } = cabinetHeightStamp(roomHeightStandard(next, baseHeight))
+      Object.assign(out, stamp)
+      // Drawer sizes change a drawer cabinet's default layout, so a room saved
+      // before height standards and re-confirmed with the same heights keeps the
+      // old 720/800 layouts on its cabinets.
+      if (c.drawerSmall || !keepsHeights) Object.assign(out, { drawerSmall, drawerBig })
+      if (oldStd && newStd) restampHeights(out, c, oldStd, newStd)
     }
     if (diff.carcass && !c.carcassOverridden) writeFields(out, next, CARCASS_FIELDS)
     if (resetFronts || (diff.front && !c.frontOverridden)) {
@@ -130,6 +156,23 @@ export function applyProjectDefaults(prev, next, cabinets = [], { resetFronts = 
     }
     return out
   })
+}
+
+const TALL_ACCESSORIES = ['Side Panel', 'Filler']
+function restampHeights(out, c, oldStd, newStd) {
+  const oldTall = oldStd.tall_height_mm, newTall = newStd.tall_height_mm
+  const elev = Number(c.elevation) || 0
+  if (oldTall !== newTall && Number(c.height) === oldTall && elev === 0
+      && (c.category === 'tall' || (c.category === 'accessories' && TALL_ACCESSORIES.includes(c.subtype)))) {
+    out.height = newTall
+  }
+  if (c.subtype === 'Top Panel' && elev === oldTall + oldStd.skirting_height_mm) {
+    out.elevation = newTall + newStd.skirting_height_mm
+  }
+  const isWallUnit = c.category === 'wall' || (c.wallHeight && c.category !== 'tall')
+  if (isWallUnit && c.subtype !== 'Top Panel' && elev === wallElevationFor(oldStd, c.height)) {
+    out.elevation = wallElevationFor(newStd, c.height)
+  }
 }
 
 // Backfill for rooms saved before the override flags existed: a cabinet whose

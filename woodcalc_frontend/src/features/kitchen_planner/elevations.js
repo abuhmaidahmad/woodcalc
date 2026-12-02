@@ -14,6 +14,7 @@ import {
 } from './formulaEngine';
 import { liftEntry, liftIsBiFold, liftSplit, biFoldHeights, pullOutEntry, pullOutMount } from './accessories';
 import { hasCountertop, countertopOverhang } from './countertopOverhang';
+import { legHeightFor } from './heights';
 
 const WALL_REACH_MM = 150;   // back edge this close to a wall's face counts as against it
 const ALIGN_TOL = 0.09;      // ~5 degrees
@@ -58,10 +59,6 @@ export function wallForCabinet(cab, walls) {
     if (gap < bestDist) { bestDist = gap; best = i; }
   });
   return best;
-}
-
-function legHeightFor(cab) {
-  return cab.baseHeight === 720 ? 150 : 80;
 }
 
 const isFloorUnit = (cab) => ['base', 'vanity', 'corner', 'tall'].includes(cab.category) || cab.subtype === 'Freestanding Dishwasher';
