@@ -185,3 +185,26 @@ class LayoutHeightStandardTests(TestCase):
         room.refresh_from_db()
         self.assertEqual(room.planner_data['baseHeight'], 740)
         self.assertEqual(room.planner_data['projectDefaults']['heightStandardId'], 'demadera')
+
+    def test_command_uses_the_target_rooms_own_preset(self):
+        from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS
+        from tenants.models import CompanySettings
+        company = Company.objects.create(name='E', slug='e')
+        CompanySettings.objects.update_or_create(company=company, defaults={'flags': {
+            'height_standards': [DEMADERA], 'default_height_standard': 'demadera'}})
+        client = Client.objects.create(tenant=company, name='C')
+        project = Project.objects.create(client=client, name='P')
+        h800 = BUILTIN_HEIGHT_STANDARDS[1]
+        room = Room.objects.create(project=project, name='Kitchen', planner_data={
+            'baseHeight': 800, 'projectDefaults': {'heightStandardId': 'h800', 'heightStandard': h800}})
+        call_command('import_layout', '--file', str(FIXTURE), '--tenant', 'e', '--room', str(room.pk),
+                     stdout=StringIO(), stderr=StringIO())
+        room.refresh_from_db()
+        self.assertEqual(room.planner_data['baseHeight'], 800)
+        self.assertEqual(room.planner_data['projectDefaults']['heightStandardId'], 'h800')
+        # A room with no preset of its own gets the company default.
+        bare = Room.objects.create(project=project, name='Bare', planner_data={'baseHeight': 720})
+        call_command('import_layout', '--file', str(FIXTURE), '--tenant', 'e', '--room', str(bare.pk),
+                     stdout=StringIO(), stderr=StringIO())
+        bare.refresh_from_db()
+        self.assertEqual(bare.planner_data['projectDefaults']['heightStandardId'], 'demadera')

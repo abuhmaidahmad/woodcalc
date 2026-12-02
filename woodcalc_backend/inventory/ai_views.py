@@ -6,7 +6,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from tenants.height_standards import default_height_standard, wall_elevation_mm
+from tenants.height_standards import clean_height_standards, default_height_standard, wall_elevation_mm
 from tenants.permissions import HasActiveCompany
 
 logger = logging.getLogger(__name__)
@@ -70,7 +70,13 @@ def build_system_prompt(std):
 
 
 def request_height_standard(request):
-    """The company's default height standard (built-in H720 when it has none saved)."""
+    """The room's own height standard when the planner sent a valid one, else the company default."""
+    room_standard = request.data.get('height_standard')
+    if isinstance(room_standard, dict):
+        try:
+            return clean_height_standards([room_standard])[0]
+        except ValueError:
+            pass
     return default_height_standard(request.company)
 
 PROPOSE_CABINET_TOOL = {

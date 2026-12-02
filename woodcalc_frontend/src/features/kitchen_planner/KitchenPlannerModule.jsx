@@ -1860,7 +1860,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
             )}
             {leftPanelMode === 'designerAgent' && baseHeight && projectDefaults && !readOnly ? (
               <div style={{ flex: 1, overflow: 'hidden' }}>
-                <DesignerAgentChat onAddCabinet={addCabinet} companySlug={publicCompanySlug} />
+                <DesignerAgentChat onAddCabinet={addCabinet} companySlug={publicCompanySlug} baseHeight={baseHeight} projectDefaults={projectDefaults} />
               </div>
             ) : (
             <CabinetCatalog

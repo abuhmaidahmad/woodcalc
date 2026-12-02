@@ -122,9 +122,9 @@ Answers confirmed by the product owner during implementation; they take preceden
    - Validation: whole mm; base 500–1000; skirting 0–250; tall 1500–3000; each wall height 150–1500; at least one wall height; default_wall_height_mm in the list; for top_line, wall_top_mm − height ≥ skirting + base; drawer_small_mm × 2 ≤ base; drawer_big_mm ≤ base; unique ids; default_height_standard must exist; owner/admin only.
 4. **Max 10** height standards per company.
 5. **Tall doors:** keep today's split rule. Only replace `config.baseHeight || 800` with the cabinet's own base height. Lower door = base height − Gola reduction (Demadera Gola: 740 − 30 = 710), upper door = tall − base − 3.
-6. **Import and AI:**
-   - crm/layout_import.py: replace BASE_HEIGHT = 720 and the height_to default 2220 with the company's default preset (base, skirting, tall, wall heights).
-   - inventory/ai_views.py prompt and the Designer Agent prompt: replace "height usually 720 or 800" with the company's default preset values (base, skirting, tall, wall heights, wall top line).
+6. **Import and AI** use the room's own preset (the one stamped on its projectDefaults), falling back to the company's default preset only when the room has none:
+   - crm/layout_import.py: replace BASE_HEIGHT = 720 and the height_to default 2220 with the target room's preset, else the company default (base, skirting, tall, wall heights).
+   - inventory/ai_views.py prompt and the Designer Agent prompt: replace "height usually 720 or 800" with the room's preset values, else the company default (base, skirting, tall, wall heights, wall top line).
 7. **Old saved rooms must not change:** skirting = `cab.skirtingHeight ?? (cab.baseHeight === 720 ? 150 : 80)`. All existing 720/800 tests must pass unchanged.
 
 ## 7. Tests

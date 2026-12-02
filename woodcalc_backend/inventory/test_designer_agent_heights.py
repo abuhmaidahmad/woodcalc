@@ -45,9 +45,13 @@ class DesignerAgentHeightSourceTests(TestCase):
     def test_company_default_when_the_room_sent_none(self):
         self.assertEqual(request_height_standard(self.request({}))['id'], 'demadera')
 
-    def test_uses_the_company_default_even_if_a_room_standard_is_sent(self):
+    def test_room_standard_when_valid(self):
         std = request_height_standard(self.request({'height_standard': BUILTIN_HEIGHT_STANDARDS[1]}))
-        self.assertEqual(std['id'], 'demadera')
+        self.assertEqual(std['id'], 'h800')
+
+    def test_invalid_room_standard_falls_back(self):
+        bad = {**DEMADERA, 'id': 'x', 'base_height_mm': 5}
+        self.assertEqual(request_height_standard(self.request({'height_standard': bad}))['id'], 'demadera')
 
     def test_company_without_standards_gets_h720(self):
         CompanySettings.objects.filter(company=self.company).update(flags={})

@@ -206,3 +206,16 @@ def project_height_fields(standard):
     else:
         out['wallElevation'] = standard['wall_elevation_mm']
     return out
+
+
+def room_height_standard(planner_data):
+    """The height standard a room was set up with (the snapshot the planner stamps on
+    projectDefaults.heightStandard), validated; None when the room has none."""
+    defaults = planner_data.get('projectDefaults') if isinstance(planner_data, dict) else None
+    snapshot = defaults.get('heightStandard') if isinstance(defaults, dict) else None
+    if not isinstance(snapshot, dict):
+        return None
+    try:
+        return clean_height_standards([snapshot])[0]
+    except ValueError:
+        return None
