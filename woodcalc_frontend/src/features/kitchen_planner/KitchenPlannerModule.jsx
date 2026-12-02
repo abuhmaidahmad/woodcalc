@@ -34,6 +34,7 @@ import { partNameAr } from './partNamesAr'
 import { applyProjectDefaults, backfillOverrideFlags } from './projectDefaultsApply'
 import OnboardingTour from '../../components/OnboardingTour'
 import configuratorSteps from '../../onboardingSteps/configurator'
+import { roomSkirtingHeight } from './heights'
 
 // Numeric dimension input that keeps its own local text while typing.
 // A plain controlled <input value={number}> fights the user: clearing the
@@ -1086,8 +1087,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   // even when the room is saved without opening the Proposal tab. Falls back to the
   // same defaults ProposalTab seeds a fresh proposal with.
   const skirtingByMaterial = useMemo(() => computeMasterCutList(cabinets, calculateCabinet).skirtingByMaterial, [cabinets])
-  const skirtingCab = cabinets.find(c => c.skirtingSides && c.skirtingSides.length > 0)
-  const skirtingHeight = ((skirtingCab && skirtingCab.baseHeight) || baseHeight) === 720 ? 150 : 80
+  // The skirting strip is as high as the legs under the skirted cabinets (heights.js).
+  const skirtingHeight = roomSkirtingHeight(cabinets, { baseHeight, projectDefaults })
   const grandTotal = useMemo(() => computeProposalTotals({
     cabinets,
     prices: proposalSettings?.prices,

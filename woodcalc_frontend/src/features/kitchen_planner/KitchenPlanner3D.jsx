@@ -32,6 +32,7 @@ import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
 import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut } from './accessories'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { legHeightFor } from './heights'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -1366,7 +1367,7 @@ function Backsplash3D({ seg, cabinets, countertopMat, countertopThickness, backs
   const cab = cabinets.find(c => c.id === seg.cabinetId)
   if (!cab) return null
 
-  const legHmm = cab.baseHeight === 720 ? 150 : cab.baseHeight === 800 ? 80 : 80
+  const legHmm = legHeightFor(cab)
   const legH = legHmm / 1000
   const H = cab.height / 1000
   const ctThickness = countertopThickness / 1000
@@ -1784,7 +1785,7 @@ function SkirtingCornerJoins({ cabinets, countertopMat }) {
         if (!a || !b) return null
         const matKey = a.skirtingMaterial || b.skirtingMaterial || 'match_countertop'
         const { color, roughness, metalness } = skirtingColorProps(matKey, countertopMat)
-        const legHmm = a.baseHeight === 720 ? 150 : a.baseHeight === 800 ? 80 : 80
+        const legHmm = legHeightFor(a)
         const legH = legHmm / 1000
         return (
           <mesh key={i} position={[j.x / 1000, legH / 2, j.y / 1000]} castShadow receiveShadow>
@@ -2639,10 +2640,10 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
   const x = cab.x / 1000
   const z = cab.y / 1000
   const rot = (cab.rotation || 0) * Math.PI / 180
-  // Leg height follows the project's base height setting (720mm -> 150mm legs, 800mm -> 80mm legs),
-  // matching formulaEngine.js chooseToeKickAndLegs(). cab.baseHeight is stamped on every cabinet
-  // (base AND tall) at creation/setup time, independent of the cabinet's own box height (cab.height).
-  const legHmm = cab.baseHeight === 720 ? 150 : cab.baseHeight === 800 ? 80 : 80
+  // Leg height is the cabinet's stamped skirtingHeight (from the room's height standard), or for
+  // older rooms the base-height rule (720mm -> 150mm legs, else 80mm) -- see heights.js, shared
+  // with formulaEngine.js chooseToeKickAndLegs(). Independent of the cabinet's own box height.
+  const legHmm = legHeightFor(cab)
   const legH = legHmm / 1000
   const legR = 0.008
 

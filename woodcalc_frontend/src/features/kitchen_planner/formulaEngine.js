@@ -4,6 +4,7 @@
 
 import { MACHINING_CONFIG } from './machining/config';
 import { accessoriesReplaceShelves, accessoriesReplaceHinges, liftEntry, liftIsBiFold, liftSplit, biFoldHeights, pullOutEntry, pullOutMount } from './accessories';
+import { legHeightFor } from './heights';
 
 const T = 18; // panel thickness mm
 // Standard HDF back panel thickness (mm). The company sets its back panel on
@@ -528,6 +529,8 @@ export function cabinetConfig(c) {
     drawerSystem: c.drawerSystem,
     drawerBoxConstruction: c.drawerBoxConstruction,
     baseHeight: c.baseHeight,
+    skirtingHeight: c.skirtingHeight,
+    heightStandardId: c.heightStandardId,
     openBoxMaterialSource: c.openBoxMaterialSource,
     shelfMaterial: c.shelfMaterial,
     shelfDouble: hasDoubleShelves(c),
@@ -705,20 +708,12 @@ export function resolveZonePreset(c) {
   return presets.find(p => p.id === DEFAULT_ZONE_PRESET_ID[c.subtype]) || presets[0];
 }
 
-function chooseToeKickAndLegs(height) {
-  let toeKickH, legH, preset;
-  if (Math.abs(height - 720) <= Math.abs(height - 800)) {
-    toeKickH = 150;
-    legH = 150;
-    preset = 'H720';
-  } else {
-    toeKickH = 80;
-    legH = 80;
-    preset = 'H800';
-  }
-  if (height === 720) { toeKickH = 150; legH = 150; preset = 'H720'; }
-  if (height === 800) { toeKickH = 80; legH = 80; preset = 'H800'; }
-  return { toeKickH, legH, preset };
+// The cabinet's own skirting/leg height (heights.js) -- no snapping to the
+// nearest preset, so a 740 base gets the same legs here as in the 3D view.
+function chooseToeKickAndLegs(config, height) {
+  const legH = legHeightFor({ skirtingHeight: config.skirtingHeight, baseHeight: config.baseHeight ?? height });
+  const preset = config.heightStandardId || (legH === 150 ? 'H720' : 'H800');
+  return { toeKickH: legH, legH, preset };
 }
 
 export const isOpenBox = (c) => c?.subtype === 'Open Shelf';
@@ -883,7 +878,7 @@ export function calculateCabinet(config) {
   // Wall and tall cabinets don't sit on the floor with a toe kick + legs
   const hasFloorBase = cabinetType === 'base';
   const { toeKickH, legH, preset } = hasFloorBase
-    ? chooseToeKickAndLegs(H)
+    ? chooseToeKickAndLegs(config, H)
     : { toeKickH: 0, legH: 0, preset: cabinetType === 'wall' ? 'WALL' : 'TALL' };
 
   const bottomW = round2(W - 2 * T);
