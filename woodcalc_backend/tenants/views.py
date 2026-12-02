@@ -12,6 +12,7 @@ from rest_framework.permissions import BasePermission, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
 
+from .height_standards import clean_height_standards, height_standards_for
 from .mixins import TenantScopedMixin
 from .models import FIELD_WORKER_ROLES, CompanyMembership, CompanySettings, SlidingDoorSettings
 from .permissions import (HasActiveCompany, HasActiveCompanyForFieldManager, can_manage_field_ops,
@@ -151,6 +152,8 @@ def _logo_url(request, company):
 def _settings_payload(company, settings, request=None):
     payload = {**_with_standard_materials(company, settings.flags), 'delivery_method': settings.delivery_method}
     payload['company_profile'] = _company_profile(company, settings.flags)
+    # Built-in H720/H800 presets when the company hasn't saved its own.
+    payload['height_standards'], payload['default_height_standard'] = height_standards_for(settings.flags)
     payload['logo_url'] = _logo_url(request, company) if request is not None else None
     return payload
 
@@ -162,6 +165,27 @@ def _apply_delivery_method(request, settings, value):
         return Response({'delivery_method': [f'Must be one of {CompanySettings.DeliveryMethod.values}.']},
                         status=status.HTTP_400_BAD_REQUEST)
     settings.delivery_method = value
+    return None
+
+
+def _apply_height_standards(settings, patch):
+    """Validates height_standards / default_height_standard in patch in place; a 400 Response on error."""
+    if 'height_standards' in patch:
+        try:
+            patch['height_standards'] = clean_height_standards(patch['height_standards'])
+        except ValueError as e:
+            return Response({'height_standards': [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
+        standards = patch['height_standards']
+    else:
+        standards, _ = height_standards_for(settings.flags)
+    ids = [s['id'] for s in standards]
+    if 'default_height_standard' in patch:
+        if patch['default_height_standard'] not in ids:
+            return Response({'default_height_standard': ['Must be the id of one of the height standards.']},
+                            status=status.HTTP_400_BAD_REQUEST)
+    elif settings.flags.get('default_height_standard') not in ids:
+        # The old default was deleted: the first preset becomes the default.
+        patch['default_height_standard'] = height_standards_for({'height_standards': standards})[1]
     return None
 
 
@@ -223,6 +247,11 @@ def company_settings(request):
                 patch['production_pricing'] = _clean_production_pricing(patch['production_pricing'])
             except ValueError as e:
                 return Response({'production_pricing': [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
+        if 'height_standards' in patch or 'default_height_standard' in patch:
+            _require_settings_admin(request, 'cabinet heights')
+            error = _apply_height_standards(settings, patch)
+            if error is not None:
+                return error
         if 'back_construction' in patch and patch['back_construction'] not in BACK_CONSTRUCTIONS:
             return Response(
                 {'back_construction': [f'Must be one of {list(BACK_CONSTRUCTIONS)}.']},
