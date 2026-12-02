@@ -3332,6 +3332,17 @@
     "window": "Window",
     "door": "Door",
     "mm": "All dimensions in mm",
-    "empty": "Add cabinets against your walls to see their elevations"
+    "empty": "Add cabinets against your walls to see their elevations",
+    "print": "🖨 Print / PDF",
+    "paperSize": "Paper size",
+    "sheetSize": "{{size}} landscape",
+    "popupBlocked": "Allow pop-ups to print",
+    "tbProject": "Project",
+    "tbCustomer": "Customer",
+    "tbDrawing": "Drawing",
+    "tbScale": "Scale",
+    "tbDate": "Date",
+    "tbRevision": "Revision",
+    "tbSheet": "Sheet {{n}} of {{total}}"
   }
 }
