@@ -182,3 +182,27 @@ def wall_elevation_mm(standard, height_mm):
     if standard.get('wall_mount') == 'top_line':
         return standard['wall_top_mm'] - height_mm
     return standard['wall_elevation_mm']
+
+
+def cabinet_height_stamp(standard):
+    """Fields stamped on every planner cabinet (heights.js cabinetHeightStamp)."""
+    return {
+        'baseHeight': standard['base_height_mm'],
+        'skirtingHeight': standard['skirting_height_mm'],
+        'tallHeight': standard['tall_height_mm'],
+        'heightStandardId': standard['id'],
+        'drawerSmall': standard['drawer_small_mm'],
+        'drawerBig': standard['drawer_big_mm'],
+    }
+
+
+def project_height_fields(standard):
+    """Fields stamped on a room's projectDefaults (heights.js projectHeightFields)."""
+    out = {k: v for k, v in cabinet_height_stamp(standard).items() if k not in ('drawerSmall', 'drawerBig')}
+    out['wallMount'] = standard.get('wall_mount') or 'fixed_bottom'
+    out['heightStandard'] = dict(standard)
+    if out['wallMount'] == 'top_line':
+        out['wallTop'] = standard['wall_top_mm']
+    else:
+        out['wallElevation'] = standard['wall_elevation_mm']
+    return out

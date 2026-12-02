@@ -6,6 +6,7 @@ from rest_framework import status
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from tenants.height_standards import clean_height_standards, default_height_standard, wall_elevation_mm
 from tenants.permissions import HasActiveCompany
 
 logger = logging.getLogger(__name__)
@@ -14,7 +15,7 @@ MODEL = 'claude-opus-5'
 
 VALID_CATEGORIES = ['base', 'wall', 'tall', 'vanity', 'corner', 'specialty', 'accessories']
 
-SYSTEM_PROMPT = """You are the Designer Agent inside WoodCalc, a Kitchen Planner tool used by \
+SYSTEM_PROMPT_TEMPLATE = """You are the Designer Agent inside WoodCalc, a Kitchen Planner tool used by \
 professional cabinet designers. A designer is describing a cabinet that doesn't exist in their \
 standard parts catalog — your job is to turn their plain-language description into a complete, \
 buildable cabinet definition.
@@ -25,7 +26,7 @@ never need to invent new geometry — just sensible dimensions and a category/su
 There are exactly six valid `category` values:
 - base: a floor-standing cabinet that sits under a countertop.
 - wall: an upper cabinet mounted on the wall above a worktop.
-- tall: a full-height housing for a pantry, oven, or fridge (~2220mm tall).
+- tall: a full-height housing for a pantry, oven, or fridge (~{tall}mm tall).
 - vanity: a bathroom cabinet, usually housing a sink.
 - corner: an L-shape, blind-corner, or diagonal corner unit.
 - specialty: anything freestanding or custom that doesn't fit the above — a TV unit, bar unit, \
@@ -33,11 +34,8 @@ coffee station, linen tower, etc.
 - (accessories also exists for fillers/panels/shelves/toe-kicks, but you should rarely need it — \
 prefer one of the six above for anything the designer is actually asking you to design.)
 
-Typical dimension ranges for context (mm):
-- Base cabinets: height usually 720 or 800mm, depth 560-600mm.
-- Wall cabinets: depth ~300mm, mounted so the bottom sits about 1470-1480mm above the floor.
-- Tall units: height ~2220mm, depth 560-600mm.
-- Vanities: height matches base height, depth ~500-550mm.
+This company's cabinet heights (mm). Heights are carcass heights, without the skirting/legs; use them unless the designer asks for something else:
+{heights}
 
 When a critical dimension is genuinely missing or ambiguous (e.g. the designer gave no width at \
 all, or the category is unclear), ask ONE short, plain-text clarifying question — do not call the \
@@ -45,6 +43,41 @@ tool in that turn. Otherwise, lean toward proposing something reasonable with sa
 than interrogating the designer over every field — a professional designer would rather see a \
 concrete proposal to tweak than answer a questionnaire. Once you have enough information, call the \
 propose_cabinet tool with a complete, sensible design."""
+
+
+def heights_prompt(std):
+    """The company's height standard as prompt lines (docs/cabinet-height-standards-spec.md)."""
+    base, skirting, tall = std['base_height_mm'], std['skirting_height_mm'], std['tall_height_mm']
+    walls = ', '.join(str(h) for h in std['wall_heights_mm'])
+    default_wall = std['default_wall_height_mm']
+    if std.get('wall_mount') == 'top_line':
+        top = std['wall_top_mm']
+        hang = (f'hung with their tops on one line {top}mm above the floor, so elevation = {top} - height '
+                f'(e.g. {default_wall} -> elevation {top - default_wall})')
+    else:
+        hang = f'hung with the bottom {wall_elevation_mm(std, default_wall)}mm above the floor (elevation)'
+    return '\n'.join([
+        f'- Base cabinets: height {base}mm on {skirting}mm legs/skirting (carcass top at {base + skirting}mm), depth 560-600mm.',
+        f'- Wall cabinets: depth ~300mm, heights {walls} (standard {default_wall}), {hang}.',
+        f'- Tall units: height {tall}mm (top at {tall + skirting}mm), depth 560-600mm.',
+        f'- Vanities: height matches the base height ({base}mm), depth ~500-550mm.',
+        f'- Drawer fronts: small {std["drawer_small_mm"]}mm, big {std["drawer_big_mm"]}mm.',
+    ])
+
+
+def build_system_prompt(std):
+    return SYSTEM_PROMPT_TEMPLATE.format(tall=std['tall_height_mm'], heights=heights_prompt(std))
+
+
+def request_height_standard(request):
+    """The room's own height standard when the planner sent a valid one, else the company default."""
+    room_standard = request.data.get('height_standard')
+    if isinstance(room_standard, dict):
+        try:
+            return clean_height_standards([room_standard])[0]
+        except ValueError:
+            pass
+    return default_height_standard(request.company)
 
 PROPOSE_CABINET_TOOL = {
     "name": "propose_cabinet",
@@ -96,13 +129,14 @@ class DesignerAgentChatView(APIView):
                 return Response({'error': 'Each message needs a role of "user" or "assistant" and string content.'}, status=status.HTTP_400_BAD_REQUEST)
             payload_messages.append({'role': role, 'content': content})
 
+        std = request_height_standard(request)
         client = anthropic.Anthropic(api_key=settings.ANTHROPIC_API_KEY)
 
         try:
             response = client.messages.create(
                 model=MODEL,
                 max_tokens=4096,
-                system=SYSTEM_PROMPT,
+                system=build_system_prompt(std),
                 tools=[PROPOSE_CABINET_TOOL],
                 messages=payload_messages,
             )
@@ -126,7 +160,7 @@ class DesignerAgentChatView(APIView):
         # enforced in the schema itself — clamping here is the only validation for
         # these fields, not defensive insurance on top of the schema.
         NUMERIC_RANGES = {
-            'width': (100, 3000), 'height': (100, 2500), 'depth': (100, 800),
+            'width': (100, 3000), 'height': (100, max(2500, std['tall_height_mm'])), 'depth': (100, 800),
             'door_count': (0, 4), 'shelves': (0, 10),
             'wall_height': (100, 2500), 'elevation': (0, 2500),
         }

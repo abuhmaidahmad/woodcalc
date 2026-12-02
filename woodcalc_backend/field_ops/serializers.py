@@ -10,7 +10,7 @@ from .snapshot import HARDWARE_KEYS, HARDWARE_SUMMARY_KEY, build_design_snapshot
 User = get_user_model()
 
 DESIGN_KEYS = (
-    "room_name", "room_type", "revision_number", "room", "base_height_mm", "wall_thickness_mm", "walls",
+    "room_name", "room_type", "revision_number", "room", "base_height_mm", "skirting_height_mm", "wall_thickness_mm", "walls",
     "elements", "cabinets", "appliances", "countertop", "finishes", HARDWARE_SUMMARY_KEY,
 )
 
