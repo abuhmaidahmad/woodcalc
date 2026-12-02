@@ -30,7 +30,7 @@ const LOW_POWER = typeof window !== 'undefined' && (
 )
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
-import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut } from './accessories'
+import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut, wasteBinEntry, sinkMatEntry, cutleryTrayEntry } from './accessories'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { legHeightFor, cabinetBaseHeight } from './heights'
 
@@ -419,7 +419,7 @@ function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, chi
   )
 }
 
-function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null, noBacking = false, renderInside = null }) {
+function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null, noBacking = false, renderInside = null, cutlery = false, wasteBin = false, cabW = null }) {
   const GAP = 0.002
   const PROUD = 0.020
   const DOOR_T = 0.019
@@ -457,9 +457,36 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
         <mesh position={[boxW / 2 - BT / 2, yc, zc]}><boxGeometry args={[BT, boxH, boxD]} />{mat}</mesh>
         <mesh position={[0, yc, zc - boxD / 2 + BT / 2]}><boxGeometry args={[boxW - 2 * BT, boxH, BT]} />{mat}</mesh>
         <mesh position={[0, yc - boxH / 2 + BT / 2, zc]}><boxGeometry args={[boxW - 2 * BT, BT, boxD]} />{mat}</mesh>
+        {(cutlery || wasteBin) && (() => {
+          // Inserts stand on the box floor, inside its sides and back.
+          const iw = boxW - 2 * BT - 0.004
+          const id = boxD - BT - 0.004
+          const floorY = yc - boxH / 2 + BT
+          const izc = zc + BT / 2
+          if (cutlery) {
+            return (
+              <group position={[0, floorY, izc]}>
+                <CutleryTray w={iw} d={id} boxW={boxW} />
+              </group>
+            )
+          }
+          const n = boxW > 0.5 ? 2 : 1
+          const gap = 0.01
+          const bw = (iw - gap * (n + 1)) / n
+          const bd = Math.min(id - 0.02, 0.45)
+          const bh = boxH - 0.01
+          return Array.from({ length: n }, (_, i) => (
+            <group key={i} position={[-iw / 2 + gap + bw / 2 + i * (bw + gap), floorY, izc + id / 2 - 0.01 - bd / 2]}>
+              <WasteBin w={bw} h={bh} d={bd} />
+            </group>
+          ))
+        })()}
       </group>
     )
   } : null
+  const renderDoorBin = wasteBin && hinge && hinge !== 'drawer' ? () => (
+    <DoorWasteBin cabW={cabW ?? doorW} D={D} panelW={panelW} panelH={panelH} doorBackZ={frontZ - DOOR_T} />
+  ) : null
 
   const front = (<>
       {texEntry ? (
@@ -520,7 +547,7 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
       )}
       {canOpen ? (
         <OpeningFront frontKey={frontKey} hinge={hinge} doorW={doorW} frontZ={frontZ}
-          slide={D * 0.65} renderInside={renderInside || renderDrawerBox}>
+          slide={D * 0.65} renderInside={renderInside || renderDrawerBox || renderDoorBin}>
           {front}
         </OpeningFront>
       ) : front}
@@ -878,6 +905,137 @@ function pullOutFor3D(cab) {
   return { bottle: isBottlePullOut(entry), tiers: pullOutTiers(entry), mount: pullOutMount(entry) }
 }
 
+// ---- Inserts (under-sink mat, waste bin, cutlery tray) ----
+// Each is one or two merged geometries, built from boxes. Origin: bottom
+// centre, front edge toward +z. Shown only with the fronts open.
+
+function mergedBoxes(boxes) {
+  const parts = boxes.map(([sx, sy, sz, x, y, z]) => {
+    const g = new THREE.BoxGeometry(Math.max(0.001, sx), Math.max(0.001, sy), Math.max(0.001, sz))
+    g.translate(x, y, z)
+    return g
+  })
+  const merged = mergeGeometries(parts)
+  parts.forEach(g => g.dispose())
+  return merged
+}
+
+function useMergedBoxes(build, deps) {
+  const geo = useMemo(() => mergedBoxes(build()), deps)
+  useEffect(() => () => geo.dispose(), [geo])
+  return geo
+}
+
+// Ribbed rubber mat on the carcass bottom panel: 6mm base, 3mm ribs every
+// ~25mm along the depth, 15mm lip on all four edges.
+function SinkMat({ W, D }) {
+  const T = 0.018
+  const w = Math.max(0.1, W - 2 * T - 0.004)
+  const d = Math.max(0.1, D - 0.04)
+  const geo = useMergedBoxes(() => {
+    const BASE = 0.006, LIP = 0.015, LIP_T = 0.006, RIB = 0.003
+    const boxes = [
+      [w, BASE, d, 0, BASE / 2, 0],
+      [w, LIP, LIP_T, 0, LIP / 2, d / 2 - LIP_T / 2],
+      [w, LIP, LIP_T, 0, LIP / 2, -d / 2 + LIP_T / 2],
+      [LIP_T, LIP, d, -w / 2 + LIP_T / 2, LIP / 2, 0],
+      [LIP_T, LIP, d, w / 2 - LIP_T / 2, LIP / 2, 0],
+    ]
+    const inner = d - 2 * LIP_T
+    const n = Math.max(2, Math.round(inner / 0.025))
+    for (let i = 1; i < n; i++) {
+      boxes.push([w - 2 * LIP_T, RIB, 0.004, 0, BASE + RIB / 2, -inner / 2 + inner * i / n])
+    }
+    return boxes
+  }, [w, d])
+  return (
+    <mesh geometry={geo} position={[0, T, -0.01]} receiveShadow>
+      <meshStandardMaterial color="#3a3d42" roughness={0.8} />
+    </mesh>
+  )
+}
+
+// Open plastic bin (3mm walls) with a black lid ring round its rim.
+function WasteBin({ w, h, d }) {
+  const body = useMergedBoxes(() => {
+    const t = 0.003
+    return [
+      [w, t, d, 0, t / 2, 0],
+      [w, h, t, 0, h / 2, d / 2 - t / 2],
+      [w, h, t, 0, h / 2, -d / 2 + t / 2],
+      [t, h, d, -w / 2 + t / 2, h / 2, 0],
+      [t, h, d, w / 2 - t / 2, h / 2, 0],
+    ]
+  }, [w, h, d])
+  const ring = useMergedBoxes(() => {
+    const r = 0.012, rh = 0.018, y = h - rh / 2 + 0.004
+    return [
+      [w + 0.006, rh, r, 0, y, d / 2 - r / 2 + 0.003],
+      [w + 0.006, rh, r, 0, y, -d / 2 + r / 2 - 0.003],
+      [r, rh, d, -w / 2 + r / 2 - 0.003, y, 0],
+      [r, rh, d, w / 2 - r / 2 + 0.003, y, 0],
+    ]
+  }, [w, h, d])
+  return (
+    <group>
+      <mesh geometry={body}><meshStandardMaterial color="#9aa0a6" roughness={0.55} side={THREE.DoubleSide} /></mesh>
+      <mesh geometry={ring}><meshStandardMaterial color="#111" roughness={0.6} /></mesh>
+    </group>
+  )
+}
+
+// Grey cutlery insert: base, rim, one divider across the back third and
+// lengthwise dividers in the front two thirds.
+function CutleryTray({ w, d, boxW = w, h = 0.05 }) {
+  const geo = useMergedBoxes(() => {
+    const t = 0.004
+    const boxes = [
+      [w, t, d, 0, t / 2, 0],
+      [w, h, t, 0, h / 2, d / 2 - t / 2],
+      [w, h, t, 0, h / 2, -d / 2 + t / 2],
+      [t, h, d, -w / 2 + t / 2, h / 2, 0],
+      [t, h, d, w / 2 - t / 2, h / 2, 0],
+      [w, h, t, 0, h / 2, -d / 2 + d / 3],
+    ]
+    const n = Math.min(6, Math.max(4, Math.round(boxW / 0.09)))
+    const len = d * 2 / 3
+    for (let i = 1; i <= n; i++) {
+      boxes.push([t, h * 0.9, len, -w / 2 + w * i / (n + 1), h * 0.45, d / 2 - len / 2])
+    }
+    return boxes
+  }, [w, d, h, boxW])
+  return (
+    <mesh geometry={geo}>
+      <meshStandardMaterial color="#c8c8c8" roughness={0.6} />
+    </mesh>
+  )
+}
+
+// Door-mounted bin, in the door's own frame (DoorPanel): hangs behind the door
+// 30mm above its bottom edge and swings with it.
+const DOOR_BIN_H = 0.4
+const DOOR_BIN_D = 0.28
+function DoorWasteBin({ cabW, D, panelW, panelH, doorBackZ }) {
+  const w = Math.max(0.12, Math.min(cabW - 0.08, 0.3, panelW - 0.04))
+  const h = Math.min(DOOR_BIN_H, panelH - 0.08)
+  const d = Math.max(0.15, Math.min(DOOR_BIN_D, D - 0.1))
+  const zc = doorBackZ - 0.012 - d / 2
+  return (
+    <group position={[0, -panelH / 2 + 0.03, zc]}>
+      <WasteBin w={w} h={h} d={d} />
+      {/* Mounting bracket between the bin and the back of the door. */}
+      <mesh position={[0, h * 0.75, d / 2 + 0.006]}>
+        <boxGeometry args={[w * 0.8, 0.03, 0.012]} />
+        <meshStandardMaterial color="#5f6368" metalness={0.5} roughness={0.4} />
+      </mesh>
+    </group>
+  )
+}
+
+function insertsFor3D(cab) {
+  return { wasteBin: !!wasteBinEntry(cab), cutlery: !!cutleryTrayEntry(cab) }
+}
+
 // The panel closing the blind section's front (formulaEngine's 'Blind panel'
 // and its stile). The closed cabinet's solid block stands in for it; once the
 // cabinet is opened and drawn as real panels it has to be drawn itself.
@@ -1127,7 +1285,7 @@ function doorHinge(i, count, singleSide = 'left') {
   return i % 2 === 0 ? 'left' : 'right'
 }
 
-function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null, pullOut = null }) {
+function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null, pullOut = null, inserts = null }) {
   const matProps = getMaterialProps(frontMaterial)
   const golaHex = GOLA_COLORS[golaColor] || GOLA_COLORS.black
   const effectiveDoorStyle = isWallCabinet ? 'Push' : doorStyle
@@ -1151,6 +1309,8 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
     const positions = isGolaDrawers ? golaLayout.positions : computeSimpleZoneLayout(H, zoneList)
     if (isGolaDrawers) golaLayout.channels.forEach((c) => drawerChannels.push(c))
     let drawerIdx = 0
+    // The cutlery tray goes in the top drawer, the waste bin in the bottom one.
+    const lastDrawerIdx = positions.filter(p => p.type !== 'door').length - 1
     positions.forEach((p, i) => {
       if (p.type === 'door') {
         const dw = W / zoneDoorCount
@@ -1180,6 +1340,8 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
             isWallCabinet={isWallCabinet}
             drawerIndex={drawerIdx}
             frontKey={`zd-${i}`} hinge="drawer"
+            cutlery={!!inserts?.cutlery && drawerIdx === 0}
+            wasteBin={!!inserts?.wasteBin && drawerIdx === lastDrawerIdx && !(inserts?.cutlery && drawerIdx === 0)}
           />
         )
         drawerIdx++
@@ -1274,6 +1436,9 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
           handlePosition={handlePosition || 'bottom'}
           isWallCabinet={isWallCabinet}
           frontKey={`d-${i}`}
+          // Door-mounted waste bin: on the (left) first door of a base cabinet.
+          wasteBin={!!inserts?.wasteBin && i === 0 && !isBlind && !isWallCabinet && !isTall}
+          cabW={W}
           // A blind door hinges on the stile beside the blind panel.
           hinge={isBlind ? (blindSide === 'left' ? 'left' : 'right') : doorHinge(i, numDoors, hingeSide)}
         />
@@ -2853,6 +3018,21 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         const po = pullOutFor3D(cab)
         return po && po.mount === 'door' ? <PullOutAssembly W={W} H={H} D={D} bottle={po.bottle} tiers={po.tiers} /> : null
       })()}
+      {showInterior && !isBlindCab && isBase && sinkMatEntry(cab) && <SinkMat W={W} D={D} />}
+      {showInterior && !isBlindCab && isBase && !isDrawers && cutleryTrayEntry(cab) && (() => {
+        // No drawers: the tray sits on the first shelf (else the floor), just inside the door.
+        const T = 0.018
+        const n = shelfCountFor(cab)
+        const shelfT = shelfThicknessFor(cab) / 1000
+        const y = n > 0 ? T + (H - 2 * T) / (n + 1) + shelfT / 2 : T + (sinkMatEntry(cab) ? 0.008 : 0)
+        const w = Math.max(0.1, W - 2 * T - 0.02)
+        const d = Math.max(0.15, Math.min(D - 0.08, 0.45))
+        return (
+          <group position={[0, y, D / 2 - 0.03 - d / 2]}>
+            <CutleryTray w={w} d={d} />
+          </group>
+        )
+      })()}
       {showInterior && isBlindCab && (
         <BlindFrontPanel W={W} H={H} D={D} blindSide={cab.blindSide || 'left'} color={carcassColor} matProps={carcassMatProps} />
       )}
@@ -2994,6 +3174,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
               niche={niche}
               lift={liftFor3D(cab)}
               pullOut={pullOutFor3D(cab)}
+              inserts={insertsFor3D(cab)}
             />
           )}
         </group>

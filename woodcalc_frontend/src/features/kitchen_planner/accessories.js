@@ -58,10 +58,21 @@ export function cabinetAccessoryKind(cab) {
   return cab.category || null;
 }
 
-// Whether the cabinet can take accessories at all. Callers also check
-// isCarcassCabinet (fillers, panels and appliances are not cabinets).
-export function acceptsAccessories(cab) {
-  if (!cab || NON_ACCESSORY_SUBTYPES.has(cab.subtype)) return false;
+// Drawer cabinets have no shelf space, but a drawer insert (waste bin, cutlery
+// tray) goes in a drawer box.
+const DRAWER_SUBTYPES = new Set(['Drawers', '2Drw+Door']);
+
+export function isDrawerInsert(spec) {
+  return isWasteBinSpec(spec) || isCutleryTraySpec(spec);
+}
+
+// Whether the cabinet can take accessories at all (with a spec: that one).
+// Callers also check isCarcassCabinet (fillers, panels and appliances are not
+// cabinets).
+export function acceptsAccessories(cab, spec = null) {
+  if (!cab) return false;
+  const drawerOk = DRAWER_SUBTYPES.has(cab.subtype) && (!spec || isDrawerInsert(spec));
+  if (NON_ACCESSORY_SUBTYPES.has(cab.subtype) && !drawerOk) return false;
   return ACCESSORY_CABINET_TYPES.includes(cabinetAccessoryKind(cab));
 }
 
@@ -73,7 +84,7 @@ export function checkAccessoryFit(cab, spec) {
   const W = Number(cab.width), H = Number(cab.height), D = Number(cab.depth);
   const kind = cabinetAccessoryKind(cab);
   const types = spec.compatible_cabinet_types || [];
-  if (!acceptsAccessories(cab) || (types.length && !types.includes(kind))) {
+  if (!acceptsAccessories(cab, spec) || (types.length && !types.includes(kind))) {
     reasons.push({ key: 'cabinetType', params: { types: types.join(', ') } });
   }
   const fixed = (spec.fixed_widths || []).map(Number).filter(Boolean);
@@ -200,6 +211,31 @@ export function pullOutMount(entry) {
   if (m === 'front' || m === 'door') return m;
   return isBottlePullOut(entry) ? 'front' : 'door';
 }
+
+// ---- Inserts (waste bin, under-sink mat, cutlery tray; base cabinets) ----
+// Matched on category first, then on the subtype key, so other companies'
+// entries with their own subtypes still render.
+
+function isWasteBinSpec(spec) {
+  return spec?.category === 'waste_bin' || subtypeKey(spec) === 'waste_bin';
+}
+
+function isCutleryTraySpec(spec) {
+  return spec?.category === 'cutlery_insert' || subtypeKey(spec) === 'cutlery_tray';
+}
+
+function isSinkMatSpec(spec) {
+  return !isWasteBinSpec(spec) && !isCutleryTraySpec(spec) && subtypeKey(spec) === 'under_sink_mat';
+}
+
+const baseEntry = (cab, match) => {
+  if (!cab || cabinetAccessoryKind(cab) !== 'base') return null;
+  return cabinetAccessories(cab).find(a => match(a.spec)) || null;
+};
+
+export const wasteBinEntry = (cab) => baseEntry(cab, isWasteBinSpec);
+export const sinkMatEntry = (cab) => baseEntry(cab, isSinkMatSpec);
+export const cutleryTrayEntry = (cab) => baseEntry(cab, isCutleryTraySpec);
 
 // Wire baskets are counted per basket: hardware lines and price multiply by
 // the number of baskets. Other accessories count per set.

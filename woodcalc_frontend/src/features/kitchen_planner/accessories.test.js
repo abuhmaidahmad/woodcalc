@@ -6,7 +6,7 @@ import {
   accessoryBomSummary, accessoryCost, acceptsAccessories, cabinetAccessoryKind,
   withAccessoryOptions, liftCeilingClash, liftFrontWeightKg, pickLiftMechanism,
   BLIND_SECTION_MM, blindDoorOpening, accessoryHand, cornerFittingEntry, cornerFittingKind,
-  pullOutEntry, pullOutMount, pullOutTiers,
+  pullOutEntry, pullOutMount, pullOutTiers, wasteBinEntry, sinkMatEntry, cutleryTrayEntry,
 } from './accessories'
 
 const STAY_LIFT = {
@@ -61,9 +61,42 @@ describe('checkAccessoryFit', () => {
   })
 
   it('refuses drawer, open and appliance cabinets', () => {
-    expect(acceptsAccessories(base({ subtype: 'Drawers' }))).toBe(false)
+    expect(acceptsAccessories(base({ subtype: 'Drawers' }), { category: 'pull_out_basket' })).toBe(false)
     expect(acceptsAccessories(wall({ subtype: 'Open Shelf' }))).toBe(false)
     expect(acceptsAccessories(base({ subtype: 'Sink' }))).toBe(true)
+  })
+})
+
+const BIN = { id: 6, name: 'Waste bin', sku: 'ACC-BIN-WASTE', category: 'waste_bin', subtype: 'waste_bin', compatible_cabinet_types: ['base'] }
+const MAT = { id: 7, name: 'Under-sink mat', sku: 'ACC-MAT-SINK', category: 'other', subtype: 'under_sink_mat', compatible_cabinet_types: ['base'] }
+const TRAY = { id: 8, name: 'Cutlery tray', sku: 'ACC-CUT-TRAY', category: 'cutlery_insert', subtype: 'cutlery_tray', compatible_cabinet_types: ['base'] }
+
+describe('inserts: waste bin, under-sink mat, cutlery tray', () => {
+  it('finds each insert on a base cabinet', () => {
+    const cab = withAcc(withAcc(base({ subtype: 'Sink' }), BIN), MAT)
+    expect(wasteBinEntry(cab).spec.sku).toBe('ACC-BIN-WASTE')
+    expect(sinkMatEntry(cab).spec.sku).toBe('ACC-MAT-SINK')
+    expect(cutleryTrayEntry(cab)).toBeNull()
+  })
+
+  it('matches on category, then on subtype', () => {
+    expect(wasteBinEntry(withAcc(base(), { ...BIN, subtype: 'twin_bin' }))).not.toBeNull()
+    expect(cutleryTrayEntry(withAcc(base(), { ...TRAY, subtype: 'oak_insert' }))).not.toBeNull()
+    expect(cutleryTrayEntry(withAcc(base(), { ...TRAY, category: 'other' }))).not.toBeNull()
+    expect(sinkMatEntry(withAcc(base(), { ...MAT, subtype: 'shelf_liner' }))).toBeNull()
+  })
+
+  it('only on base cabinets', () => {
+    expect(wasteBinEntry(withAcc(wall(), BIN))).toBeNull()
+  })
+
+  it('lets drawer cabinets take drawer inserts only', () => {
+    const drw = base({ subtype: 'Drawers' })
+    expect(acceptsAccessories(drw)).toBe(true)
+    expect(checkAccessoryFit(drw, BIN).ok).toBe(true)
+    expect(checkAccessoryFit(drw, TRAY).ok).toBe(true)
+    expect(checkAccessoryFit(drw, MAT).ok).toBe(false)
+    expect(checkAccessoryFit(drw, WIRE).ok).toBe(false)
   })
 })
 
