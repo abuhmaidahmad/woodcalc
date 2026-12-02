@@ -23,7 +23,9 @@ class SlidingDoorSettingsTests(TestCase):
 
     def test_defaults(self):
         data = self.api(self.staff).get(URL).json()
-        self.assertEqual({k: float(v) for k, v in data.items() if k != 'updated_at'}, {
+        styles = ('framed_door_price', 'framed_wide_door_price', 'split_door_price', 'split_wide_door_price', 'mirror_door_price', 'mirror_wide_door_price')
+        self.assertEqual({k: data[k] for k in styles}, dict.fromkeys(styles))
+        self.assertEqual({k: float(v) for k, v in data.items() if k != 'updated_at' and k not in styles}, {
             'max_door_width_mm': 1000, 'max_door_height_mm': 2750, 'standard_door_price': 60, 'wide_door_price': 70,
             'mirror_price_m2': 15, 'channel_width_mm': 80, 'cover_panel_thickness_mm': 18, 'cover_panel_height_mm': 100,
             'partition_tolerance_mm': 1, 'door_overlap_mm': 45,
@@ -48,3 +50,13 @@ class SlidingDoorSettingsTests(TestCase):
         self.assertEqual(api.patch(URL, {'standard_door_price': -1}, format='json').status_code, 400)
         self.assertEqual(api.patch(URL, {'door_overlap_mm': 1000}, format='json').status_code, 400)
         self.assertEqual(api.patch(URL, {'partition_tolerance_mm': 0}, format='json').status_code, 200)
+
+    def test_style_prices_are_optional(self):
+        api = self.api(self.owner)
+        res = api.patch(URL, {'mirror_door_price': '85.00', 'mirror_wide_door_price': 95}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual((float(res.json()['mirror_door_price']), float(res.json()['mirror_wide_door_price'])), (85, 95))
+        res = api.patch(URL, {'mirror_door_price': None}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertIsNone(res.json()['mirror_door_price'])
+        self.assertEqual(api.patch(URL, {'framed_door_price': -5}, format='json').status_code, 400)

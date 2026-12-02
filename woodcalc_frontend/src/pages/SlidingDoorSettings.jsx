@@ -12,8 +12,6 @@ const SLIDING_FIELDS = [
   { group: 'doors', key: 'max_door_width_mm', unit: 'mm' },
   { group: 'doors', key: 'max_door_height_mm', unit: 'mm' },
   { group: 'doors', key: 'door_overlap_mm', unit: 'mm' },
-  { group: 'prices', key: 'standard_door_price', unit: 'JD' },
-  { group: 'prices', key: 'wide_door_price', unit: 'JD' },
   { group: 'prices', key: 'mirror_price_m2', unit: 'JD/m²' },
   { group: 'channel', key: 'channel_width_mm', unit: 'mm' },
   { group: 'channel', key: 'cover_panel_thickness_mm', unit: 'mm' },
@@ -21,6 +19,14 @@ const SLIDING_FIELDS = [
   { group: 'channel', key: 'partition_tolerance_mm', unit: 'mm' },
 ]
 const GROUPS = ['doors', 'prices', 'channel']
+const STYLE_PRICES = [
+  { style: 'panel', std: 'standard_door_price', wide: 'wide_door_price' },
+  { style: 'framed', std: 'framed_door_price', wide: 'framed_wide_door_price' },
+  { style: 'split', std: 'split_door_price', wide: 'split_wide_door_price' },
+  { style: 'mirror', std: 'mirror_door_price', wide: 'mirror_wide_door_price' },
+]
+const OPTIONAL = new Set(STYLE_PRICES.slice(1).flatMap((p) => [p.std, p.wide]))
+const PRICE_KEYS = STYLE_PRICES.flatMap((p) => [p.std, p.wide])
 const n = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0)
 
 export default function SlidingDoorSettings() {
@@ -40,7 +46,8 @@ export default function SlidingDoorSettings() {
   const save = async () => {
     setSaving(true); setErrors({}); setMessage('')
     try {
-      const patch = Object.fromEntries(SLIDING_FIELDS.map(({ key }) => [key, form[key]]))
+      const keys = SLIDING_FIELDS.map(({ key }) => key).concat(PRICE_KEYS)
+      const patch = Object.fromEntries(keys.map((key) => [key, OPTIONAL.has(key) && (form[key] === '' || form[key] == null) ? null : form[key]]))
       setForm(await updateSlidingDoorSettings(patch))
       setMessage(t('slidingSettings.saved'))
     } catch (e) {
@@ -52,6 +59,15 @@ export default function SlidingDoorSettings() {
 
   const cut = form ? n(form.channel_width_mm) + n(form.partition_tolerance_mm) : 0
   const cutCover = form ? cut + n(form.cover_panel_thickness_mm) : 0
+  const field = (key, placeholder) => (
+    <>
+      <input type="number" min={0} step="0.01" disabled={!canEdit} value={form[key] ?? ''} placeholder={placeholder}
+        aria-label={key}
+        onChange={(e) => setForm((f) => ({ ...f, [key]: e.target.value }))}
+        style={{ width: '100%', boxSizing: 'border-box', padding: '8px 10px', border: `1.5px solid ${errors[key] ? '#c33' : '#E0DAD4'}`, borderRadius: 7, fontSize: 13, background: canEdit ? '#fff' : '#f5f2ed' }} />
+      {errors[key] && <span style={{ fontSize: 11, color: '#c33' }}>{[].concat(errors[key]).join(' ')}</span>}
+    </>
+  )
   const card = { background: '#fff', borderRadius: 12, padding: 20, boxShadow: '0 1px 4px rgba(0,0,0,0.06)', marginBottom: 16 }
 
   return (
@@ -75,6 +91,23 @@ export default function SlidingDoorSettings() {
             {GROUPS.map((g) => (
               <div key={g} style={card}>
                 <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 12, color: DARK }}>{t(`slidingSettings.group.${g}`)}</div>
+                {g === 'prices' && (
+                  <div style={{ marginBottom: 14 }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1.4fr) 1fr 1fr', gap: 8, alignItems: 'center' }}>
+                      <span style={{ fontSize: 11, color: '#666', fontWeight: 600 }}>{t('slidingSettings.style')}</span>
+                      <span style={{ fontSize: 11, color: '#666', fontWeight: 600 }}>{t('slidingSettings.standardDoor')} (JD)</span>
+                      <span style={{ fontSize: 11, color: '#666', fontWeight: 600 }}>{t('slidingSettings.wideDoor')} (JD)</span>
+                      {STYLE_PRICES.map((p) => (
+                        <React.Fragment key={p.style}>
+                          <span style={{ fontSize: 13, color: DARK, fontWeight: 600 }}>{t(`wardrobe.sliding.styles.${p.style}`)}</span>
+                          <div>{field(p.std, p.style === 'panel' ? undefined : t('slidingSettings.sameAsMelamine', { v: form.standard_door_price ?? '' }))}</div>
+                          <div>{field(p.wide, p.style === 'panel' ? undefined : t('slidingSettings.sameAsMelamine', { v: form.wide_door_price ?? '' }))}</div>
+                        </React.Fragment>
+                      ))}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#999', marginTop: 8 }}>{t('slidingSettings.stylePriceHint')}</div>
+                  </div>
+                )}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: 12 }}>
                   {SLIDING_FIELDS.filter((f) => f.group === g).map(({ key, unit }) => (
                     <label key={key} style={{ display: 'block' }}>

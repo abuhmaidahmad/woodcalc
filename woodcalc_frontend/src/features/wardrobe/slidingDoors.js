@@ -7,6 +7,15 @@ const num = (v, fallback = 0) => {
 }
 const r1 = (n) => Math.round(n * 10) / 10
 
+const STYLE_KEY = { framed: 'Framed', split: 'Split', mirror: 'Mirror' }
+
+export function boughtDoorPrice(style, wide, std) {
+  const base = wide ? 'slidingWideDoorPrice' : 'slidingDoorPrice'
+  const own = STYLE_KEY[style] ? std[base + STYLE_KEY[style]] : null
+  const n = own === null || own === undefined || own === '' ? NaN : Number(own)
+  return Number.isFinite(n) && n >= 0 ? n : num(std[base])
+}
+
 export function slidingSpec(design) {
   const sd = design?.slidingDoors && typeof design.slidingDoors === 'object' ? design.slidingDoors : {}
   return { ...sd, supply: SLIDING_SUPPLIES.includes(sd.supply) ? sd.supply : 'made' }

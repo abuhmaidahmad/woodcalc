@@ -3100,6 +3100,11 @@
     }
   },
   "slidingSettings": {
+    "stylePriceHint": "Prices for bought-in doors, per door. Leave a style blank to use the Melamine price. Mirror is added per m² below; set it to 0 if a style price already includes the mirror.",
+    "sameAsMelamine": "Melamine: {{v}}",
+    "wideDoor": "Wider than max",
+    "standardDoor": "Standard door",
+    "style": "Door style",
     "title": "Sliding doors",
     "subtitle": "Sizes and prices used for sliding wardrobe doors in every design. Saved for your company.",
     "cardDesc": "Door limits, bought-in door and mirror prices, the upper channel and the cover panel.",
