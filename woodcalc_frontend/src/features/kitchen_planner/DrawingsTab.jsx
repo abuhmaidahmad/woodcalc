@@ -4,13 +4,18 @@ import { elevationGroups } from './elevations'
 import ElevationDrawing from './ElevationDrawing'
 import FloorPlanDrawing from './FloorPlanDrawing'
 import { floorPlanModel } from './floorPlan'
+import { printDrawings, SHEETS } from './printDrawings'
+import { useCompanyBranding } from '../../api/companySettings'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
 
 // Drawings tab: one elevation per wall with cabinets, plus island runs.
-export default function DrawingsTab({ cabinets, walls, elements, room, countertopThickness }) {
-  const { t } = useTranslation()
+export default function DrawingsTab({ cabinets, walls, elements, room, countertopThickness, projectName, customer, revision }) {
+  const { t, language } = useTranslation()
+  const branding = useCompanyBranding()
+  const [sheet, setSheet] = useState('A3')
+  const [blocked, setBlocked] = useState(false)
   const groups = useMemo(() => elevationGroups({ cabinets, walls, elements, room }), [cabinets, walls, elements, room])
   const plan = useMemo(() => floorPlanModel({ cabinets, walls, elements, room }), [cabinets, walls, elements, room])
   const PLAN = 'plan'
@@ -21,6 +26,22 @@ export default function DrawingsTab({ cabinets, walls, elements, room, counterto
   const nameOf = (g) => (g.kind === 'wall' ? t('drawings.wallName', { n: g.wallIndex + 1 }) : t('drawings.islandName', { n: g.islandIndex + 1 }))
   const title = showPlan ? t('drawings.floorPlan') : nameOf(selected)
   const labels = { window: t('drawings.window'), door: t('drawings.door'), sill: t('drawings.sill') }
+
+  const onPrint = () => {
+    const ok = printDrawings({
+      plan, groups, countertopThickness, labels, nameOf, sheet, t,
+      dir: language === 'ar' ? 'rtl' : 'ltr',
+      meta: {
+        projectName,
+        customer: customer?.name || '',
+        revision: revision ? `R${revision}` : '',
+        date: new Date().toLocaleDateString(language === 'ar' ? 'ar' : 'en-GB', { day: 'numeric', month: 'short', year: 'numeric' }),
+        logoUrl: branding.logoUrl,
+        brandName: branding.profile?.name || '',
+      },
+    })
+    setBlocked(!ok)
+  }
 
   if (!cabinets.length || !groups.length) {
     return (
@@ -62,7 +83,16 @@ export default function DrawingsTab({ cabinets, walls, elements, room, counterto
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '10px 16px', borderBottom: '1px solid #E8E2DA', background: '#fff' }}>
           <div style={{ fontWeight: 700, color: DARK, fontSize: 14 }}>{title}</div>
           <div style={{ fontSize: 11, color: '#999' }}>{t('drawings.mm')}</div>
-          <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
+          <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, alignItems: 'center' }}>
+            {blocked && <span style={{ fontSize: 11, color: '#E74C3C' }}>{t('drawings.popupBlocked')}</span>}
+            <select value={sheet} onChange={e => setSheet(e.target.value)} title={t('drawings.paperSize')}
+              style={{ padding: '4px 6px', border: '1.5px solid #E0DAD4', borderRadius: 6, background: '#fff', fontSize: 12, fontWeight: 700, color: '#555' }}>
+              {Object.keys(SHEETS).map(k => <option key={k} value={k}>{t('drawings.sheetSize', { size: k })}</option>)}
+            </select>
+            <button onClick={onPrint}
+              style={{ padding: '4px 12px', border: 'none', borderRadius: 6, background: ACCENT, cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#fff', marginInlineEnd: 8 }}>
+              {t('drawings.print')}
+            </button>
             {[['−', () => setZoom(z => Math.max(0.5, z - 0.25))], ['100%', () => setZoom(1)], ['+', () => setZoom(z => Math.min(4, z + 0.25))]].map(([label, fn]) => (
               <button key={label} onClick={fn}
                 style={{ padding: '4px 10px', border: '1.5px solid #E0DAD4', borderRadius: 6, background: '#fff', cursor: 'pointer', fontSize: 12, fontWeight: 700, color: '#555' }}>

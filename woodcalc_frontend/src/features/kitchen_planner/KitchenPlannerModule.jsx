@@ -2634,7 +2634,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
 
 {tab === 'drawings' && (
   <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
-    <DrawingsTab cabinets={cabinets} walls={walls} elements={elements} room={room} countertopThickness={countertopThickness} />
+    <DrawingsTab cabinets={cabinets} walls={walls} elements={elements} room={room} countertopThickness={countertopThickness}
+      projectName={projectName} customer={proposalSettings?.customer || projectClient} revision={lock?.revisionNumber} />
   </div>
 )}
 
