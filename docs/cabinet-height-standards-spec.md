@@ -109,6 +109,24 @@ The fallback keeps every saved room rendering and pricing exactly as today. Repl
 - Field ops snapshot / installer view: add skirting_height_mm next to base_height_mm.
 - Elevation drawings: use the stamped heights.
 
+## Confirmed decisions
+
+Answers confirmed by the product owner during implementation; they take precedence where the sections above are less specific.
+
+1. **Built-in presets** (used when a company has none saved; must match today exactly):
+   - H720: base 720, skirting 150, tall 2220, walls [180, 360, 540, 720, 900, 1080], wall_mount "fixed_bottom", wall_elevation_mm 1470.
+   - H800: base 800, skirting 80, tall 2220, walls [200, 400, 600, 800, 1000, 1200], wall_mount "fixed_bottom", wall_elevation_mm 1480.
+2. **Drawers:** H720 = 180 / 360, H800 = 200 / 400, Demadera (740) = 185 / 370. New presets default to base/4 and base/2, editable. A door zone = base minus the drawers above it (Demadera: 185 + 555).
+3. **Shape:** CompanySettings.flags.height_standards (as in section 1), plus default_height_standard = a preset id.
+   - top_line: each wall unit's elevation = wall_top_mm − its height (1080 → 1470, 360 → 2190, 1260 → 1290). wall_top_mm defaults to skirting + tall.
+   - Validation: whole mm; base 500–1000; skirting 0–250; tall 1500–3000; each wall height 150–1500; at least one wall height; default_wall_height_mm in the list; for top_line, wall_top_mm − height ≥ skirting + base; drawer_small_mm × 2 ≤ base; drawer_big_mm ≤ base; unique ids; default_height_standard must exist; owner/admin only.
+4. **Max 10** height standards per company.
+5. **Tall doors:** keep today's split rule. Only replace `config.baseHeight || 800` with the cabinet's own base height. Lower door = base height − Gola reduction (Demadera Gola: 740 − 30 = 710), upper door = tall − base − 3.
+6. **Import and AI:**
+   - crm/layout_import.py: replace BASE_HEIGHT = 720 and the height_to default 2220 with the company's default preset (base, skirting, tall, wall heights).
+   - inventory/ai_views.py prompt and the Designer Agent prompt: replace "height usually 720 or 800" with the company's default preset values (base, skirting, tall, wall heights, wall top line).
+7. **Old saved rooms must not change:** skirting = `cab.skirtingHeight ?? (cab.baseHeight === 720 ? 150 : 80)`. All existing 720/800 tests must pass unchanged.
+
 ## 7. Tests
 
 - All existing 720/800 tests pass unchanged.

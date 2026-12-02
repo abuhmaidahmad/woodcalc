@@ -1,7 +1,7 @@
 import math
 import re
 
-from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS, cabinet_height_stamp, project_height_fields
+from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS, cabinet_height_stamp, project_height_fields, wall_elevation_mm
 
 SCALE = 0.16
 WALL_THICKNESS = 120
@@ -400,8 +400,9 @@ class Converter:
         code = u.get('code', t)
         w = self.wall(u['wall'])
         d = u.get('depth', self.defaults.get('depth', 350))
-        bottom = u.get('bottom', self.defaults.get('bottom', 1500))
-        body = u.get('body', self.defaults.get('body', 900))
+        # Unset in the layout: the preset's default wall height, hung per its wall_mount.
+        body = u.get('body', self.defaults.get('body', self.standard['default_wall_height_mm']))
+        bottom = u.get('bottom', self.defaults.get('bottom', wall_elevation_mm(self.standard, body)))
         top = u.get('top_box', self.defaults.get('top_box', 0))
         frm, width, facing = u['from'], u['width'], u.get('facing')
         if t == 'wall_unit':

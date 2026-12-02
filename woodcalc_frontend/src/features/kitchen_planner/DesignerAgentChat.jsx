@@ -1,7 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react'
 import { authFetch, withCompanyParam } from '../../api/auth'
 import { useTranslation } from '../../i18n/LanguageContext'
-import { roomHeightStandard } from './heights'
 
 const API_URL = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
 const ACCENT = '#C8902A'
@@ -39,7 +38,7 @@ function ProposalCard({ proposal, onAdd, onSave, saveState }) {
 // Memoized so this doesn't re-render on every cabinet drag frame elsewhere in
 // the planner (its props are stable across those); see the equivalent note on
 // CabinetCatalog.
-function DesignerAgentChat({ onAddCabinet, companySlug, baseHeight, projectDefaults }) {
+function DesignerAgentChat({ onAddCabinet, companySlug }) {
   const { t } = useTranslation()
   const [entries, setEntries] = useState([])       // [{role, content, proposal?, saveState?}]
   const [input, setInput] = useState('')
@@ -63,8 +62,7 @@ function DesignerAgentChat({ onAddCabinet, companySlug, baseHeight, projectDefau
     try {
       const res = await authFetch(withCompanyParam(API_URL + '/api/inventory/designer-agent/chat/', companySlug), {
         method: 'POST',
-        // The room's heights, so the agent sizes to this room's height standard.
-        body: JSON.stringify({ messages: nextEntries.map(e => ({ role: e.role, content: e.content })), height_standard: roomHeightStandard(projectDefaults, baseHeight) }),
+        body: JSON.stringify({ messages: nextEntries.map(e => ({ role: e.role, content: e.content })) }),
       })
       if (res.status === 503) {
         setNotConfigured(true)

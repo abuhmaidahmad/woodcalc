@@ -159,6 +159,19 @@ class LayoutHeightStandardTests(TestCase):
         self.assertEqual((pd['heightStandardId'], pd['wallMount'], pd['wallTop']), ('demadera', 'top_line', 2550))
         self.assertEqual(pd['heightStandard'], DEMADERA)
 
+    def test_wall_units_without_layout_defaults_follow_the_preset(self):
+        layout = load_fixture()
+        layout.pop('wall_unit_defaults', None)
+        for u in layout.get('wall_units', []):
+            u.pop('bottom', None)
+            u.pop('body', None)
+        data, _ = layout_to_planner_data(layout, standard=DEMADERA)
+        ua1 = next(c for c in data['cabinets'] if c['importCode'] == 'UA1')
+        self.assertEqual((ua1['height'], ua1['elevation']), (1080, 1470))
+        data, _ = layout_to_planner_data(layout)
+        ua1 = next(c for c in data['cabinets'] if c['importCode'] == 'UA1')
+        self.assertEqual((ua1['height'], ua1['elevation']), (720, 1470))
+
     def test_command_uses_the_company_default(self):
         from tenants.models import CompanySettings
         company = Company.objects.create(name='D', slug='d')
