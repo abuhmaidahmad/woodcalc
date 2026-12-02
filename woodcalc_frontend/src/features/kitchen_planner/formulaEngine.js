@@ -4,7 +4,7 @@
 
 import { MACHINING_CONFIG } from './machining/config';
 import { accessoriesReplaceShelves, accessoriesReplaceHinges, liftEntry, liftIsBiFold, liftSplit, biFoldHeights, pullOutEntry, pullOutMount } from './accessories';
-import { legHeightFor } from './heights';
+import { legHeightFor, cabinetBaseHeight, cabinetDrawerSizes } from './heights';
 
 const T = 18; // panel thickness mm
 // Standard HDF back panel thickness (mm). The company sets its back panel on
@@ -531,6 +531,8 @@ export function cabinetConfig(c) {
     baseHeight: c.baseHeight,
     skirtingHeight: c.skirtingHeight,
     heightStandardId: c.heightStandardId,
+    drawerSmall: c.drawerSmall,
+    drawerBig: c.drawerBig,
     openBoxMaterialSource: c.openBoxMaterialSource,
     shelfMaterial: c.shelfMaterial,
     shelfDouble: hasDoubleShelves(c),
@@ -619,13 +621,27 @@ export function getHingeCount(doorHeight) {
 // disagree on what a given layout actually looks like. Zones are listed TOP-to-
 // BOTTOM (zones[0] is the topmost front) -- e.g. '2_small_1_door' puts 2 drawers
 // above 1 door, matching the "2Drw+Door" subtype's own name/real cabinet convention.
-export function buildZonePresets(height) {
-  const h = height >= 780 ? 800 : 720;
-  const small = h === 800 ? 200 : 180;
-  const big = h === 800 ? 400 : 360;
+//
+// buildZonePresets({ height, drawerSmall, drawerBig }) uses the room's height
+// standard: drawers at its small/big sizes, the full-height drawer and the door
+// zones filling the rest of the real height (Demadera 740: 4 x 185, 2 x 370,
+// 185 + 555, 2 x 185 + 370). A plain number is a cabinet placed before height
+// standards and keeps the old snap to H720 (180/360) or H800 (200/400).
+export function buildZonePresets(spec) {
+  let h, small, big;
+  if (spec && typeof spec === 'object' && spec.drawerSmall > 0 && spec.drawerBig > 0) {
+    h = Number(spec.height) || 0;
+    small = Number(spec.drawerSmall);
+    big = Number(spec.drawerBig);
+  } else {
+    const height = spec && typeof spec === 'object' ? spec.height : spec;
+    h = height >= 780 ? 800 : 720;
+    small = h === 800 ? 200 : 180;
+    big = h === 800 ? 400 : 360;
+  }
   const huge = h;
-  const doorBig = h === 800 ? 600 : 540;
-  const doorSmall = big;
+  const doorBig = h - small;
+  const doorSmall = h - 2 * small;
 
   return [
     { id: '1_big_drawer', labelKey: 'zonePresetPicker.preset1BigDrawer', zones: [{ type: 'drawer', h: huge }] },
@@ -701,10 +717,17 @@ const DEFAULT_ZONE_PRESET_ID = { Drawers: '4_drawers', '2Drw+Door': '2_small_1_d
 // Resolves a cabinet's actual interior layout: whatever the user picked, or a
 // sensible per-subtype default for cabinets placed before this feature existed
 // (or that were never touched in the picker). Returns null for non-drawer subtypes.
+// What buildZonePresets needs for a cabinet: its own height and, when it was
+// placed under a height standard, that standard's drawer sizes.
+export function zonePresetSpec(c) {
+  const sizes = cabinetDrawerSizes(c);
+  return sizes ? { height: c.height, ...sizes } : c.height;
+}
+
 export function resolveZonePreset(c) {
   if (!['Drawers', '2Drw+Door'].includes(c.subtype)) return null;
   if (c.zonePreset && Array.isArray(c.zonePreset.zones) && c.zonePreset.zones.length > 0) return c.zonePreset;
-  const presets = buildZonePresets(c.height);
+  const presets = buildZonePresets(zonePresetSpec(c));
   return presets.find(p => p.id === DEFAULT_ZONE_PRESET_ID[c.subtype]) || presets[0];
 }
 
@@ -1236,7 +1259,7 @@ export function calculateCabinet(config) {
   } else if (isTallSplit) {
     // Tall Gola: C-channel at base-cabinet-top level splits into lower + upper door.
     // Lower door is cut-identical to a base cabinet Gola door so fronts align.
-    const bh = config.baseHeight || 800;
+    const bh = cabinetBaseHeight(config);
     const lowerH = round2(bh - GOLA_FRONT_REDUCTION_MM); // 770 (H800) / 690 (H720) — aligns with base run
     const upperH = round2(H - bh - 3);    // e.g. 2220 tall H800 -> 1417; 2000 -> 1197
     doorWidths.forEach((dw) => {
@@ -1301,7 +1324,7 @@ export function calculateCabinet(config) {
     // LEGRABOX-style height class is a fact of each drawer's own face height, not
     // of its position in the stack. 'small' is this cabinet's own height-tier
     // threshold (matches buildZonePresets' own small/big split).
-    const smallZoneH = H >= 780 ? 200 : 180;
+    const smallZoneH = config.drawerSmall > 0 ? config.drawerSmall : (H >= 780 ? 200 : 180);
     zoneList.forEach((zone, zoneIdx) => {
       // Every front in a Gola stack sits behind whatever's milled above it (25mm
       // channel, or none at all when golaNeedsChannelAbove skips it) plus the

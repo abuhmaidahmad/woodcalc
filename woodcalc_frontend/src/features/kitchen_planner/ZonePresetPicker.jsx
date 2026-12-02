@@ -21,10 +21,12 @@ function ZoneVisual({ zones, scale = 0.16 }) {
   )
 }
 
-export default function ZonePresetPicker({ height = 720, width = 600, selected, onChange }) {
+// spec: what formulaEngine's zonePresetSpec(cabinet) returns -- the cabinet's
+// height plus its height standard's drawer sizes, or a bare height for
+// cabinets placed before height standards (old 720/800 presets).
+export default function ZonePresetPicker({ spec = 720, width = 600, selected, onChange }) {
   const { t } = useTranslation()
-  const h = height >= 780 ? 800 : 720
-  let presets = buildZonePresets(h)
+  let presets = buildZonePresets(spec)
 
   // Only show 2-door variant for wide enough cabinets (>= 700mm), hide it otherwise
   presets = presets.filter(p => p.doorCount !== 2 || width >= 700)

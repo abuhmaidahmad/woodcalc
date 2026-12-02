@@ -32,7 +32,7 @@ import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
 import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut } from './accessories'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
-import { legHeightFor } from './heights'
+import { legHeightFor, cabinetBaseHeight } from './heights'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -1003,7 +1003,7 @@ function NotchedSidePanel({ H, D, T = 0.018, x, notches = [], color, matProps = 
 // so the L/C profiles sit inside a real milled shadow gap.
 function GolaCarcass({ W, H, D, color, matProps = {}, isDrawers, baseHeight, zones, isTall, isSink }) {
   const T = 0.018
-  const baseH = (baseHeight || 800) / 1000
+  const baseH = cabinetBaseHeight({ baseHeight }) / 1000
   // Tall units: no top notch — a C-notch at base-cabinet-top level keeps the
   // horizontal Gola line continuous around the kitchen (Richelieu art.1004).
   const notches = isTall
@@ -1231,7 +1231,7 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
   } else if (isTall && splitEnabled) {
     // Tall units: lower + upper door split at base-cabinet-top level (all styles). Excludes broom/linen units, which use one continuous door.
     const isGolaTall = effectiveDoorStyle === 'Gola'
-    const baseH = (baseHeight || 800) / 1000
+    const baseH = cabinetBaseHeight({ baseHeight }) / 1000
     const GAP = 0.003
     const yChan = baseH - H / 2
     const lowerH = isGolaTall ? baseH - GOLA_FRONT_DROP - GAP : baseH - GAP
@@ -2002,7 +2002,7 @@ function OvenTowerAppliance({ W, H, D, isDouble, shelves = { lower: 0, upper: 0 
   const edgeGap = 0.003
   const ovenW = W - edgeGap * 2
   const ovenH = 0.595
-  const baseH = (baseHeight || 800) / 1000
+  const baseH = cabinetBaseHeight({ baseHeight }) / 1000
   const stripT = 0.018
   const doorZ0 = D / 2 + stripT + 0.002
   const doorZ1 = D / 2 + stripT + 0.0335
@@ -2901,7 +2901,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         // hasPantryFixedPanel); its front edge is banded in front color and shows
         // through the door gap. Gola units sit it behind the C-channel notch.
         const T = 0.018
-        const baseH = (cab.baseHeight || 800) / 1000
+        const baseH = cabinetBaseHeight(cab) / 1000
         const frontZ = D / 2 - (doorStyle === 'Gola' ? GOLA_NOTCH_DEPTH : 0) + 0.0005
         const depth = D - 0.030
         return (

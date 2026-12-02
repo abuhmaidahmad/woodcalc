@@ -6,6 +6,7 @@ import { listFeedback } from '../api/feedback'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from '../i18n/LanguageContext'
 import TeamCard from '../components/TeamCard'
+import CabinetHeightsCard from '../components/CabinetHeightsCard'
 import CabinetTemplateApprovalQueue from '../components/CabinetTemplateApprovalQueue'
 import { ONBOARDING_MODULES } from '../onboardingSteps'
 import { getCompanySettings, updateCompanySettings, uploadCompanyLogo, deleteCompanyLogo } from '../api/companySettings'
@@ -664,6 +665,7 @@ export default function Settings() {
           )}
         </div>
 
+        <CabinetHeightsCard />
         <ManufacturingStandardsCard />
         <SlidingDoorsCard />
         <ShareCatalogCard />
