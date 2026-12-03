@@ -28,6 +28,41 @@ const LOW_POWER = typeof window !== 'undefined' && (
   !!window.matchMedia?.('(pointer: coarse)').matches ||
   (navigator.hardwareConcurrency || 8) <= 4
 )
+
+const QUALITY_KEY = 'kp3d.quality'
+const QUALITIES = ['low', 'standard', 'realistic']
+const WEAK_GPU = /swiftshader|llvmpipe|softpipe|mali-[234]\d{2}|mali-t[4-7]|adreno \(tm\) [2-5]\d{2}|powervr sgx|intel\(r\) hd graphics( [2-5]\d{3})?$|gma \d/i
+
+function storedQuality() {
+  try {
+    const v = localStorage.getItem(QUALITY_KEY)
+    return QUALITIES.includes(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+function defaultQuality() {
+  if (LOW_POWER || (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 4)) return 'low'
+  return 'standard'
+}
+
+function weakGpu(gl) {
+  try {
+    const ctx = gl.getContext()
+    const ext = ctx.getExtension('WEBGL_debug_renderer_info')
+    const name = ext ? ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER)
+    return WEAK_GPU.test(String(name || ''))
+  } catch {
+    return false
+  }
+}
+
+const QUALITY_SETTINGS = {
+  low:       { ao: false, msaa: 0, dpr: [1, 1],    shadows: false, halfRes: true,  aoSamples: 16, denoiseSamples: 4 },
+  standard:  { ao: true,  msaa: LOW_POWER ? 0 : 4, dpr: LOW_POWER ? [1, 1.25] : [1, 1.5], shadows: true, halfRes: true, aoSamples: 16, denoiseSamples: 4 },
+  realistic: { ao: true,  msaa: 4, dpr: [1, 2],    shadows: true,  halfRes: false, aoSamples: 32, denoiseSamples: 8 },
+}
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
 import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut, wasteBinEntry, sinkMatEntry, cutleryTrayEntry } from './accessories'
@@ -3432,6 +3467,34 @@ class EnvFallback extends React.Component {
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
+function WorkingMode({ aoPass, aoWanted }) {
+  const controls = useThree(state => state.controls)
+  const invalidate = useThree(state => state.invalidate)
+  useEffect(() => {
+    if (!controls) return
+    let timer = null
+    const start = () => {
+      clearTimeout(timer)
+      if (aoPass.current) aoPass.current.enabled = false
+    }
+    const end = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (aoPass.current) aoPass.current.enabled = aoWanted
+        invalidate()
+      }, 250)
+    }
+    controls.addEventListener('start', start)
+    controls.addEventListener('end', end)
+    return () => {
+      clearTimeout(timer)
+      controls.removeEventListener('start', start)
+      controls.removeEventListener('end', end)
+    }
+  }, [controls, aoPass, aoWanted, invalidate])
+  return null
+}
+
 function RedrawOnActivate({ active }) {
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
@@ -3450,7 +3513,7 @@ function RedrawOnActivate({ active }) {
 // what happens while orbiting/zooming. Disabling autoUpdate and only
 // flagging needsUpdate when the shadow-casting geometry itself changes cuts
 // that from "every frame" down to "once, when it actually needs to."
-function ShadowMapOnDemand({ cabinets, walls, stairs, room }) {
+function ShadowMapOnDemand({ cabinets, walls, stairs, room, quality }) {
   const gl = useThree(state => state.gl)
   const invalidate = useThree(state => state.invalidate)
   const settled = useSettled(useMemo(() => ({ cabinets, walls, stairs, room }), [cabinets, walls, stairs, room]))
@@ -3460,7 +3523,7 @@ function ShadowMapOnDemand({ cabinets, walls, stairs, room }) {
   useEffect(() => {
     gl.shadowMap.needsUpdate = true
     invalidate()
-  }, [gl, settled, invalidate])
+  }, [gl, settled, quality, invalidate])
   return null
 }
 
@@ -3539,25 +3602,33 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
     setOpenCabs([])
     document.body.style.cursor = ''
   }
+  const userQuality = useRef(storedQuality())
+  const [quality, setQualityState] = useState(() => userQuality.current || defaultQuality())
+  const setQuality = useCallback((q) => {
+    userQuality.current = q
+    setQualityState(q)
+    try { localStorage.setItem(QUALITY_KEY, q) } catch { void 0 }
+  }, [])
+  const qs = QUALITY_SETTINGS[quality]
   // Open fronts mode renders at 1x resolution without ambient occlusion, so the
   // extra panels of opened cabinets don't slow the view down.
-  const lowRes = LOW_POWER || openMode
+  const aoWanted = qs.ao && !openMode
   const aoPass = useRef(null)
-  const lowResRef = useRef(lowRes)
-  lowResRef.current = lowRes
+  const aoWantedRef = useRef(aoWanted)
+  aoWantedRef.current = aoWanted
   useEffect(() => {
-    if (aoPass.current) aoPass.current.enabled = !lowRes
-  }, [lowRes])
+    if (aoPass.current) aoPass.current.enabled = aoWanted
+  }, [aoWanted])
   const setAoPass = useCallback((pass) => {
     aoPass.current = pass
-    if (pass) pass.enabled = !lowResRef.current
+    if (pass) pass.enabled = aoWantedRef.current
   }, [])
   const effects = useMemo(() => (
-    <EffectComposer multisampling={LOW_POWER ? 0 : 4}>
-      <N8AO ref={setAoPass} aoRadius={0.35} distanceFalloff={1.0} intensity={2.2} aoSamples={16} denoiseSamples={4} denoiseRadius={12} color="#0a0603" halfRes />
+    <EffectComposer multisampling={qs.msaa}>
+      <N8AO ref={setAoPass} aoRadius={0.35} distanceFalloff={1.0} intensity={2.2} aoSamples={qs.aoSamples} denoiseSamples={qs.denoiseSamples} denoiseRadius={12} color="#0a0603" halfRes={qs.halfRes} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
-  ), [])
+  ), [qs, setAoPass])
   const contactShadows = useMemo(() => (
     <ContactShadows
       name={settledShadowFingerprint}
@@ -3587,6 +3658,17 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
           fontWeight:600,fontSize:13,cursor:'pointer',fontFamily:'Inter, sans-serif'}}>
         {openMode ? t('kitchenPlannerModule.openFrontsOn') : t('kitchenPlannerModule.openFronts')}
       </button>
+      <div role="group" aria-label={t('kitchenPlannerModule.quality3d')}
+        style={{position:'absolute',top:12,left:12,zIndex:2,display:'flex',borderRadius:8,overflow:'hidden',border:'1px solid #ccc',
+          background:'rgba(255,255,255,0.92)',fontFamily:'Inter, sans-serif'}}>
+        {QUALITIES.map(q => (
+          <button key={q} type="button" onClick={() => setQuality(q)} aria-pressed={quality === q}
+            style={{padding:'8px 12px',border:'none',fontSize:13,fontWeight:600,cursor:'pointer',
+              background: quality === q ? '#C8902A' : 'transparent', color: quality === q ? '#fff' : '#1A1A1A'}}>
+            {t(`kitchenPlannerModule.quality${q[0].toUpperCase()}${q.slice(1)}`)}
+          </button>
+        ))}
+      </div>
       {openMode && (
         <div style={{position:'absolute',top:54,right:12,zIndex:2,padding:'6px 10px',borderRadius:8,
           background:'rgba(255,255,255,0.92)',color:'#555',fontSize:12,maxWidth:240,fontFamily:'Inter, sans-serif'}}>
@@ -3594,8 +3676,11 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         </div>
       )}
       <Canvas shadows="percentage"
-        dpr={openMode ? 1 : LOW_POWER ? [1, 1.25] : [1, 1.5]}
-        onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setContextLost(true) })}
+        dpr={openMode ? 1 : qs.dpr}
+        onCreated={({ gl }) => {
+          gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setContextLost(true) })
+          if (!userQuality.current && weakGpu(gl)) setQualityState('low')
+        }}
         frameloop={active ? 'demand' : 'never'}
         camera={{position:[cx+span*0.8,span*1.2,cz+span*1.8],fov:45}}
         // The postprocessing pipeline below (EffectComposer with
@@ -3613,10 +3698,11 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         // orbit gesture was the "lags then catches up" stutter here; this
         // is the standard react-three-fiber pattern for that, not a
         // one-off hack.
-        performance={{ min: 0.5 }}>
+        performance={{ min: 0.5, debounce: 250 }}>
         <RedrawOnActivate active={active} />
         <PrecompileWhileHidden active={active} cabinets={cabinets} />
-        <ShadowMapOnDemand cabinets={cabinets} walls={walls} stairs={stairs} room={room} />
+        <ShadowMapOnDemand cabinets={cabinets} walls={walls} stairs={stairs} room={room} quality={quality} />
+        <WorkingMode aoPass={aoPass} aoWanted={aoWanted} />
         <AdaptiveDpr pixelated />
         <AdaptiveEvents />
         <color attach="background" args={['#ddd9d3']} />
@@ -3625,7 +3711,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         {/* --- Lighting --- */}
         <ambientLight intensity={0.2} color="#fff8f0" />
         {/* Key light from upper-right */}
-        <directionalLight position={[cx+span,span*2,cz+span]} intensity={1.1} color="#fffaf0" castShadow
+        <directionalLight position={[cx+span,span*2,cz+span]} intensity={1.1} color="#fffaf0" castShadow={qs.shadows}
           shadow-mapSize={[1024,1024]} shadow-camera-left={-12} shadow-camera-right={12}
           shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-0.0003} />
         {/* Cool fill from opposite side */}
@@ -3669,7 +3755,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
           <Environment files={ENV_GAINMAP} intensity={0.6} />
         </EnvFallback>
 
-        <OrbitControls target={[cx,0.9,cz]} minPolarAngle={0.05} maxPolarAngle={Math.PI/1.8} minDistance={0.5} maxDistance={35} enableDamping dampingFactor={0.05} />
+        <OrbitControls target={[cx,0.9,cz]} minPolarAngle={0.05} maxPolarAngle={Math.PI/1.8} minDistance={0.5} maxDistance={35} enableDamping dampingFactor={0.05} makeDefault regress />
         {effects}
 
       </Canvas>
