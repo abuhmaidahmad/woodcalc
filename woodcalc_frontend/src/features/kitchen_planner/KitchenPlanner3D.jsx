@@ -1615,6 +1615,39 @@ function Backsplash3D({ seg, cabinets, countertopMat, countertopThickness, backs
 // This produces the 4 walls as ONE continuous connected mesh (a hollow frame),
 // unlike the earlier attempt with 4 separate thin panels which never rendered
 // correctly for reasons that weren't identifiable from screenshots alone.
+function sinkFinishProps(color = '#3a3a3a', roughness = 0.35, metalness = 0.85) {
+  if (metalness >= 0.5) {
+    return { color, metalness: 1, roughness: Math.min(roughness, 0.26), clearcoat: 0, clearcoatRoughness: 0, envMapIntensity: 1.6 }
+  }
+  return { color, metalness: 0, roughness: Math.min(roughness, 0.3), clearcoat: 1, clearcoatRoughness: roughness > 0.5 ? 0.22 : 0.05, envMapIntensity: 1.2 }
+}
+
+function shadeSinkWalls(geom, depth) {
+  const pos = geom.attributes.position
+  const colors = new Float32Array(pos.count * 3)
+  for (let i = 0; i < pos.count; i++) {
+    const t = Math.min(1, Math.max(0, pos.getZ(i) / depth))
+    const v = 1 - 0.5 * Math.pow(t, 1.4)
+    colors[i * 3] = colors[i * 3 + 1] = colors[i * 3 + 2] = v
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  return geom
+}
+
+function shadeSinkFloor(geom, w, d) {
+  const pos = geom.attributes.position
+  const colors = new Float32Array(pos.count * 3)
+  for (let i = 0; i < pos.count; i++) {
+    const ex = 1 - Math.abs(pos.getX(i)) / (w / 2)
+    const ez = 1 - Math.abs(pos.getZ(i)) / (d / 2)
+    const edge = Math.min(1, Math.min(ex * w, ez * d) / 0.06)
+    const v = 0.5 + 0.12 * edge
+    colors[i * 3] = colors[i * 3 + 1] = colors[i * 3 + 2] = v
+  }
+  geom.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  return geom
+}
+
 function SinkBasin({ w, d, depth = 0.18, color = '#3a3a3a', roughness = 0.35, metalness = 0.85 }) {
   const wallT = 0.006
   const geom = useMemo(() => {
@@ -1634,17 +1667,21 @@ function SinkBasin({ w, d, depth = 0.18, color = '#3a3a3a', roughness = 0.35, me
     hole.closePath()
     shape.holes.push(hole)
 
-    return new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, steps: 1 })
+    return shadeSinkWalls(new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: false, steps: 4 }), depth)
   }, [w, d, depth])
+  const floorW = Math.max(0.02, w - wallT * 2)
+  const floorD = Math.max(0.02, d - wallT * 2)
+  const floorGeom = useMemo(() => shadeSinkFloor(new THREE.BoxGeometry(floorW, wallT, floorD, 6, 1, 6), floorW, floorD), [floorW, floorD])
+  useEffect(() => () => { geom.dispose(); floorGeom.dispose() }, [geom, floorGeom])
+  const finish = sinkFinishProps(color ?? undefined, roughness ?? undefined, metalness ?? undefined)
 
   return (
     <group>
       <mesh geometry={geom} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
-        <meshPhysicalMaterial color={color} metalness={metalness} roughness={roughness} envMapIntensity={1.5} side={THREE.DoubleSide} />
+        <meshPhysicalMaterial {...finish} vertexColors side={THREE.DoubleSide} />
       </mesh>
-      <mesh position={[0, -depth + wallT / 2, 0]} receiveShadow castShadow>
-        <boxGeometry args={[Math.max(0.02, w - wallT * 2), wallT, Math.max(0.02, d - wallT * 2)]} />
-        <meshPhysicalMaterial color={color} metalness={metalness} roughness={roughness} envMapIntensity={1.5} />
+      <mesh geometry={floorGeom} position={[0, -depth + wallT / 2, 0]} receiveShadow castShadow>
+        <meshPhysicalMaterial {...finish} vertexColors />
       </mesh>
       <mesh position={[0, -depth + wallT + 0.002, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.018, 0.018, 0.004, 16]} />
@@ -1824,7 +1861,7 @@ function Countertop({ W, D, material, thickness = 0.030, sinkType = null, sinkCo
   }
   const faucetX = sinkType === 'double' ? 0 : bowls[0].x
   const sinkMat = (
-    <meshPhysicalMaterial color={sinkColorHex || '#3a3a3a'} roughness={sinkRoughness ?? 0.35} metalness={sinkMetalness ?? 0.85} envMapIntensity={1.5} />
+    <meshPhysicalMaterial {...sinkFinishProps(sinkColorHex || undefined, sinkRoughness ?? undefined, sinkMetalness ?? undefined)} />
   )
 
   return (
