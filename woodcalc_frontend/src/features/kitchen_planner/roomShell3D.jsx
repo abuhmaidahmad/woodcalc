@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo } from 'react'
 import * as THREE from 'three'
 import { RectAreaLightUniformsLib } from 'three/examples/jsm/lights/RectAreaLightUniformsLib.js'
 import { getWallThickness, PLANNER_SCALE } from './wallGeometry'
@@ -81,16 +81,52 @@ export const Wall3D = React.memo(function Wall3D({ wall, body, roomH = DEFAULT_R
   )
 })
 
+const SKY_STOPS = [
+  [0, [0.72, 0.76, 0.70]],
+  [0.3, [0.86, 0.88, 0.84]],
+  [0.38, [0.93, 0.95, 0.96]],
+  [0.65, [0.80, 0.88, 0.95]],
+  [1, [0.62, 0.76, 0.91]],
+]
+
+function skyColor(t) {
+  for (let i = 1; i < SKY_STOPS.length; i++) {
+    const [t1, c1] = SKY_STOPS[i]
+    const [t0, c0] = SKY_STOPS[i - 1]
+    if (t <= t1) {
+      const k = (t - t0) / (t1 - t0)
+      const s = k * k * (3 - 2 * k)
+      return c0.map((v, j) => v + (c1[j] - v) * s)
+    }
+  }
+  return SKY_STOPS[SKY_STOPS.length - 1][1]
+}
+
+function skyPaneGeometry(w, h, d) {
+  const g = new THREE.BoxGeometry(w, h, d, 1, 12, 1)
+  const pos = g.attributes.position
+  const colors = new Float32Array(pos.count * 3)
+  for (let i = 0; i < pos.count; i++) {
+    const c = skyColor(pos.getY(i) / h + 0.5)
+    colors[i * 3] = c[0]
+    colors[i * 3 + 1] = c[1]
+    colors[i * 3 + 2] = c[2]
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(colors, 3))
+  return g
+}
+
 export const WindowElement = React.memo(function WindowElement({ el }) {
   const x = el.x/1000, z = el.y/1000
   const W = el.w/1000, T = (el.wallThickness||120)/1000
   const elev = (el.elevation||900)/1000, H = (el.h||1200)/1000
   const angle = (el.wallAngle||0)*Math.PI/180
+  const paneGeom = useMemo(() => skyPaneGeometry(W-0.08, H-0.08, T+0.01), [W, H, T])
+  useEffect(() => () => paneGeom.dispose(), [paneGeom])
   return (
     <group position={[x, elev+H/2, z]} rotation={[0,-angle,0]}>
-      <mesh>
-        <boxGeometry args={[W-0.08, H-0.08, T+0.01]} />
-        <meshPhysicalMaterial color="#a8d8f0" transparent opacity={0.22} roughness={0} metalness={0.05} transmission={0.7} thickness={0.5} envMapIntensity={1.5} />
+      <mesh geometry={paneGeom}>
+        <meshBasicMaterial vertexColors fog={false} />
       </mesh>
       {[[0,H/2-0.02,0,[W,0.04,T+0.02]],[0,-H/2+0.02,0,[W,0.04,T+0.02]],[-W/2+0.02,0,0,[0.04,H,T+0.02]],[W/2-0.02,0,0,[0.04,H,T+0.02]],[0,0,0,[0.03,H-0.04,T+0.02]]].map(([fx,fy,fz,dims],i) => (
         <mesh key={i} position={[fx,fy,fz]}><boxGeometry args={dims} /><meshStandardMaterial color="#e8e8e8" roughness={0.3} metalness={0.1} /></mesh>
