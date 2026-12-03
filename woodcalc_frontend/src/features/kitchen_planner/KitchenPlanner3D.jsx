@@ -14,7 +14,7 @@ import { sinkRenderProps } from './sinkOptions'
 import { MATERIAL_DB, lamToCt } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { Wall3D, WindowElement, DoorElement, OtherElement } from './roomShell3D'
-import { LAMINATE_PROPS, useMaterialTextureMap, configureTextureQuality, capTextureSize, PhotoPanelMaterial, PhotoTexturedBox } from './photoTextures'
+import { LAMINATE_PROPS, useMaterialTextureMap, configureTextureQuality, PhotoPanelMaterial, PhotoTexturedBox, useShared, useSharedTexture, definedProps } from './photoTextures'
 
 export { useMaterialTextureMap }
 
@@ -28,11 +28,47 @@ const LOW_POWER = typeof window !== 'undefined' && (
   !!window.matchMedia?.('(pointer: coarse)').matches ||
   (navigator.hardwareConcurrency || 8) <= 4
 )
+
+const QUALITY_KEY = 'kp3d.quality'
+const QUALITIES = ['low', 'standard', 'realistic']
+const WEAK_GPU = /swiftshader|llvmpipe|softpipe|mali-[234]\d{2}|mali-t[4-7]|adreno \(tm\) [2-5]\d{2}|powervr sgx|intel\(r\) hd graphics( [2-5]\d{3})?$|gma \d/i
+
+function storedQuality() {
+  try {
+    const v = localStorage.getItem(QUALITY_KEY)
+    return QUALITIES.includes(v) ? v : null
+  } catch {
+    return null
+  }
+}
+
+function defaultQuality() {
+  if (LOW_POWER || (typeof navigator !== 'undefined' && navigator.deviceMemory && navigator.deviceMemory <= 4)) return 'low'
+  return 'standard'
+}
+
+function weakGpu(gl) {
+  try {
+    const ctx = gl.getContext()
+    const ext = ctx.getExtension('WEBGL_debug_renderer_info')
+    const name = ext ? ctx.getParameter(ext.UNMASKED_RENDERER_WEBGL) : ctx.getParameter(ctx.RENDERER)
+    return WEAK_GPU.test(String(name || ''))
+  } catch {
+    return false
+  }
+}
+
+const QUALITY_SETTINGS = {
+  low:       { ao: false, msaa: 0, dpr: [1, 1],    shadows: false, halfRes: true,  aoSamples: 16, denoiseSamples: 4 },
+  standard:  { ao: true,  msaa: LOW_POWER ? 0 : 4, dpr: LOW_POWER ? [1, 1.25] : [1, 1.5], shadows: true, halfRes: true, aoSamples: 16, denoiseSamples: 4 },
+  realistic: { ao: true,  msaa: 4, dpr: [1, 2],    shadows: true,  halfRes: false, aoSamples: 32, denoiseSamples: 8 },
+}
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
 import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut, wasteBinEntry, sinkMatEntry, cutleryTrayEntry } from './accessories'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { legHeightFor, cabinetBaseHeight } from './heights'
+import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBatch'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -100,24 +136,19 @@ function WoodPanelMaterial({ color, matProps, envMapIntensity = 1.0 }) {
   const { gl } = useThree()
   const texture = useLoader(THREE.TextureLoader, WOOD_B64)
   const t = useMemo(() => {
-    if (!texture) return null
-    texture.wrapS = THREE.RepeatWrapping
-    texture.wrapT = THREE.RepeatWrapping
-    texture.repeat.set(1.5, 2)
-    configureTextureQuality(texture, gl)
+    if (!texture.userData.woodReady) {
+      texture.wrapS = THREE.RepeatWrapping
+      texture.wrapT = THREE.RepeatWrapping
+      texture.repeat.set(1.5, 2)
+      configureTextureQuality(texture, gl)
+      texture.userData.woodReady = true
+    }
     return texture
   }, [texture, gl])
-  return (
-    <meshPhysicalMaterial
-      map={t}
-      color={color}
-      roughness={matProps.roughness}
-      metalness={matProps.metalness}
-      clearcoat={matProps.clearcoat}
-      clearcoatRoughness={matProps.clearcoatRoughness}
-      envMapIntensity={envMapIntensity}
-    />
-  )
+  const { roughness, metalness, clearcoat, clearcoatRoughness } = matProps
+  const material = useShared(`wood|${color}|${roughness}|${metalness}|${clearcoat}|${clearcoatRoughness}|${envMapIntensity}`,
+    () => new THREE.MeshPhysicalMaterial(definedProps({ map: t, color, roughness, metalness, clearcoat, clearcoatRoughness, envMapIntensity })), [t])
+  return <primitive object={material} attach="material" dispose={null} />
 }
 
 function WoodBox({ args, position, castShadow, receiveShadow, color, matProps, envMapIntensity }) {
@@ -370,6 +401,7 @@ const MAX_OPEN_CABINETS = 3
 // crossing into each other.
 const DOOR_OPEN_ANGLE = Math.PI / 2
 const NO_OPEN_KEYS = []
+const NO_ITEMS = []
 const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8' })
 
 // Moves its children as one front: hinge 'left'/'right' swings around that
@@ -1675,32 +1707,27 @@ function worktopSlabGeometry(w, T, d, r) {
   return geo
 }
 
+function worktopUvPatch(shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', WORKTOP_UV_VERTEX)
+}
+
+function worktopProgramKey() {
+  return 'worktop-world-uv'
+}
+
 function WorktopPhotoMaterial({ imageUrl, physW, physH, matProps, envMapIntensity }) {
   const { gl } = useThree()
   const texture = useLoader(THREE.TextureLoader, imageUrl)
-  const map = useMemo(() => {
-    const c = capTextureSize(texture).clone()
-    c.wrapS = THREE.RepeatWrapping
-    c.wrapT = THREE.RepeatWrapping
-    c.repeat.set(1 / physW, 1 / physH)
-    configureTextureQuality(c, gl)
-    return c
-  }, [texture, physW, physH, gl])
-  const onBeforeCompile = useCallback((shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', WORKTOP_UV_VERTEX)
-  }, [])
-  return (
-    <meshPhysicalMaterial
-      map={map}
-      roughness={matProps.roughness}
-      metalness={matProps.metalness}
-      clearcoat={matProps.clearcoat}
-      clearcoatRoughness={matProps.clearcoatRoughness}
-      envMapIntensity={envMapIntensity}
-      onBeforeCompile={onBeforeCompile}
-      customProgramCacheKey={() => 'worktop-world-uv'}
-    />
-  )
+  const texKey = `worktopTex|${imageUrl}|${physW}|${physH}`
+  const map = useSharedTexture(texture, gl, texKey, { repeatU: 1 / physW, repeatV: 1 / physH })
+  const { roughness, metalness, clearcoat, clearcoatRoughness } = matProps
+  const material = useShared(`worktopMat|${texKey}|${roughness}|${metalness}|${clearcoat}|${clearcoatRoughness}|${envMapIntensity}`, () => {
+    const m = new THREE.MeshPhysicalMaterial(definedProps({ map, roughness, metalness, clearcoat, clearcoatRoughness, envMapIntensity }))
+    m.onBeforeCompile = worktopUvPatch
+    m.customProgramCacheKey = worktopProgramKey
+    return m
+  }, [map])
+  return <primitive object={material} attach="material" dispose={null} />
 }
 
 function WorktopSlab({ w, T, d, radius, position, children }) {
@@ -3390,6 +3417,127 @@ function PrecompileWhileHidden({ active, cabinets }) {
   return null
 }
 
+function useSettled(value, ms = 300) {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    if (value === settled) return
+    const id = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(id)
+  }, [value, settled, ms])
+  return settled
+}
+
+function StaticBatch({ enabled, version, children }) {
+  const root = useRef(null)
+  const batch = useRef(null)
+  const invalidate = useThree(state => state.invalidate)
+  const settled = useSettled(version)
+  const [rebuild, setRebuild] = useState(0)
+  useEffect(() => {
+    clearStaticBatch(batch.current)
+    batch.current = null
+    invalidate()
+  }, [version, enabled, invalidate])
+  useEffect(() => {
+    if (!enabled || settled !== version) return
+    const id = setTimeout(() => {
+      if (!root.current) return
+      clearStaticBatch(batch.current)
+      batch.current = buildStaticBatch(root.current)
+      invalidate()
+    }, 0)
+    return () => clearTimeout(id)
+  }, [enabled, settled, version, rebuild, invalidate])
+  useEffect(() => () => clearStaticBatch(batch.current), [])
+  useFrame(() => {
+    if (batch.current && !staticBatchValid(batch.current)) {
+      clearStaticBatch(batch.current)
+      batch.current = null
+      setRebuild(n => n + 1)
+    }
+  })
+  return <group ref={root}>{children}</group>
+}
+
+const ENV_GAINMAP = ['/env/lebombo_1k/sdr.webp', '/env/lebombo_1k/gainmap.webp', '/env/lebombo_1k/metadata.json']
+
+class EnvFallback extends React.Component {
+  constructor(props) { super(props); this.state = { failed: false } }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+
+function WorkingMode({ aoPass, aoWanted }) {
+  const controls = useThree(state => state.controls)
+  const invalidate = useThree(state => state.invalidate)
+  useEffect(() => {
+    if (!controls) return
+    let timer = null
+    const start = () => {
+      clearTimeout(timer)
+      if (aoPass.current) aoPass.current.enabled = false
+    }
+    const end = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        if (aoPass.current) aoPass.current.enabled = aoWanted
+        invalidate()
+      }, 250)
+    }
+    controls.addEventListener('start', start)
+    controls.addEventListener('end', end)
+    return () => {
+      clearTimeout(timer)
+      controls.removeEventListener('start', start)
+      controls.removeEventListener('end', end)
+    }
+  }, [controls, aoPass, aoWanted, invalidate])
+  return null
+}
+
+function perfProbeEnabled() {
+  if (typeof window === 'undefined') return false
+  const param = new URLSearchParams(window.location.search).get('perf3d')
+  if (param !== null) return param !== '0'
+  try {
+    return localStorage.getItem('perf3d') === '1'
+  } catch {
+    return false
+  }
+}
+
+const PERF_PROBE = perfProbeEnabled()
+
+function PerfProbe({ active }) {
+  const gl = useThree(state => state.gl)
+  const scene = useThree(state => state.scene)
+  const activatedAt = useRef(0)
+  useEffect(() => {
+    if (!PERF_PROBE) return
+    gl.info.autoReset = false
+    const probe = window.__kp3d || (window.__kp3d = { switches: [] })
+    probe.stats = () => {
+      let meshes = 0
+      scene.traverseVisible(o => { if (o.isMesh) meshes++ })
+      return { meshes, calls: gl.info.render.calls, triangles: gl.info.render.triangles, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures, programs: gl.info.programs?.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null }
+    }
+    return () => { gl.info.autoReset = true }
+  }, [gl, scene])
+  useEffect(() => {
+    if (PERF_PROBE && active) activatedAt.current = performance.now()
+  }, [active])
+  useFrame(() => {
+    if (!PERF_PROBE) return
+    gl.info.reset()
+    if (activatedAt.current) {
+      const t0 = activatedAt.current
+      activatedAt.current = 0
+      requestAnimationFrame(() => window.__kp3d.switches.push(Math.round(performance.now() - t0)))
+    }
+  }, -1)
+  return null
+}
+
 function RedrawOnActivate({ active }) {
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
@@ -3408,14 +3556,17 @@ function RedrawOnActivate({ active }) {
 // what happens while orbiting/zooming. Disabling autoUpdate and only
 // flagging needsUpdate when the shadow-casting geometry itself changes cuts
 // that from "every frame" down to "once, when it actually needs to."
-function ShadowMapOnDemand({ cabinets, walls, stairs, room }) {
+function ShadowMapOnDemand({ cabinets, walls, stairs, room, quality }) {
   const gl = useThree(state => state.gl)
+  const invalidate = useThree(state => state.invalidate)
+  const settled = useSettled(useMemo(() => ({ cabinets, walls, stairs, room }), [cabinets, walls, stairs, room]))
   useEffect(() => {
     gl.shadowMap.autoUpdate = false
   }, [gl])
   useEffect(() => {
     gl.shadowMap.needsUpdate = true
-  }, [gl, cabinets, walls, stairs, room])
+    invalidate()
+  }, [gl, settled, quality, invalidate])
   return null
 }
 
@@ -3426,7 +3577,7 @@ function ShadowMapOnDemand({ cabinets, walls, stairs, room }) {
 // every unrelated state change in the parent (selecting a cabinet, switching
 // tool mode, etc.), not just when its own props actually change. Memoizing
 // keeps it inert unless cabinets/room/walls/elements/materials really changed.
-function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = [], floorTile = 'white_large', countertopId = 'sil_white_storm', countertopMat: countertopMatProp = null, countertopThickness = 30, backsplashSegments = [], backsplashHeight = 50, backsplashThickness = 20, companySlug = null, active = true }) {
+function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS, elements = NO_ITEMS, floorTile = 'white_large', countertopId = 'sil_white_storm', countertopMat: countertopMatProp = null, countertopThickness = 30, backsplashSegments = NO_ITEMS, backsplashHeight = 50, backsplashThickness = 20, companySlug = null, active = true }) {
   const countertopMat = countertopMatProp || ALL_CT_MATS.find(m => m.id === countertopId) || COUNTERTOP_MATERIALS[0]
   const ROOM_H = (room?.ceilingHeight || 2800) / 1000
   const wallBodies = useMemo(() => computeWallBodies(walls, SCALE), [walls])
@@ -3466,6 +3617,10 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
     [cabinets]
   )
 
+  const settledShadowFingerprint = useSettled(shadowFingerprint)
+  const batchVersion = useMemo(() => ({ cabinets, countertopMat, countertopThickness, textureMap, backsplashSegments, backsplashHeight, backsplashThickness }),
+    [cabinets, countertopMat, countertopThickness, textureMap, backsplashSegments, backsplashHeight, backsplashThickness])
+
   const { t } = useTranslation()
   // The browser can drop the WebGL context (most often iOS Safari under memory
   // pressure); without this the canvas just goes blank with no explanation.
@@ -3490,35 +3645,43 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
     setOpenCabs([])
     document.body.style.cursor = ''
   }
+  const userQuality = useRef(storedQuality())
+  const [quality, setQualityState] = useState(() => userQuality.current || defaultQuality())
+  const setQuality = useCallback((q) => {
+    userQuality.current = q
+    setQualityState(q)
+    try { localStorage.setItem(QUALITY_KEY, q) } catch { void 0 }
+  }, [])
+  const qs = QUALITY_SETTINGS[quality]
   // Open fronts mode renders at 1x resolution without ambient occlusion, so the
   // extra panels of opened cabinets don't slow the view down.
-  const lowRes = LOW_POWER || openMode
+  const aoWanted = qs.ao && !openMode
   const aoPass = useRef(null)
-  const lowResRef = useRef(lowRes)
-  lowResRef.current = lowRes
+  const aoWantedRef = useRef(aoWanted)
+  aoWantedRef.current = aoWanted
   useEffect(() => {
-    if (aoPass.current) aoPass.current.enabled = !lowRes
-  }, [lowRes])
+    if (aoPass.current) aoPass.current.enabled = aoWanted
+  }, [aoWanted])
   const setAoPass = useCallback((pass) => {
     aoPass.current = pass
-    if (pass) pass.enabled = !lowResRef.current
+    if (pass) pass.enabled = aoWantedRef.current
   }, [])
   const effects = useMemo(() => (
-    <EffectComposer enableNormalPass multisampling={LOW_POWER ? 0 : 4}>
-      <N8AO ref={setAoPass} aoRadius={0.35} distanceFalloff={1.0} intensity={2.2} aoSamples={16} denoiseSamples={4} denoiseRadius={12} color="#0a0603" halfRes />
+    <EffectComposer multisampling={qs.msaa}>
+      <N8AO ref={setAoPass} aoRadius={0.35} distanceFalloff={1.0} intensity={2.2} aoSamples={qs.aoSamples} denoiseSamples={qs.denoiseSamples} denoiseRadius={12} color="#0a0603" halfRes={qs.halfRes} />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
-  ), [])
+  ), [qs, setAoPass])
   const contactShadows = useMemo(() => (
     <ContactShadows
-      name={shadowFingerprint}
+      name={settledShadowFingerprint}
       frames={1}
       position={[cx, 0.004, cz]}
       width={span + 4} height={span + 4}
       far={2.5} blur={6} opacity={0.5}
       resolution={512} color="#150800"
     />
-  ), [shadowFingerprint, cx, cz, span])
+  ), [settledShadowFingerprint, cx, cz, span])
 
   return (
     <div style={{width:'100%',height:'calc(100vh - 180px)',borderRadius:12,overflow:'hidden',border:'1px solid #ddd',position:'relative'}}>
@@ -3538,6 +3701,17 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
           fontWeight:600,fontSize:13,cursor:'pointer',fontFamily:'Inter, sans-serif'}}>
         {openMode ? t('kitchenPlannerModule.openFrontsOn') : t('kitchenPlannerModule.openFronts')}
       </button>
+      <div role="group" aria-label={t('kitchenPlannerModule.quality3d')}
+        style={{position:'absolute',top:12,left:12,zIndex:2,display:'flex',borderRadius:8,overflow:'hidden',border:'1px solid #ccc',
+          background:'rgba(255,255,255,0.92)',fontFamily:'Inter, sans-serif'}}>
+        {QUALITIES.map(q => (
+          <button key={q} type="button" onClick={() => setQuality(q)} aria-pressed={quality === q}
+            style={{padding:'8px 12px',border:'none',fontSize:13,fontWeight:600,cursor:'pointer',
+              background: quality === q ? '#C8902A' : 'transparent', color: quality === q ? '#fff' : '#1A1A1A'}}>
+            {t(`kitchenPlannerModule.quality${q[0].toUpperCase()}${q.slice(1)}`)}
+          </button>
+        ))}
+      </div>
       {openMode && (
         <div style={{position:'absolute',top:54,right:12,zIndex:2,padding:'6px 10px',borderRadius:8,
           background:'rgba(255,255,255,0.92)',color:'#555',fontSize:12,maxWidth:240,fontFamily:'Inter, sans-serif'}}>
@@ -3545,8 +3719,11 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
         </div>
       )}
       <Canvas shadows="percentage"
-        dpr={openMode ? 1 : LOW_POWER ? [1, 1.25] : [1, 1.5]}
-        onCreated={({ gl }) => gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setContextLost(true) })}
+        dpr={openMode ? 1 : qs.dpr}
+        onCreated={({ gl }) => {
+          gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setContextLost(true) })
+          if (!userQuality.current && weakGpu(gl)) setQualityState('low')
+        }}
         frameloop={active ? 'demand' : 'never'}
         camera={{position:[cx+span*0.8,span*1.2,cz+span*1.8],fov:45}}
         // The postprocessing pipeline below (EffectComposer with
@@ -3564,10 +3741,12 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
         // orbit gesture was the "lags then catches up" stutter here; this
         // is the standard react-three-fiber pattern for that, not a
         // one-off hack.
-        performance={{ min: 0.5 }}>
+        performance={{ min: 0.5, debounce: 250 }}>
         <RedrawOnActivate active={active} />
+        {PERF_PROBE && <PerfProbe active={active} />}
         <PrecompileWhileHidden active={active} cabinets={cabinets} />
-        <ShadowMapOnDemand cabinets={cabinets} walls={walls} stairs={stairs} room={room} />
+        <ShadowMapOnDemand cabinets={cabinets} walls={walls} stairs={stairs} room={room} quality={quality} />
+        <WorkingMode aoPass={aoPass} aoWanted={aoWanted} />
         <AdaptiveDpr pixelated />
         <AdaptiveEvents />
         <color attach="background" args={['#ddd9d3']} />
@@ -3576,7 +3755,7 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
         {/* --- Lighting --- */}
         <ambientLight intensity={0.2} color="#fff8f0" />
         {/* Key light from upper-right */}
-        <directionalLight position={[cx+span,span*2,cz+span]} intensity={1.1} color="#fffaf0" castShadow
+        <directionalLight position={[cx+span,span*2,cz+span]} intensity={1.1} color="#fffaf0" castShadow={qs.shadows}
           shadow-mapSize={[1024,1024]} shadow-camera-left={-12} shadow-camera-right={12}
           shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-0.0003} />
         {/* Cool fill from opposite side */}
@@ -3596,6 +3775,7 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
           ?<WindowElement key={el.id} el={el}/>
           :<DoorElement key={el.id} el={el}/>)}
         {otherEls.map(el=><OtherElement key={el.id} el={el} roomH={ROOM_H}/>)}
+        <StaticBatch enabled={!openMode} version={batchVersion}>
         {cabinets.map(cab=>{
           return <Cabinet key={cab.id} cab={cab} countertopMat={countertopMat} countertopThickness={countertopThickness} textureMap={textureMap} roomHeightMm={ROOM_H * 1000}
             openMode={openMode} openKeys={openCabs.find(e => e.id === cab.id)?.keys || NO_OPEN_KEYS} onToggleFront={toggleFront}/>
@@ -3606,6 +3786,7 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
             backsplashThicknessMm={backsplashThickness} textureMap={textureMap} />
         ))}
         <SkirtingCornerJoins cabinets={cabinets} countertopMat={countertopMat} />
+        </StaticBatch>
 
         {/* --- Contact shadows: soft ground shadow under all cabinets ---
             key+frames={1}: render once per actual layout change, not every frame. */}
@@ -3614,9 +3795,11 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
         {/* Self-hosted apartment HDRI (warm indoor reflections) — drei's preset="apartment"
             fetches this same file from raw.githubusercontent.com at runtime, which is prone
             to intermittent 503s and crashes the whole page when it fails. */}
-        <Environment files="/lebombo_1k.hdr" intensity={0.6} />
+        <EnvFallback fallback={<Environment files="/lebombo_1k.hdr" intensity={0.6} />}>
+          <Environment files={ENV_GAINMAP} intensity={0.6} />
+        </EnvFallback>
 
-        <OrbitControls target={[cx,0.9,cz]} minPolarAngle={0.05} maxPolarAngle={Math.PI/1.8} minDistance={0.5} maxDistance={35} enableDamping dampingFactor={0.05} />
+        <OrbitControls target={[cx,0.9,cz]} minPolarAngle={0.05} maxPolarAngle={Math.PI/1.8} minDistance={0.5} maxDistance={35} enableDamping dampingFactor={0.05} makeDefault regress />
         {effects}
 
       </Canvas>

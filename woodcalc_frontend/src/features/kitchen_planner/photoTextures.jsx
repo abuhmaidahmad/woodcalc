@@ -1,11 +1,8 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useEffect, useMemo } from 'react'
 import { useLoader, useThree } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
-import { authFetch, withCompanyParam } from '../../api/auth'
-import { textureMapFrom } from './textureMap'
-
-const API_BASE = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
+export { useMaterialTextureMap } from './materialTextureMap'
 
 export const LAMINATE_PROPS = {
   gloss:  { roughness: 0.02, metalness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.02 },
@@ -24,22 +21,80 @@ export function configureTextureQuality(texture, gl) {
   return texture
 }
 
-export function useMaterialTextureMap(companySlug) {
-  const [textureMap, setTextureMap] = useState({})
-  useEffect(() => {
-    const fetchAll = async (url, acc = []) => {
-      const data = await (await authFetch(url)).json()
-      const list = acc.concat(data.results || data || [])
-      return data.next ? fetchAll(data.next.replace(/^https?:/, new URL(API_BASE).protocol), list) : list
-    }
-    fetchAll(withCompanyParam(API_BASE + '/api/inventory/materials/', companySlug))
-      .then(results => setTextureMap(textureMapFrom(results)))
-      .catch(() => setTextureMap({}))
-  }, [companySlug])
-  return textureMap
+const MAX_TEXTURE_PX = 1024
+
+const sharedPool = new Map()
+
+function poolGet(key, create) {
+  let entry = sharedPool.get(key)
+  if (!entry) {
+    entry = { value: create(), refs: 0 }
+    sharedPool.set(key, entry)
+  }
+  return entry.value
 }
 
-const MAX_TEXTURE_PX = 2048
+function poolRetain(key) {
+  const entry = sharedPool.get(key)
+  if (entry) entry.refs++
+}
+
+function poolRelease(key) {
+  const entry = sharedPool.get(key)
+  if (!entry) return
+  entry.refs--
+  if (entry.refs > 0) return
+  setTimeout(() => {
+    if (entry.refs > 0 || sharedPool.get(key) !== entry) return
+    sharedPool.delete(key)
+    const v = entry.value
+    if (v.isMaterial) {
+      v.dispose()
+    } else if (v.isTexture) {
+      v.dispose()
+    }
+  }, 0)
+}
+
+export function definedProps(obj) {
+  const out = {}
+  for (const k in obj) if (obj[k] !== undefined) out[k] = obj[k]
+  return out
+}
+
+export function useShared(key, create, deps = []) {
+  const value = useMemo(() => poolGet(key, create), [key, ...deps])
+  useEffect(() => {
+    poolRetain(key)
+    return () => poolRelease(key)
+  }, [key])
+  return value
+}
+
+export function sharedTexture(base, gl, key, { repeatU = 1, repeatV = 1, offsetV = 0, rotate90 = false } = {}) {
+  return poolGet(key, () => {
+    const c = capTextureSize(base).clone()
+    c.wrapS = THREE.RepeatWrapping
+    c.wrapT = THREE.RepeatWrapping
+    c.repeat.set(repeatU, repeatV)
+    c.offset.set(0, offsetV)
+    if (rotate90) {
+      c.center.set(0.5, 0.5)
+      c.rotation = Math.PI / 2
+    }
+    configureTextureQuality(c, gl)
+    return c
+  })
+}
+
+export function useSharedTexture(base, gl, key, opts) {
+  const tex = useMemo(() => sharedTexture(base, gl, key, opts), [base, gl, key])
+  useEffect(() => {
+    poolRetain(key)
+    return () => poolRelease(key)
+  }, [key])
+  return tex
+}
 
 export function capTextureSize(texture) {
   const img = texture.image
@@ -58,33 +113,15 @@ export function capTextureSize(texture) {
   return texture
 }
 
-export function PhotoPanelMaterial({ imageUrl, color, matProps, envMapIntensity = 1.0, repeatU = 1, repeatV = 1, offsetV = 0, rotate90 = false }) {
+export function PhotoPanelMaterial({ imageUrl, matProps, envMapIntensity = 1.0, repeatU = 1, repeatV = 1, offsetV = 0, rotate90 = false }) {
   const { gl } = useThree()
   const texture = useLoader(THREE.TextureLoader, imageUrl)
-  const t = useMemo(() => {
-    if (!texture) return null
-    const c = capTextureSize(texture).clone()
-    c.wrapS = THREE.RepeatWrapping
-    c.wrapT = THREE.RepeatWrapping
-    c.repeat.set(repeatU, repeatV)
-    c.offset.set(0, offsetV)
-    if (rotate90) {
-      c.center.set(0.5, 0.5)
-      c.rotation = Math.PI / 2
-    }
-    configureTextureQuality(c, gl)
-    return c
-  }, [texture, repeatU, repeatV, offsetV, rotate90, gl])
-  return (
-    <meshPhysicalMaterial
-      map={t}
-      roughness={matProps.roughness}
-      metalness={matProps.metalness}
-      clearcoat={matProps.clearcoat}
-      clearcoatRoughness={matProps.clearcoatRoughness}
-      envMapIntensity={envMapIntensity}
-    />
-  )
+  const texKey = `tex|${imageUrl}|${repeatU}|${repeatV}|${offsetV}|${rotate90}`
+  const map = useSharedTexture(texture, gl, texKey, { repeatU, repeatV, offsetV, rotate90 })
+  const { roughness, metalness, clearcoat, clearcoatRoughness } = matProps
+  const material = useShared(`mat|${texKey}|${roughness}|${metalness}|${clearcoat}|${clearcoatRoughness}|${envMapIntensity}`,
+    () => new THREE.MeshPhysicalMaterial(definedProps({ map, roughness, metalness, clearcoat, clearcoatRoughness, envMapIntensity })), [map])
+  return <primitive object={material} attach="material" dispose={null} />
 }
 
 export class TextureErrorBoundary extends React.Component {
