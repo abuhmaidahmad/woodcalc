@@ -3629,6 +3629,13 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
   const maxZ = allZ.length?Math.max(...allZ):(room?.depth||3000)/1000
   const cx=(minX+maxX)/2, cz=(minZ+maxZ)/2
   const span=Math.max(maxX-minX,maxZ-minZ,2)
+  const shadowHalf=span*0.8+1.2
+  const keyTarget=useMemo(()=>new THREE.Object3D(),[])
+  const keyLight=useRef(null)
+  useEffect(()=>{
+    const cam=keyLight.current?.shadow?.camera
+    if(cam) cam.updateProjectionMatrix()
+  },[shadowHalf,span])
 
   const lightPositions=[
     [cx-span*0.2,cz-span*0.2],[cx+span*0.2,cz-span*0.2],
@@ -3792,9 +3799,11 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         {/* --- Lighting --- */}
         <ambientLight intensity={0.2} color="#fff8f0" />
         {/* Key light from upper-right */}
-        <directionalLight position={[cx+span,span*2,cz+span]} intensity={1.1} color="#fffaf0" castShadow={qs.shadows}
-          shadow-mapSize={[1024,1024]} shadow-camera-left={-12} shadow-camera-right={12}
-          shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-0.0003} />
+        <primitive object={keyTarget} position={[cx,0,cz]} />
+        <directionalLight ref={keyLight} position={[cx+span,span*2,cz+span]} target={keyTarget} intensity={1.1} color="#fffaf0" castShadow={qs.shadows}
+          shadow-mapSize={[1024,1024]} shadow-camera-left={-shadowHalf} shadow-camera-right={shadowHalf}
+          shadow-camera-top={shadowHalf} shadow-camera-bottom={-shadowHalf} shadow-camera-near={0.1} shadow-camera-far={span*5}
+          shadow-bias={-0.0002} shadow-normalBias={0.01} />
         {/* Cool fill from opposite side */}
         <directionalLight position={[cx-span,span*0.8,cz-span]} intensity={0.25} color="#dce8ff" />
         {/* Hemisphere for sky/ground gradient */}
