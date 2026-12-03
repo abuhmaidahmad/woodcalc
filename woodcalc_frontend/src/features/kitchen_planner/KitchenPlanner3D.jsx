@@ -33,6 +33,7 @@ import { computeStairSteps } from './stairGeometry'
 import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut, wasteBinEntry, sinkMatEntry, cutleryTrayEntry } from './accessories'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { legHeightFor, cabinetBaseHeight } from './heights'
+import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBatch'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -365,6 +366,7 @@ const MAX_OPEN_CABINETS = 3
 // crossing into each other.
 const DOOR_OPEN_ANGLE = Math.PI / 2
 const NO_OPEN_KEYS = []
+const NO_ITEMS = []
 const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8' })
 
 // Moves its children as one front: hinge 'left'/'right' swings around that
@@ -3390,6 +3392,38 @@ function useSettled(value, ms = 300) {
   return settled
 }
 
+function StaticBatch({ enabled, version, children }) {
+  const root = useRef(null)
+  const batch = useRef(null)
+  const invalidate = useThree(state => state.invalidate)
+  const settled = useSettled(version)
+  const [rebuild, setRebuild] = useState(0)
+  useEffect(() => {
+    clearStaticBatch(batch.current)
+    batch.current = null
+    invalidate()
+  }, [version, enabled, invalidate])
+  useEffect(() => {
+    if (!enabled || settled !== version) return
+    const id = setTimeout(() => {
+      if (!root.current) return
+      clearStaticBatch(batch.current)
+      batch.current = buildStaticBatch(root.current)
+      invalidate()
+    }, 0)
+    return () => clearTimeout(id)
+  }, [enabled, settled, version, rebuild, invalidate])
+  useEffect(() => () => clearStaticBatch(batch.current), [])
+  useFrame(() => {
+    if (batch.current && !staticBatchValid(batch.current)) {
+      clearStaticBatch(batch.current)
+      batch.current = null
+      setRebuild(n => n + 1)
+    }
+  })
+  return <group ref={root}>{children}</group>
+}
+
 function RedrawOnActivate({ active }) {
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
@@ -3429,7 +3463,7 @@ function ShadowMapOnDemand({ cabinets, walls, stairs, room }) {
 // every unrelated state change in the parent (selecting a cabinet, switching
 // tool mode, etc.), not just when its own props actually change. Memoizing
 // keeps it inert unless cabinets/room/walls/elements/materials really changed.
-function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = [], floorTile = 'white_large', countertopId = 'sil_white_storm', countertopMat: countertopMatProp = null, countertopThickness = 30, backsplashSegments = [], backsplashHeight = 50, backsplashThickness = 20, companySlug = null, active = true }) {
+function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS, elements = NO_ITEMS, floorTile = 'white_large', countertopId = 'sil_white_storm', countertopMat: countertopMatProp = null, countertopThickness = 30, backsplashSegments = NO_ITEMS, backsplashHeight = 50, backsplashThickness = 20, companySlug = null, active = true }) {
   const countertopMat = countertopMatProp || ALL_CT_MATS.find(m => m.id === countertopId) || COUNTERTOP_MATERIALS[0]
   const ROOM_H = (room?.ceilingHeight || 2800) / 1000
   const wallBodies = useMemo(() => computeWallBodies(walls, SCALE), [walls])
@@ -3470,6 +3504,8 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
   )
 
   const settledShadowFingerprint = useSettled(shadowFingerprint)
+  const batchVersion = useMemo(() => ({ cabinets, countertopMat, countertopThickness, textureMap, backsplashSegments, backsplashHeight, backsplashThickness }),
+    [cabinets, countertopMat, countertopThickness, textureMap, backsplashSegments, backsplashHeight, backsplashThickness])
 
   const { t } = useTranslation()
   // The browser can drop the WebGL context (most often iOS Safari under memory
@@ -3601,6 +3637,7 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
           ?<WindowElement key={el.id} el={el}/>
           :<DoorElement key={el.id} el={el}/>)}
         {otherEls.map(el=><OtherElement key={el.id} el={el} roomH={ROOM_H}/>)}
+        <StaticBatch enabled={!openMode} version={batchVersion}>
         {cabinets.map(cab=>{
           return <Cabinet key={cab.id} cab={cab} countertopMat={countertopMat} countertopThickness={countertopThickness} textureMap={textureMap} roomHeightMm={ROOM_H * 1000}
             openMode={openMode} openKeys={openCabs.find(e => e.id === cab.id)?.keys || NO_OPEN_KEYS} onToggleFront={toggleFront}/>
@@ -3611,6 +3648,7 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
             backsplashThicknessMm={backsplashThickness} textureMap={textureMap} />
         ))}
         <SkirtingCornerJoins cabinets={cabinets} countertopMat={countertopMat} />
+        </StaticBatch>
 
         {/* --- Contact shadows: soft ground shadow under all cabinets ---
             key+frames={1}: render once per actual layout change, not every frame. */}
