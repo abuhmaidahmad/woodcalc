@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react'
+import React, { useState, useCallback, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
 import { CT_OVERHANG_DEFAULTS, CT_OVERHANG_SIDES, countertopOverhang } from './countertopOverhang'
 import { SINK_KINDS, SINK_FINISHES, resolveSink } from './sinkOptions'
 import { authFetch, withCompanyParam, isReadOnly, getRole } from '../../api/auth'
@@ -15,7 +15,8 @@ import { acceptsAccessories, accessoriesReplaceShelves, accessoryBomSummary } fr
 import { activeTotal } from './revisions'
 import RoomHistoryPanel from './RoomHistoryPanel'
 import { useDesignHistory, isTypingTarget } from './designHistory'
-import KitchenPlanner3D , { useMaterialTextureMap } from './KitchenPlanner3D'
+import { useMaterialTextureMap } from './materialTextureMap'
+const KitchenPlanner3D = lazy(() => import('./KitchenPlanner3D'))
 import { ROOM_ELEMENTS, RoomElementPalette, ElementProperties } from './RoomElementsPanel'
 import RoomCanvas, { getCabinetEdgePx, resolveBacksplashSegmentPx } from './RoomCanvas'
 import { migrateLegacyWalls } from './wallGeometry'
@@ -728,6 +729,15 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   const [bulkIds, setBulkIds]                 = useState(() => new Set())
   const [room, setRoomState]                       = useState({ width: 4000, depth: 3000 })
   const [tab, setTab]                         = useState('room')
+  const [mount3d, setMount3d]                 = useState(false)
+  useEffect(() => {
+    if (tab === '3d') { setMount3d(true); return }
+    if (mount3d) return
+    const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 2500))
+    const cancel = window.cancelIdleCallback || clearTimeout
+    const id = idle(() => setMount3d(true), { timeout: 6000 })
+    return () => cancel(id)
+  }, [tab, mount3d])
   const [showGrid, setShowGrid]               = useState(true)
   const [showDimensions, setShowDimensions]   = useState(true)
   const [sending, setSending]                 = useState(false)
@@ -2642,7 +2652,11 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
         : { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', visibility: 'hidden', pointerEvents: 'none', zIndex: -1 }
       }>
         <ErrorBoundary fallback={<div style={s.emptyState}><div style={{ fontSize: 48, marginBottom: 12 }}>⚠️</div><div style={{ fontWeight: 600, color: DARK }}>{t('kitchenPlannerModule.view3dFailed')}</div><div style={{ fontSize: 12, marginTop: 4 }}>{t('kitchenPlannerModule.view3dFailedHint')}</div></div>}>
-          <KitchenPlanner3D cabinets={cabinets} room={room} walls={walls} stairs={stairs} elements={elements} floorTile={floorTile} countertopId={countertopMat?.id} countertopMat={countertopMat} countertopThickness={countertopThickness} backsplashSegments={backsplashSegments} backsplashHeight={backsplashHeight} backsplashThickness={backsplashThickness} companySlug={publicCompanySlug} active={tab === '3d'} />
+          {mount3d && (
+            <Suspense fallback={null}>
+              <KitchenPlanner3D cabinets={cabinets} room={room} walls={walls} stairs={stairs} elements={elements} floorTile={floorTile} countertopId={countertopMat?.id} countertopMat={countertopMat} countertopThickness={countertopThickness} backsplashSegments={backsplashSegments} backsplashHeight={backsplashHeight} backsplashThickness={backsplashThickness} companySlug={publicCompanySlug} active={tab === '3d'} />
+            </Suspense>
+          )}
         </ErrorBoundary>
         {!cabinets.length && tab === '3d' && <div style={s.emptyState}><div style={{ fontSize: 48, marginBottom: 12 }}>🎮</div><div style={{ fontWeight: 600, color: DARK }}>{t('kitchenPlannerModule.addCabinetsFirst')}</div></div>}
       </div>

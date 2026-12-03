@@ -1,11 +1,8 @@
-import React, { Suspense, useEffect, useMemo, useState } from 'react'
+import React, { Suspense, useMemo } from 'react'
 import { useLoader, useThree } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
-import { authFetch, withCompanyParam } from '../../api/auth'
-import { textureMapFrom } from './textureMap'
-
-const API_BASE = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
+export { useMaterialTextureMap } from './materialTextureMap'
 
 export const LAMINATE_PROPS = {
   gloss:  { roughness: 0.02, metalness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.02 },
@@ -22,21 +19,6 @@ export function configureTextureQuality(texture, gl) {
   texture.colorSpace = THREE.SRGBColorSpace
   texture.needsUpdate = true
   return texture
-}
-
-export function useMaterialTextureMap(companySlug) {
-  const [textureMap, setTextureMap] = useState({})
-  useEffect(() => {
-    const fetchAll = async (url, acc = []) => {
-      const data = await (await authFetch(url)).json()
-      const list = acc.concat(data.results || data || [])
-      return data.next ? fetchAll(data.next.replace(/^https?:/, new URL(API_BASE).protocol), list) : list
-    }
-    fetchAll(withCompanyParam(API_BASE + '/api/inventory/materials/', companySlug))
-      .then(results => setTextureMap(textureMapFrom(results)))
-      .catch(() => setTextureMap({}))
-  }, [companySlug])
-  return textureMap
 }
 
 const MAX_TEXTURE_PX = 2048
