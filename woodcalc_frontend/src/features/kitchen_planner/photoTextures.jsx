@@ -21,7 +21,7 @@ export function configureTextureQuality(texture, gl) {
   return texture
 }
 
-const MAX_TEXTURE_PX = 2048
+const MAX_TEXTURE_PX = 1024
 
 const sharedPool = new Map()
 
