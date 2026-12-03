@@ -3575,6 +3575,39 @@ function PerfProbe({ active }) {
   return null
 }
 
+const VIEW_FOV = 35
+
+function initialView(cx, cz, width, depth) {
+  const aspect = typeof window !== 'undefined' ? Math.max(1, Math.min(2.2, window.innerWidth / Math.max(1, window.innerHeight - 180))) : 1.6
+  const halfV = THREE.MathUtils.degToRad(VIEW_FOV / 2)
+  const halfH = Math.atan(Math.tan(halfV) * aspect)
+  const fitW = (width / 2) / Math.tan(halfH)
+  const fitH = 1.4 / Math.tan(halfV)
+  const dist = Math.max(3, Math.max(fitW, fitH) + depth * 0.3)
+  const dir = new THREE.Vector3(0.38, 0.32, 1).normalize()
+  const target = new THREE.Vector3(cx, 0.9, cz)
+  return { position: target.clone().addScaledVector(dir, dist), target }
+}
+
+function InitialView({ active, cx, cz, width, depth }) {
+  const camera = useThree(state => state.camera)
+  const controls = useThree(state => state.controls)
+  const invalidate = useThree(state => state.invalidate)
+  const done = useRef(false)
+  useEffect(() => {
+    if (!active || done.current || !controls) return
+    done.current = true
+    const { position, target } = initialView(cx, cz, width, depth)
+    camera.fov = VIEW_FOV
+    camera.position.copy(position)
+    camera.updateProjectionMatrix()
+    controls.target.copy(target)
+    controls.update()
+    invalidate()
+  }, [active, controls, camera, cx, cz, width, depth, invalidate])
+  return null
+}
+
 function RedrawOnActivate({ active }) {
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
@@ -3769,7 +3802,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
           if (!userQuality.current && weakGpu(gl)) setQualityState('low')
         }}
         frameloop={active ? 'demand' : 'never'}
-        camera={{position:[cx+span*0.8,span*1.2,cz+span*1.8],fov:45}}
+        camera={{position:[cx+span*0.8,span*1.2,cz+span*1.8],fov:VIEW_FOV}}
         // The postprocessing pipeline below (EffectComposer with
         // multisampling={4}) renders to its own off-screen target and does
         // its own antialiasing there -- the WebGL context's native
@@ -3787,6 +3820,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         // one-off hack.
         performance={{ min: 0.5, debounce: 250 }}>
         <RedrawOnActivate active={active} />
+        <InitialView active={active} cx={cx} cz={cz} width={maxX - minX} depth={maxZ - minZ} />
         {PERF_PROBE && <PerfProbe active={active} />}
         <PrecompileWhileHidden active={active} cabinets={cabinets} />
         <ShadowMapOnDemand cabinets={cabinets} walls={walls} stairs={stairs} room={room} quality={quality} />
