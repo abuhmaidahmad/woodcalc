@@ -3424,6 +3424,14 @@ function StaticBatch({ enabled, version, children }) {
   return <group ref={root}>{children}</group>
 }
 
+const ENV_GAINMAP = ['/env/lebombo_1k/sdr.webp', '/env/lebombo_1k/gainmap.webp', '/env/lebombo_1k/metadata.json']
+
+class EnvFallback extends React.Component {
+  constructor(props) { super(props); this.state = { failed: false } }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() { return this.state.failed ? this.props.fallback : this.props.children }
+}
+
 function RedrawOnActivate({ active }) {
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
@@ -3657,7 +3665,9 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         {/* Self-hosted apartment HDRI (warm indoor reflections) — drei's preset="apartment"
             fetches this same file from raw.githubusercontent.com at runtime, which is prone
             to intermittent 503s and crashes the whole page when it fails. */}
-        <Environment files="/lebombo_1k.hdr" intensity={0.6} />
+        <EnvFallback fallback={<Environment files="/lebombo_1k.hdr" intensity={0.6} />}>
+          <Environment files={ENV_GAINMAP} intensity={0.6} />
+        </EnvFallback>
 
         <OrbitControls target={[cx,0.9,cz]} minPolarAngle={0.05} maxPolarAngle={Math.PI/1.8} minDistance={0.5} maxDistance={35} enableDamping dampingFactor={0.05} />
         {effects}
