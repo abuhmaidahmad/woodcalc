@@ -3495,7 +3495,18 @@ function WorkingMode({ aoPass, aoWanted }) {
   return null
 }
 
-const PERF_PROBE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('perf3d')
+function perfProbeEnabled() {
+  if (typeof window === 'undefined') return false
+  const param = new URLSearchParams(window.location.search).get('perf3d')
+  if (param !== null) return param !== '0'
+  try {
+    return localStorage.getItem('perf3d') === '1'
+  } catch {
+    return false
+  }
+}
+
+const PERF_PROBE = perfProbeEnabled()
 
 function PerfProbe({ active }) {
   const gl = useThree(state => state.gl)
