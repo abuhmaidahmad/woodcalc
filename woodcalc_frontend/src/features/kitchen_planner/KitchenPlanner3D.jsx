@@ -3721,11 +3721,11 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
       name={settledShadowFingerprint}
       frames={1}
       position={[cx, 0.004, cz]}
-      width={span + 4} height={span + 4}
-      far={2.5} blur={6} opacity={0.5}
+      width={maxX - minX + 1} height={maxZ - minZ + 1}
+      far={0.9} blur={1.6} opacity={0.62}
       resolution={512} color="#150800"
     />
-  ), [settledShadowFingerprint, cx, cz, span])
+  ), [settledShadowFingerprint, cx, cz, maxX, minX, maxZ, minZ])
 
   return (
     <div style={{width:'100%',height:'calc(100vh - 180px)',borderRadius:12,overflow:'hidden',border:'1px solid #ddd',position:'relative'}}>
