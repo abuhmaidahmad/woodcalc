@@ -3390,6 +3390,16 @@ function PrecompileWhileHidden({ active, cabinets }) {
   return null
 }
 
+function useSettled(value, ms = 300) {
+  const [settled, setSettled] = useState(value)
+  useEffect(() => {
+    if (value === settled) return
+    const id = setTimeout(() => setSettled(value), ms)
+    return () => clearTimeout(id)
+  }, [value, settled, ms])
+  return settled
+}
+
 function RedrawOnActivate({ active }) {
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
@@ -3410,12 +3420,15 @@ function RedrawOnActivate({ active }) {
 // that from "every frame" down to "once, when it actually needs to."
 function ShadowMapOnDemand({ cabinets, walls, stairs, room }) {
   const gl = useThree(state => state.gl)
+  const invalidate = useThree(state => state.invalidate)
+  const settled = useSettled(useMemo(() => ({ cabinets, walls, stairs, room }), [cabinets, walls, stairs, room]))
   useEffect(() => {
     gl.shadowMap.autoUpdate = false
   }, [gl])
   useEffect(() => {
     gl.shadowMap.needsUpdate = true
-  }, [gl, cabinets, walls, stairs, room])
+    invalidate()
+  }, [gl, settled, invalidate])
   return null
 }
 
@@ -3466,6 +3479,8 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
     [cabinets]
   )
 
+  const settledShadowFingerprint = useSettled(shadowFingerprint)
+
   const { t } = useTranslation()
   // The browser can drop the WebGL context (most often iOS Safari under memory
   // pressure); without this the canvas just goes blank with no explanation.
@@ -3504,21 +3519,21 @@ function KitchenPlanner3D({ cabinets, room, walls = [], stairs = [], elements = 
     if (pass) pass.enabled = !lowResRef.current
   }, [])
   const effects = useMemo(() => (
-    <EffectComposer enableNormalPass multisampling={LOW_POWER ? 0 : 4}>
+    <EffectComposer multisampling={LOW_POWER ? 0 : 4}>
       <N8AO ref={setAoPass} aoRadius={0.35} distanceFalloff={1.0} intensity={2.2} aoSamples={16} denoiseSamples={4} denoiseRadius={12} color="#0a0603" halfRes />
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
     </EffectComposer>
   ), [])
   const contactShadows = useMemo(() => (
     <ContactShadows
-      name={shadowFingerprint}
+      name={settledShadowFingerprint}
       frames={1}
       position={[cx, 0.004, cz]}
       width={span + 4} height={span + 4}
       far={2.5} blur={6} opacity={0.5}
       resolution={512} color="#150800"
     />
-  ), [shadowFingerprint, cx, cz, span])
+  ), [settledShadowFingerprint, cx, cz, span])
 
   return (
     <div style={{width:'100%',height:'calc(100vh - 180px)',borderRadius:12,overflow:'hidden',border:'1px solid #ddd',position:'relative'}}>
