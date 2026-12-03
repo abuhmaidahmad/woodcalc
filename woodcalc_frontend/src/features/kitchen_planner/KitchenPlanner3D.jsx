@@ -3495,6 +3495,38 @@ function WorkingMode({ aoPass, aoWanted }) {
   return null
 }
 
+const PERF_PROBE = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('perf3d')
+
+function PerfProbe({ active }) {
+  const gl = useThree(state => state.gl)
+  const scene = useThree(state => state.scene)
+  const activatedAt = useRef(0)
+  useEffect(() => {
+    if (!PERF_PROBE) return
+    gl.info.autoReset = false
+    const probe = window.__kp3d || (window.__kp3d = { switches: [] })
+    probe.stats = () => {
+      let meshes = 0
+      scene.traverseVisible(o => { if (o.isMesh) meshes++ })
+      return { meshes, calls: gl.info.render.calls, triangles: gl.info.render.triangles, geometries: gl.info.memory.geometries, textures: gl.info.memory.textures, programs: gl.info.programs?.length, heapMB: performance.memory ? Math.round(performance.memory.usedJSHeapSize / 1048576) : null }
+    }
+    return () => { gl.info.autoReset = true }
+  }, [gl, scene])
+  useEffect(() => {
+    if (PERF_PROBE && active) activatedAt.current = performance.now()
+  }, [active])
+  useFrame(() => {
+    if (!PERF_PROBE) return
+    gl.info.reset()
+    if (activatedAt.current) {
+      const t0 = activatedAt.current
+      activatedAt.current = 0
+      requestAnimationFrame(() => window.__kp3d.switches.push(Math.round(performance.now() - t0)))
+    }
+  }, -1)
+  return null
+}
+
 function RedrawOnActivate({ active }) {
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
@@ -3700,6 +3732,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         // one-off hack.
         performance={{ min: 0.5, debounce: 250 }}>
         <RedrawOnActivate active={active} />
+        {PERF_PROBE && <PerfProbe active={active} />}
         <PrecompileWhileHidden active={active} cabinets={cabinets} />
         <ShadowMapOnDemand cabinets={cabinets} walls={walls} stairs={stairs} room={room} quality={quality} />
         <WorkingMode aoPass={aoPass} aoWanted={aoWanted} />
