@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("tenants", "0009_sliding_door_settings"),
+        ("tenants", "0010_company_plan_configurable"),
     ]
 
     operations = [
