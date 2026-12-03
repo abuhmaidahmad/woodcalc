@@ -14,7 +14,7 @@ import { sinkRenderProps } from './sinkOptions'
 import { MATERIAL_DB, lamToCt } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { Wall3D, WindowElement, DoorElement, OtherElement } from './roomShell3D'
-import { LAMINATE_PROPS, useMaterialTextureMap, configureTextureQuality, capTextureSize, PhotoPanelMaterial, PhotoTexturedBox } from './photoTextures'
+import { LAMINATE_PROPS, useMaterialTextureMap, configureTextureQuality, PhotoPanelMaterial, PhotoTexturedBox, useShared, useSharedTexture, definedProps } from './photoTextures'
 
 export { useMaterialTextureMap }
 
@@ -100,24 +100,19 @@ function WoodPanelMaterial({ color, matProps, envMapIntensity = 1.0 }) {
   const { gl } = useThree()
   const texture = useLoader(THREE.TextureLoader, WOOD_B64)
   const t = useMemo(() => {
-    if (!texture) return null
-    texture.wrapS = THREE.RepeatWrapping
-    texture.wrapT = THREE.RepeatWrapping
-    texture.repeat.set(1.5, 2)
-    configureTextureQuality(texture, gl)
+    if (!texture.userData.woodReady) {
+      texture.wrapS = THREE.RepeatWrapping
+      texture.wrapT = THREE.RepeatWrapping
+      texture.repeat.set(1.5, 2)
+      configureTextureQuality(texture, gl)
+      texture.userData.woodReady = true
+    }
     return texture
   }, [texture, gl])
-  return (
-    <meshPhysicalMaterial
-      map={t}
-      color={color}
-      roughness={matProps.roughness}
-      metalness={matProps.metalness}
-      clearcoat={matProps.clearcoat}
-      clearcoatRoughness={matProps.clearcoatRoughness}
-      envMapIntensity={envMapIntensity}
-    />
-  )
+  const { roughness, metalness, clearcoat, clearcoatRoughness } = matProps
+  const material = useShared(`wood|${color}|${roughness}|${metalness}|${clearcoat}|${clearcoatRoughness}|${envMapIntensity}`,
+    () => new THREE.MeshPhysicalMaterial(definedProps({ map: t, color, roughness, metalness, clearcoat, clearcoatRoughness, envMapIntensity })), [t])
+  return <primitive object={material} attach="material" dispose={null} />
 }
 
 function WoodBox({ args, position, castShadow, receiveShadow, color, matProps, envMapIntensity }) {
@@ -1675,32 +1670,27 @@ function worktopSlabGeometry(w, T, d, r) {
   return geo
 }
 
+function worktopUvPatch(shader) {
+  shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', WORKTOP_UV_VERTEX)
+}
+
+function worktopProgramKey() {
+  return 'worktop-world-uv'
+}
+
 function WorktopPhotoMaterial({ imageUrl, physW, physH, matProps, envMapIntensity }) {
   const { gl } = useThree()
   const texture = useLoader(THREE.TextureLoader, imageUrl)
-  const map = useMemo(() => {
-    const c = capTextureSize(texture).clone()
-    c.wrapS = THREE.RepeatWrapping
-    c.wrapT = THREE.RepeatWrapping
-    c.repeat.set(1 / physW, 1 / physH)
-    configureTextureQuality(c, gl)
-    return c
-  }, [texture, physW, physH, gl])
-  const onBeforeCompile = useCallback((shader) => {
-    shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', WORKTOP_UV_VERTEX)
-  }, [])
-  return (
-    <meshPhysicalMaterial
-      map={map}
-      roughness={matProps.roughness}
-      metalness={matProps.metalness}
-      clearcoat={matProps.clearcoat}
-      clearcoatRoughness={matProps.clearcoatRoughness}
-      envMapIntensity={envMapIntensity}
-      onBeforeCompile={onBeforeCompile}
-      customProgramCacheKey={() => 'worktop-world-uv'}
-    />
-  )
+  const texKey = `worktopTex|${imageUrl}|${physW}|${physH}`
+  const map = useSharedTexture(texture, gl, texKey, { repeatU: 1 / physW, repeatV: 1 / physH })
+  const { roughness, metalness, clearcoat, clearcoatRoughness } = matProps
+  const material = useShared(`worktopMat|${texKey}|${roughness}|${metalness}|${clearcoat}|${clearcoatRoughness}|${envMapIntensity}`, () => {
+    const m = new THREE.MeshPhysicalMaterial(definedProps({ map, roughness, metalness, clearcoat, clearcoatRoughness, envMapIntensity }))
+    m.onBeforeCompile = worktopUvPatch
+    m.customProgramCacheKey = worktopProgramKey
+    return m
+  }, [map])
+  return <primitive object={material} attach="material" dispose={null} />
 }
 
 function WorktopSlab({ w, T, d, radius, position, children }) {
