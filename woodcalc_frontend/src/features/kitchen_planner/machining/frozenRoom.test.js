@@ -49,7 +49,7 @@ describe('a confirmed room keeps its construction settings', () => {
     const depths = (groups) => groups.flatMap(g => g.parts.filter(p => /Bottom/.test(p.label)).map(p => p.height))
     const load = (settings) => piecesToGroups(workOrderPieces({ order_number: 'WO-1' },
       { room_number: 1, planner_data: { cabinets: [cab] }, construction_settings: settings }), 'carcass')
-    expect(depths(load(FROZEN_TODAY))).toEqual(['522'])
+    expect(depths(load(FROZEN_TODAY))).toEqual(['527'])
     expect(depths(load(null))).toEqual(['560'])
 
     const cfg = SURFACE_CABINETS.base600_1shelf
@@ -57,7 +57,7 @@ describe('a confirmed room keeps its construction settings', () => {
     expect(buildMachining(cfg).result.backGroove).not.toBeNull()
 
     const glass = { category: 'base', subtype: 'Glass Door', width: 600, height: 720, depth: 560, shelfCount: 1 }
-    expect(withRoomBackPanel(FROZEN_TODAY, () => glassShelfSpec(glass)).depth).toBe(560 - 30 - 8 - 10)
+    expect(withRoomBackPanel(FROZEN_TODAY, () => glassShelfSpec(glass)).depth).toBe(560 - 33 - 10)
     expect(glassShelfSpec(glass).depth).toBe(560 - 18 - 9 - 10)
   })
 })

@@ -37,7 +37,7 @@ describe('confirmat rule', () => {
     expect(errors).toEqual([])
     const p = byId(parts)
     const bottomEdge = ops(p.bottom, 'EDGE_HOLE')
-    expect(bottomEdge).toHaveLength(6) // 3 per end on a 522-deep bottom
+    expect(bottomEdge).toHaveLength(6) // 3 per end on a 527-deep bottom
     expect(bottomEdge[0]).toEqual({ type: 'EDGE_HOLE', face: 'LEFT', x: 0, y: 50, z: 9, diameter: 5, depth: 45, rule: 'confirmat' })
     expect(bottomEdge.filter(o => o.face === 'RIGHT').every(o => o.x === p.bottom.length)).toBe(true)
     ;['front-rail', 'back-rail'].forEach(id => {

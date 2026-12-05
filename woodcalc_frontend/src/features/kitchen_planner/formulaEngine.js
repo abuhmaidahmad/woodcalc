@@ -10,9 +10,11 @@ const T = 18; // panel thickness mm
 // Standard HDF back panel thickness (mm). The company sets its back panel on
 // the Settings page -- a stock material (back_panel_material_sku, whose board
 // thickness is used) or a plain thickness -- and it applies to every room's cut
-// list; the bottom, top and shelf depths shrink/grow with it since they stop at
-// the back's front face.
+// list. The bottom, top and shelf depths do not depend on it: they stop a fixed
+// distance short of the sides' depth, so a thicker back narrows the gap behind it.
 const BACK_T = 8;
+export const BOTTOM_SETBACK_MM = 33;
+export const WALL_BOTTOM_SETBACK_MM = 20;
 export const BACK_PANEL_THICKNESS_OPTIONS = [3, 4, 5, 6, 8];
 
 const positiveOr = (v, fallback) => {
@@ -22,7 +24,7 @@ const positiveOr = (v, fallback) => {
 
 // How the HDF back is fixed (company setting back_construction):
 //  'surface' (default) -- the back stands behind the bottom/top, which stop
-//    30mm + back thickness short of the sides' depth (D - 20 on wall cabinets);
+//    BOTTOM_SETBACK_MM short of the sides' depth (WALL_BOTTOM_SETBACK_MM on wall cabinets);
 //  'groove' -- the back sits in a groove (MACHINING_CONFIG.backGroove) in the
 //    sides, top and bottom, which run the full depth.
 export const BACK_CONSTRUCTIONS = ['surface', 'groove'];
@@ -229,8 +231,8 @@ export function glassShelfSpec(c) {
     // glass-door cabinet's top/bottom depth.
     depth: Math.round(hasBoxBoardBack(c) ? c.depth - OPEN_BOX_BACK_GAP - T - 10
       : back.construction === 'groove' ? c.depth - g.setback - (back.thickness + g.widthClearance) - g.shelfClearance
-      : c.category === 'wall' ? c.depth - 20 - 10
-      : c.depth - 30 - back.thickness - 10),
+      : c.category === 'wall' ? c.depth - WALL_BOTTOM_SETBACK_MM - 10
+      : c.depth - BOTTOM_SETBACK_MM - 10),
     thickness: companyGlass.thickness,
     materialCode: companyGlass.materialCode,
   };
@@ -930,8 +932,8 @@ export function calculateCabinet(config) {
   const backInto = grooved ? backGroove.backInto : 0;
   // The groove's front wall: whatever stands in front of the back stops here.
   const grooveFrontD = grooved ? round2(D - backGroove.setback - backGroove.width) : null;
-  const bottomD = grooved ? D : isWallCab ? round2(D - 20) : round2(D - 30 - backT);
-  const bottomFormula = grooved ? 'D, grooved for the back' : isWallCab ? '(D - 20)' : `(D - 30 - ${backT})`;
+  const bottomD = grooved ? D : round2(D - (isWallCab ? WALL_BOTTOM_SETBACK_MM : BOTTOM_SETBACK_MM));
+  const bottomFormula = grooved ? 'D, grooved for the back' : `(D - ${isWallCab ? WALL_BOTTOM_SETBACK_MM : BOTTOM_SETBACK_MM})`;
   const panels = [];
   if (boxBoardBack) {
     panels.push(...openBoxPanels(W, carcassH, D, config.openBoxMaterialSource === 'front' ? 'front' : 'carcass'));

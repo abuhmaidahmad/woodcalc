@@ -21,8 +21,8 @@ describe('shelf pin rule', () => {
     // groove front wall at 560 - 18 - 9 = 533
     expect([...new Set(pins(p['side-right']).map(o => o.y))]).toEqual([37, 533 - 37])
     const surface = byId(buildMachining(base600()).parts)
-    // surface back: its front face is at the bottom's depth, 522
-    expect([...new Set(pins(surface['side-right']).map(o => o.y))]).toEqual([37, 522 - 37])
+    // surface back: its front face is at the bottom's depth, 527
+    expect([...new Set(pins(surface['side-right']).map(o => o.y))]).toEqual([37, 527 - 37])
   })
 
   it('puts the middle hole 3mm under the shelf, 32 above and below, matched on both sides', () => {
