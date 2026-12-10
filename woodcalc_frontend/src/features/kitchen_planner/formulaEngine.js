@@ -913,6 +913,7 @@ export function calculateCabinet(config) {
   const isWallGola = cabinetType === 'wall' && doorStyle === 'Gola' && !openBox;
   const carcassH = isWallGola ? round2(H - GOLA_CHANNEL_MM) : H;
   const isSink = ['Sink', 'Single Sink', 'Double Sink'].includes(config.subtype);
+  const isHobOvenNoBack = config.subtype === 'Hob + Oven';
   const hasBlindPanel = config.subtype === 'Blind' && cabinetType !== 'wall';
   const hasPantryFixedPanel = config.subtype === 'Pantry' && cabinetType === 'tall'
     && Number.isFinite(requestedDoorCount) && requestedDoorCount > 1;
@@ -924,7 +925,7 @@ export function calculateCabinet(config) {
   // groove setback from their back edge; the back is let into the grooves.
   // Open boxes (their own board back) and sinks (no back) aren't grooved.
   const grooveCfg = config.backGroove || MACHINING_CONFIG.backGroove;
-  const grooved = backConstruction === 'groove' && !boxBoardBack && !isSink;
+  const grooved = backConstruction === 'groove' && !boxBoardBack && !isSink && !isHobOvenNoBack;
   // backInto: how far the back reaches into each groove.
   const backGroove = grooved ? {
     width: round2(backT + grooveCfg.widthClearance), depth: grooveCfg.depth, setback: grooveCfg.setback,
@@ -1028,7 +1029,7 @@ export function calculateCabinet(config) {
       thickness: T,
       notes: 'Sink rail at back of bottom panel',
     });
-  } else {
+  } else if (!isHobOvenNoBack) {
     // Surface: 8mm past the inner width each side, the carcass height less 2mm.
     // Grooved: into each groove less the clearance; height between the top and
     // bottom grooves, or with rails (no top) from the bottom groove to the top edge.
@@ -1419,7 +1420,7 @@ export function calculateCabinet(config) {
   hardware.dowels = 10;
   // No screwed-on HDF back: an open box's (or box-board glass-door cabinet's)
   // back is board fixed between the panels, and a sink cabinet has no back.
-  hardware.back_screws = (boxBoardBack || isSink) ? 0 : Math.ceil((W - 2 * T) / 100) * 2;
+  hardware.back_screws = (boxBoardBack || isSink || isHobOvenNoBack) ? 0 : Math.ceil((W - 2 * T) / 100) * 2;
   hardware.shelf_pins = shelves * 4;
   const numHandles = doors.filter(d => d.handle).length + (doorStyle === 'Handle' ? drawerCount : 0);
   hardware.handles = numHandles;
