@@ -221,20 +221,20 @@ def export_pdf(job_id) -> bytes:
             full_h = sheet_h * mm * scale
             c.saveState()
             c.setFillColorRGB(0.86, 0.86, 0.86)
-            c.rect(origin_x, origin_y, full_w, trim_top, stroke=0, fill=1)
-            c.rect(origin_x, origin_y + full_h - trim_bottom, full_w, trim_bottom, stroke=0, fill=1)
-            c.rect(origin_x, origin_y + trim_top, trim_left, full_h - trim_top - trim_bottom, stroke=0, fill=1)
-            c.rect(origin_x + full_w - trim_right, origin_y + trim_top, trim_right, full_h - trim_top - trim_bottom, stroke=0, fill=1)
+            c.rect(origin_x, origin_y + full_h - trim_top, full_w, trim_top, stroke=0, fill=1)
+            c.rect(origin_x, origin_y, full_w, trim_bottom, stroke=0, fill=1)
+            c.rect(origin_x, origin_y + trim_bottom, trim_left, full_h - trim_top - trim_bottom, stroke=0, fill=1)
+            c.rect(origin_x + full_w - trim_right, origin_y + trim_bottom, trim_right, full_h - trim_top - trim_bottom, stroke=0, fill=1)
             c.setDash(3, 2)
             c.setLineWidth(0.5)
-            c.rect(origin_x + trim_left, origin_y + trim_top, full_w - trim_left - trim_right, full_h - trim_top - trim_bottom)
+            c.rect(origin_x + trim_left, origin_y + trim_bottom, full_w - trim_left - trim_right, full_h - trim_top - trim_bottom)
             c.restoreState()
 
         for placement in layout.placements.all():
             x = origin_x + float(placement.x) * mm * scale
-            y = origin_y + float(placement.y) * mm * scale
             w = float(placement.width) * mm * scale
             h = float(placement.height) * mm * scale
+            y = origin_y + sheet_h * mm * scale - float(placement.y) * mm * scale - h
 
             c.rect(x, y, w, h)
             english, arabic = _split_label(placement.part.label or "")
