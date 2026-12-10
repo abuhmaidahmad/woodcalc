@@ -89,7 +89,7 @@ class CuttingJobSerializer(serializers.ModelSerializer):
         model = CuttingJob
         fields = [
             'id', 'work_order', 'material', 'thickness', 'kerf',
-            'trim_top', 'trim_left', 'status', 'created_at', 'parts', 'layouts',
+            'trim_top', 'trim_left', 'trim_right', 'trim_bottom', 'status', 'created_at', 'parts', 'layouts',
         ]
         read_only_fields = ['status', 'created_at']
 

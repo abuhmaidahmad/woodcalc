@@ -123,6 +123,8 @@ class CuttingJob(models.Model):
     kerf = models.DecimalField(max_digits=4, decimal_places=2, default=4.0, help_text='blade width mm')
     trim_top = models.DecimalField(max_digits=4, decimal_places=2, default=0)
     trim_left = models.DecimalField(max_digits=4, decimal_places=2, default=0)
+    trim_right = models.DecimalField(max_digits=4, decimal_places=2, default=0)
+    trim_bottom = models.DecimalField(max_digits=4, decimal_places=2, default=0)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='PENDING')
     created_at = models.DateTimeField(auto_now_add=True)
 

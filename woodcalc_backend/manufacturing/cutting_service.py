@@ -114,9 +114,10 @@ def _split_guillotine(rect: FreeRect, w: Decimal, h: Decimal, kerf: Decimal,
 
 
 def _part_can_ever_fit(part, sheet_width: Decimal, sheet_height: Decimal,
-                        trim_top: Decimal, trim_left: Decimal) -> bool:
-    usable_w = sheet_width - trim_left
-    usable_h = sheet_height - trim_top
+                        trim_top: Decimal, trim_left: Decimal,
+                        trim_right: Decimal = Decimal("0"), trim_bottom: Decimal = Decimal("0")) -> bool:
+    usable_w = sheet_width - trim_left - trim_right
+    usable_h = sheet_height - trim_top - trim_bottom
     if part.width <= usable_w and part.height <= usable_h:
         return True
     if not part.grain_locked and part.height <= usable_w and part.width <= usable_h:
@@ -139,11 +140,12 @@ _FIT_RULES = ("area", "short_side")
 _SEARCH_SECONDS = 1.5
 
 
-def _pack_once(remaining, sheet_width, sheet_height, kerf, trim_top, trim_left, split_rule, fit_rule):
+def _pack_once(remaining, sheet_width, sheet_height, kerf, trim_top, trim_left, split_rule, fit_rule,
+               trim_right=Decimal("0"), trim_bottom=Decimal("0")):
     """One greedy pass: fills a sheet with whatever still fits, then starts the next."""
     sheets = []
     while remaining:
-        free_rects = [FreeRect(trim_left, trim_top, sheet_width - trim_left, sheet_height - trim_top)]
+        free_rects = [FreeRect(trim_left, trim_top, sheet_width - trim_left - trim_right, sheet_height - trim_top - trim_bottom)]
         placements = []
         still_unplaced = []
 
@@ -177,7 +179,8 @@ def _pack_once(remaining, sheet_width, sheet_height, kerf, trim_top, trim_left, 
 
 
 def pack_parts(parts, sheet_width: Decimal, sheet_height: Decimal, kerf: Decimal,
-               trim_top: Decimal = Decimal("0"), trim_left: Decimal = Decimal("0")):
+               trim_top: Decimal = Decimal("0"), trim_left: Decimal = Decimal("0"),
+               trim_right: Decimal = Decimal("0"), trim_bottom: Decimal = Decimal("0")):
     """
     parts: list[Part], each already expanded to individual units (qty flattened).
     Returns (list[SheetResult], list[Part]) - the second list is parts that can
@@ -189,14 +192,14 @@ def pack_parts(parts, sheet_width: Decimal, sheet_height: Decimal, kerf: Decimal
     with the fewest sheets; among those, the one that leaves its last sheet
     emptiest, so the offcut worth keeping is as big as it can be.
     """
-    impossible = [p for p in parts if not _part_can_ever_fit(p, sheet_width, sheet_height, trim_top, trim_left)]
+    impossible = [p for p in parts if not _part_can_ever_fit(p, sheet_width, sheet_height, trim_top, trim_left, trim_right, trim_bottom)]
     packable = [p for p in parts if p not in impossible]
 
     best = {"score": None}
 
     def attempt(ordered, split_rule, fit_rule):
         sheets, unplaced = _pack_once(ordered, sheet_width, sheet_height, kerf,
-                                      trim_top, trim_left, split_rule, fit_rule)
+                                      trim_top, trim_left, split_rule, fit_rule, trim_right, trim_bottom)
         last_used = sum(p.width * p.height for p in sheets[-1]) if sheets else 0
         score = (len(unplaced), len(sheets), last_used)
         if best["score"] is None or score < best["score"]:
@@ -213,7 +216,7 @@ def pack_parts(parts, sheet_width: Decimal, sheet_height: Decimal, kerf: Decimal
     # can't use fewer sheets (the parts' area fills that many) or time's up.
     # Seeded, so the same job always gets the same layout.
     if packable:
-        usable_area = (sheet_width - trim_left) * (sheet_height - trim_top)
+        usable_area = (sheet_width - trim_left - trim_right) * (sheet_height - trim_top - trim_bottom)
         min_sheets = math.ceil(sum(p.width * p.height for p in packable) / usable_area)
         rng = random.Random(0)
         deadline = time.monotonic() + _SEARCH_SECONDS
@@ -288,9 +291,14 @@ def optimize_job(job_id):
             flat_parts.append(Part(id=cp.id, width=cp.width, height=cp.height,
                                     grain_locked=effective_grain_locked, label=cp.label))
 
+    if swapped:
+        pack_trims = dict(trim_top=job.trim_left, trim_left=job.trim_top,
+                          trim_right=job.trim_bottom, trim_bottom=job.trim_right)
+    else:
+        pack_trims = dict(trim_top=job.trim_top, trim_left=job.trim_left,
+                          trim_right=job.trim_right, trim_bottom=job.trim_bottom)
     results, impossible = pack_parts(
-        flat_parts, pack_sheet_w, pack_sheet_h, job.kerf,
-        trim_top=job.trim_top, trim_left=job.trim_left,
+        flat_parts, pack_sheet_w, pack_sheet_h, job.kerf, **pack_trims,
     )
 
     if impossible:

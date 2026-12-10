@@ -1895,6 +1895,7 @@
     "materialThickness": "المادة / السماكة",
     "materialOption": "{{sku}} — {{name}} · {{thickness}}مم ({{width}}×{{height}})",
     "kerfMm": "سُمك القطع (مم)",
+    "trimMm": "تقليم كل الحواف (مم)",
     "parts": "الأجزاء",
     "labelPlaceholder": "التسمية",
     "widthMmPlaceholder": "العرض مم",

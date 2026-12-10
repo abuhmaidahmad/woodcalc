@@ -102,6 +102,7 @@ function CuttingOptimizerModule() {
   const [materials, setMaterials] = useState([])
   const [workOrderId, setWorkOrderId] = useState('')
   const [kerf, setKerf] = useState('4')
+  const [trim, setTrim] = useState('0')
   const [groups, setGroups] = useState(() => [newGroup()])
   const [activeKey, setActiveKey] = useState(null)
   const [results, setResults] = useState([])
@@ -271,6 +272,10 @@ function CuttingOptimizerModule() {
             material: material.id,
             thickness: groupThickness(g),
             kerf,
+            trim_top: trim || 0,
+            trim_left: trim || 0,
+            trim_right: trim || 0,
+            trim_bottom: trim || 0,
             parts,
           }),
         })
@@ -444,7 +449,7 @@ function CuttingOptimizerModule() {
       <h1 style={{ color: '#2c3e50', marginBottom: 20 }}>{t('cuttingOptimizer.title')}</h1>
 
       <div style={{ background: 'white', borderRadius: 8, padding: 20, boxShadow: '0 2px 8px rgba(0,0,0,0.1)', marginBottom: 20 }}>
-        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr', gap: 16, marginBottom: 16 }}>
+        <div className="m-stack" style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1fr 1fr', gap: 16, marginBottom: 16 }}>
           <div>
             <label style={labelStyle}>{t('cuttingOptimizer.workOrder')}</label>
             <select style={inputStyle} value={workOrderId} onChange={e => setWorkOrderId(e.target.value)}>
@@ -482,6 +487,10 @@ function CuttingOptimizerModule() {
           <div>
             <label style={labelStyle}>{t('cuttingOptimizer.kerfMm')}</label>
             <input style={inputStyle} type="number" value={kerf} onChange={e => setKerf(e.target.value)} />
+          </div>
+          <div>
+            <label style={labelStyle}>{t('cuttingOptimizer.trimMm')}</label>
+            <input style={inputStyle} type="number" min="0" max="99" value={trim} onChange={e => setTrim(e.target.value)} />
           </div>
         </div>
 
