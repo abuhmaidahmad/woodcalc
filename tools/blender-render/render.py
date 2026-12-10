@@ -225,6 +225,15 @@ def convert_lights():
     return made
 
 
+def separate_worktops():
+    k = 0
+    for o in bpy.data.objects:
+        if o.type == "MESH" and (wc_of(o) or {}).get("part") == "worktop":
+            k += 1
+            o.location.z += 0.0003 * (k % 7)
+    return k
+
+
 def hide_window_panes():
     n = 0
     for o in bpy.data.objects:
@@ -569,6 +578,7 @@ def main():
     t_import = time.time() - t0
     kinds = rebuild_materials()
     panes = hide_window_panes()
+    worktops = separate_worktops()
     lights = convert_lights()
     room_lo, room_hi = room_bounds(meta)
     ceiling_h = float(meta.get("ceilingHeightM") or (room_hi.z or 2.8))
@@ -602,6 +612,7 @@ def main():
         "materials": kinds,
         "lights": lights,
         "window_panes_hidden": panes,
+        "worktops_separated": worktops,
         "walls_hidden_from_camera": hidden_walls,
         "camera": ",".join(f"{v:.2f}" for v in cam.location),
         "target": ",".join(f"{v:.2f}" for v in cam_target),
