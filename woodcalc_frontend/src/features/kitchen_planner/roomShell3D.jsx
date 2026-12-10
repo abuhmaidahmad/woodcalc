@@ -74,7 +74,7 @@ export const Wall3D = React.memo(function Wall3D({ wall, body, roomH = DEFAULT_R
   }, [len, wallH, T, elements, wallIndex, x1, z1, dirX, dirZ, outerStartLocal.x, outerStartLocal.z, outerEndLocal.x, outerEndLocal.z])
 
   return (
-    <mesh position={[cx, 0, cz]} rotation={[0, -angle, 0]} geometry={geometry} castShadow={opacity >= 1} receiveShadow>
+    <mesh name="wall" position={[cx, 0, cz]} rotation={[0, -angle, 0]} geometry={geometry} castShadow={opacity >= 1} receiveShadow>
       <meshPhysicalMaterial color="#f0ece6" roughness={0.92} metalness={0} envMapIntensity={0.2} side={THREE.DoubleSide}
         transparent={opacity < 1} opacity={opacity} depthWrite={opacity >= 1} />
     </mesh>
@@ -124,7 +124,7 @@ export const WindowElement = React.memo(function WindowElement({ el }) {
   const paneGeom = useMemo(() => skyPaneGeometry(W-0.08, H-0.08, T+0.01), [W, H, T])
   useEffect(() => () => paneGeom.dispose(), [paneGeom])
   return (
-    <group position={[x, elev+H/2, z]} rotation={[0,-angle,0]}>
+    <group name="window" position={[x, elev+H/2, z]} rotation={[0,-angle,0]}>
       <mesh geometry={paneGeom}>
         <meshBasicMaterial vertexColors fog={false} />
       </mesh>
@@ -142,7 +142,7 @@ export const DoorElement = React.memo(function DoorElement({ el }) {
   const H = (el.h||2300)/1000
   const angle = (el.wallAngle||0)*Math.PI/180
   return (
-    <group position={[x,H/2,z]} rotation={[0,-angle,0]}>
+    <group name="door" position={[x,H/2,z]} rotation={[0,-angle,0]}>
       {[[-W/2+0.025,0,0,[0.05,H+0.05,T+0.02]],[W/2-0.025,0,0,[0.05,H+0.05,T+0.02]],[0,H/2,0,[W,0.05,T+0.02]]].map(([px,py,pz,dims],i) => (
         <mesh key={i} position={[px,py,pz]}><boxGeometry args={dims} /><meshStandardMaterial color="#d0ccc8" roughness={0.5} /></mesh>
       ))}

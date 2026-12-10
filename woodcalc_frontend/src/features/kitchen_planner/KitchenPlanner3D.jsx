@@ -69,6 +69,7 @@ import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { legHeightFor, cabinetBaseHeight } from './heights'
 import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBatch'
+import { GLB_EXPORT_ENABLED, exportKitchenGlb } from './devExportGlb'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -370,7 +371,7 @@ function Floor({ cx, cz, width, depth, floorTile }) {
   const tile = FLOOR_TILES[floorTile] || FLOOR_TILES.white_large
   return (
     <group>
-      <mesh rotation={[-Math.PI/2, 0, 0]} position={[cx, 0, cz]} receiveShadow>
+      <mesh name="floor" rotation={[-Math.PI/2, 0, 0]} position={[cx, 0, cz]} receiveShadow>
         <planeGeometry args={[W + 6, D + 6]} />
         <meshPhysicalMaterial color={tile.color} roughness={tile.roughness} metalness={tile.metalness} reflectivity={0.6} envMapIntensity={1.0} />
       </mesh>
@@ -380,7 +381,7 @@ function Floor({ cx, cz, width, depth, floorTile }) {
 
 function CeilingLight({ x, z, roomH = DEFAULT_ROOM_H }) {
   return (
-    <group position={[x, roomH - 0.01, z]}>
+    <group name="ceiling_spot" position={[x, roomH - 0.01, z]}>
       <mesh rotation={[Math.PI/2, 0, 0]}>
         <circleGeometry args={[0.08, 16]} />
         <meshStandardMaterial color="#fffde7" emissive="#fffde7" emissiveIntensity={3} />
@@ -1676,7 +1677,7 @@ function SinkBasin({ w, d, depth = 0.18, color = '#3a3a3a', roughness = 0.35, me
   const finish = sinkFinishProps(color ?? undefined, roughness ?? undefined, metalness ?? undefined)
 
   return (
-    <group>
+    <group name="sink">
       <mesh geometry={geom} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
         <meshPhysicalMaterial {...finish} vertexColors side={THREE.DoubleSide} />
       </mesh>
@@ -1700,7 +1701,7 @@ function SinkFaucet({ position = [0, 0, 0] }) {
   const spoutH = 0.08
   const mat = <meshPhysicalMaterial color="#c0c0c0" metalness={0.95} roughness={0.05} envMapIntensity={3} />
   return (
-    <group position={position}>
+    <group name="faucet" position={position}>
       <mesh position={[0, riserH / 2, 0]} castShadow>
         <cylinderGeometry args={[0.010, 0.010, riserH, 12]} />
         {mat}
@@ -1771,7 +1772,7 @@ function WorktopSlab({ w, T, d, radius, position, children }) {
   const geometry = useMemo(() => worktopSlabGeometry(w, T, d, radius), [w, T, d, radius])
   useEffect(() => () => geometry.dispose(), [geometry])
   return (
-    <mesh geometry={geometry} position={position} castShadow receiveShadow>
+    <mesh name="worktop" geometry={geometry} position={position} castShadow receiveShadow>
       {children}
     </mesh>
   )
@@ -2505,7 +2506,7 @@ function HobPlate({ W, D }) {
   const knobZ = hobD / 2 - 0.035
 
   return (
-    <group>
+    <group name="hob">
       <RoundedBox args={[hobW, plateT, hobD]} radius={0.002} smoothness={2} position={[0, plateT / 2, 0]} castShadow receiveShadow>
         <meshPhysicalMaterial color="#15161a" metalness={0.7} roughness={0.35} envMapIntensity={1.2} />
       </RoundedBox>
@@ -2789,7 +2790,7 @@ const LED_STRIP_LUMINANCE = 260
 function RecessedLEDStrip({ length, x, y, z, inward, withLight = false }) {
   const lipW = 0.0186, lensW = 0.0152
   return (
-    <group position={[x, y, z]}>
+    <group name="led_strip" position={[x, y, z]}>
       <mesh position={[inward * 0.0004, 0, 0]}>
         <boxGeometry args={[0.0008, length, lipW]} />
         <meshPhysicalMaterial color="#c8c8c8" metalness={0.75} roughness={0.35} />
@@ -2812,7 +2813,7 @@ function RecessedLEDStrip({ length, x, y, z, inward, withLight = false }) {
 function FlushShelfLEDStrip({ length, y, z }) {
   const lipW = 0.0186, lensW = 0.0152
   return (
-    <group position={[0, y, z]}>
+    <group name="led_strip" position={[0, y, z]}>
       <mesh position={[0, -0.0004, 0]}>
         <boxGeometry args={[length, 0.0008, lipW]} />
         <meshPhysicalMaterial color="#c8c8c8" metalness={0.75} roughness={0.35} />
@@ -2830,7 +2831,7 @@ function FlushShelfLEDStrip({ length, y, z }) {
 function LEDStripLight({ length, rotation = [0, 0, 0], position = [0, 0, 0], withLight = true }) {
   const outerW = 0.0186, outerH = 0.0125, diffW = 0.0152, diffH = 0.003
   return (
-    <group position={position} rotation={rotation}>
+    <group name="led_strip" position={position} rotation={rotation}>
       <mesh castShadow receiveShadow>
         <boxGeometry args={[outerW, outerH, length]} />
         <meshPhysicalMaterial color="#c8c8c8" metalness={0.75} roughness={0.35} />
@@ -2946,7 +2947,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
 
   return (
     <CabinetFrontsContext.Provider value={frontsCtx}>
-    <group position={[x + W/2, (showLegs ? legH : 0) + elevation/1000, z + D/2]} rotation={[0, -rot, 0]}>
+    <group name={`cabinet:${cab.id}:${cab.subtype || cab.category || ''}`} position={[x + W/2, (showLegs ? legH : 0) + elevation/1000, z + D/2]} rotation={[0, -rot, 0]}>
       {showLegs && [[-W/2+0.025,-D/2+0.025],[W/2-0.025,-D/2+0.025],[-W/2+0.025,D/2-0.025],[W/2-0.025,D/2-0.025]].map(([lx,lz],i) => (
         <mesh key={i} position={[lx,-legH/2,lz]}>
           <cylinderGeometry args={[legR,legR,legH,8]} />
@@ -3608,6 +3609,15 @@ function InitialView({ active, cx, cz, width, depth }) {
   return null
 }
 
+function SceneRef({ target }) {
+  const scene = useThree(state => state.scene)
+  useEffect(() => {
+    target.current = scene
+    return () => { target.current = null }
+  }, [scene, target])
+  return null
+}
+
 function RedrawOnActivate({ active }) {
   const invalidate = useThree(state => state.invalidate)
   useEffect(() => {
@@ -3699,6 +3709,19 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
     [cabinets, countertopMat, countertopThickness, textureMap, backsplashSegments, backsplashHeight, backsplashThickness])
 
   const { t } = useTranslation()
+  const sceneRef = useRef(null)
+  const [glbStatus, setGlbStatus] = useState('')
+  const exportGlb = useCallback(async () => {
+    if (!sceneRef.current) return
+    setGlbStatus('Exporting…')
+    try {
+      const r = await exportKitchenGlb(sceneRef.current, { textureMap, ceilingHeightM: ROOM_H, cabinetCount: cabinets.length })
+      setGlbStatus(`${r.cabinetCount} cabinets, ${r.meshes} meshes, ${(r.bytes / 1048576).toFixed(1)} MB`)
+    } catch (e) {
+      console.error(e)
+      setGlbStatus(`Export failed: ${e.message}`)
+    }
+  }, [textureMap, ROOM_H, cabinets.length])
   // The browser can drop the WebGL context (most often iOS Safari under memory
   // pressure); without this the canvas just goes blank with no explanation.
   const [contextLost, setContextLost] = useState(false)
@@ -3789,6 +3812,15 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
           </button>
         ))}
       </div>
+      {GLB_EXPORT_ENABLED && (
+        <div style={{position:'absolute',bottom:12,right:12,zIndex:2,display:'flex',alignItems:'center',gap:8,fontFamily:'Inter, sans-serif'}}>
+          {glbStatus && <span style={{padding:'6px 10px',borderRadius:8,background:'rgba(255,255,255,0.92)',color:'#555',fontSize:12}}>{glbStatus}</span>}
+          <button type="button" onClick={exportGlb}
+            style={{padding:'8px 14px',borderRadius:8,border:'1px dashed #888',background:'rgba(255,255,255,0.92)',color:'#1A1A1A',fontWeight:600,fontSize:13,cursor:'pointer'}}>
+            Export GLB
+          </button>
+        </div>
+      )}
       {openMode && (
         <div style={{position:'absolute',top:54,right:12,zIndex:2,padding:'6px 10px',borderRadius:8,
           background:'rgba(255,255,255,0.92)',color:'#555',fontSize:12,maxWidth:240,fontFamily:'Inter, sans-serif'}}>
@@ -3820,6 +3852,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         // one-off hack.
         performance={{ min: 0.5, debounce: 250 }}>
         <RedrawOnActivate active={active} />
+        {GLB_EXPORT_ENABLED && <SceneRef target={sceneRef} />}
         <InitialView active={active} cx={cx} cz={cz} width={maxX - minX} depth={maxZ - minZ} />
         {PERF_PROBE && <PerfProbe active={active} />}
         <PrecompileWhileHidden active={active} cabinets={cabinets} />

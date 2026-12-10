@@ -1,0 +1,556 @@
+import argparse
+import math
+import os
+import sys
+import time
+import urllib.request
+
+import bpy
+import numpy as np
+from mathutils import Matrix, Vector
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = os.path.dirname(os.path.dirname(HERE))
+ASSETS = os.path.join(HERE, "assets")
+HDRI_NAME = "kloofendal_48d_partly_cloudy_puresky_2k.hdr"
+HDRI_URL = "https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/" + HDRI_NAME
+HDRI_FALLBACK = os.path.join(REPO, "woodcalc_frontend", "public", "lebombo_1k.hdr")
+
+
+def parse_args():
+    argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    p = argparse.ArgumentParser(prog="render.py")
+    p.add_argument("input")
+    p.add_argument("output")
+    p.add_argument("--samples", type=int, default=64)
+    p.add_argument("--noise-threshold", type=float, default=0.05)
+    p.add_argument("--width", type=int, default=1920)
+    p.add_argument("--height", type=int, default=1080)
+    p.add_argument("--lens", type=float, default=35.0)
+    p.add_argument("--hdri", default=None)
+    p.add_argument("--hdri-strength", type=float, default=1.0)
+    p.add_argument("--exposure", type=float, default=0.3)
+    p.add_argument("--device", choices=["auto", "cpu", "gpu"], default="auto")
+    p.add_argument("--save-blend", default=None)
+    return p.parse_args(argv)
+
+
+def srgb_to_linear(c):
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def hex_rgba(h, fallback=(0.8, 0.8, 0.8)):
+    if not h or not isinstance(h, str) or len(h) != 7:
+        return (*fallback, 1.0)
+    return tuple(srgb_to_linear(int(h[i:i + 2], 16) / 255.0) for i in (1, 3, 5)) + (1.0,)
+
+
+def luminance(rgba):
+    return 0.2126 * rgba[0] + 0.7152 * rgba[1] + 0.0722 * rgba[2]
+
+
+def wc_of(idblock):
+    v = idblock.get("wc")
+    if v is None:
+        return None
+    return v.to_dict() if hasattr(v, "to_dict") else dict(v)
+
+
+def to_blender(v):
+    return Vector((v[0], -v[2], v[1]))
+
+
+def import_glb(path):
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    bpy.ops.import_scene.gltf(filepath=path)
+    meta = None
+    for o in bpy.data.objects:
+        if o.name.startswith("woodcalc_meta"):
+            meta = wc_of(o)
+    return meta or {}
+
+
+def upstream(node, seen):
+    if node in seen:
+        return
+    seen.add(node)
+    for inp in node.inputs:
+        for link in inp.links:
+            upstream(link.from_node, seen)
+
+
+def rebuild_material(mat, wc):
+    nt = mat.node_tree
+    old = next((n for n in nt.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    base_socket = None
+    keep = set()
+    if old is not None and old.inputs["Base Color"].is_linked:
+        base_socket = old.inputs["Base Color"].links[0].from_socket
+        upstream(base_socket.node, keep)
+    for n in list(nt.nodes):
+        if n not in keep:
+            nt.nodes.remove(n)
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    out.location = (600, 0)
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    bsdf.location = (300, 0)
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    i = bsdf.inputs
+    kind = wc.get("kind", "matt")
+    color = hex_rgba(wc.get("color"))
+    rough = wc.get("roughness")
+    rough = 0.5 if rough is None else float(rough)
+    metal = float(wc.get("metalness") or 0.0)
+    i["Base Color"].default_value = color
+    i["Roughness"].default_value = rough
+    i["Metallic"].default_value = metal
+    if base_socket is not None:
+        nt.links.new(base_socket, i["Base Color"])
+    if wc.get("clearcoat"):
+        i["Coat Weight"].default_value = float(wc["clearcoat"])
+        i["Coat Roughness"].default_value = float(wc.get("clearcoatRoughness") or 0.03)
+
+    if kind == "floor":
+        i["Roughness"].default_value = 0.16
+        i["Coat Weight"].default_value = 0.6
+        i["Coat Roughness"].default_value = 0.04
+    elif kind == "wall":
+        i["Roughness"].default_value = 0.9
+        i["Specular IOR Level"].default_value = 0.25
+    elif kind == "gloss":
+        i["Roughness"].default_value = 0.25
+        i["Metallic"].default_value = 0.0
+        i["Coat Weight"].default_value = 1.0
+        i["Coat Roughness"].default_value = 0.02
+        i["Coat IOR"].default_value = 1.5
+    elif kind in ("metal", "stainless", "led_channel"):
+        i["Metallic"].default_value = 1.0
+        if luminance(color) > 0.2:
+            i["Base Color"].default_value = (0.78, 0.78, 0.77, 1.0)
+            i["Roughness"].default_value = 0.22 if kind != "led_channel" else 0.35
+            i["Anisotropic"].default_value = 0.6
+        else:
+            i["Roughness"].default_value = max(rough, 0.25)
+        i["Coat Weight"].default_value = 0.0
+    elif kind == "hob":
+        i["Base Color"].default_value = (0.006, 0.006, 0.007, 1.0)
+        i["Metallic"].default_value = 0.0
+        i["Roughness"].default_value = 0.04
+        i["Coat Weight"].default_value = 0.0
+    elif kind == "glass":
+        clear = float(wc.get("transmission") or 0) >= 0.5 or float(wc.get("opacity", 1)) < 0.5
+        if not clear:
+            i["Base Color"].default_value = (0.004, 0.004, 0.004, 1.0)
+            i["Roughness"].default_value = 0.03
+            i["Metallic"].default_value = 0.0
+        else:
+            i["Base Color"].default_value = (0.95, 0.98, 0.98, 1.0)
+            i["Transmission Weight"].default_value = 1.0
+            i["Roughness"].default_value = 0.02
+            i["IOR"].default_value = 1.5
+            i["Metallic"].default_value = 0.0
+    elif kind == "worktop":
+        i["Roughness"].default_value = min(rough, 0.25)
+        i["Coat Weight"].default_value = max(float(wc.get("clearcoat") or 0.0), 0.4)
+        i["Coat Roughness"].default_value = 0.06
+    elif kind in ("led_lens", "spot_lens", "emissive"):
+        em = hex_rgba(wc.get("emissive") or wc.get("color"))
+        i["Emission Color"].default_value = em
+        strength = {"led_lens": 12.0, "spot_lens": 25.0}.get(kind, 2.0 * float(wc.get("emissiveIntensity") or 1.0))
+        i["Emission Strength"].default_value = strength
+        i["Base Color"].default_value = (0.9, 0.88, 0.85, 1.0)
+        i["Roughness"].default_value = 0.6
+        i["Metallic"].default_value = 0.0
+    elif kind == "sink_composite":
+        i["Roughness"].default_value = max(rough, 0.35)
+    if wc.get("opacity", 1) < 0.99 and kind != "glass":
+        i["Alpha"].default_value = float(wc["opacity"])
+    return kind
+
+
+def rebuild_materials():
+    counts = {}
+    for mat in bpy.data.materials:
+        wc = wc_of(mat)
+        if not wc or not mat.use_nodes:
+            continue
+        kind = rebuild_material(mat, wc)
+        counts[kind] = counts.get(kind, 0) + 1
+    return counts
+
+
+def kelvin_rgb(hexcolor):
+    c = hex_rgba(hexcolor, (1.0, 0.85, 0.7))
+    m = max(c[:3])
+    return tuple(v / m for v in c[:3])
+
+
+def convert_lights():
+    made = {"led": 0, "spot": 0}
+    for o in list(bpy.data.objects):
+        wc = wc_of(o) if o.type == "EMPTY" else None
+        if not wc or "light" not in wc:
+            continue
+        M = o.matrix_world.to_3x3().normalized()
+        loc = o.matrix_world.translation.copy()
+        if wc["light"] == "led_light":
+            x = (M @ Vector((1, 0, 0))).normalized()
+            y = (M @ Vector((0, 0, 1))).normalized()
+            z = (M @ Vector((0, -1, 0))).normalized()
+            w, h = float(wc.get("width") or 0.015), float(wc.get("height") or 0.5)
+            data = bpy.data.lights.new("led_strip", "AREA")
+            data.shape = "RECTANGLE"
+            data.size, data.size_y = w, h
+            data.color = kelvin_rgb(wc.get("color"))
+            data.energy = 9.0 * max(w, h)
+            data.spread = math.radians(120)
+            ob = bpy.data.objects.new("led_strip", data)
+            ob.matrix_world = Matrix.Translation(loc - z * 0.0015) @ Matrix((x, y, z)).transposed().to_4x4()
+            bpy.context.scene.collection.objects.link(ob)
+            made["led"] += 1
+        elif wc["light"] == "spot_light":
+            data = bpy.data.lights.new("ceiling_spot", "SPOT")
+            data.energy = 45.0
+            data.spot_size = math.radians(95)
+            data.spot_blend = 0.6
+            data.shadow_soft_size = 0.04
+            data.color = kelvin_rgb(wc.get("color"))
+            ob = bpy.data.objects.new("ceiling_spot", data)
+            ob.location = loc - Vector((0, 0, 0.02))
+            bpy.context.scene.collection.objects.link(ob)
+            made["spot"] += 1
+    return made
+
+
+def hide_window_panes():
+    n = 0
+    for o in bpy.data.objects:
+        if o.type == "MESH" and any(s.material and s.material.name.startswith("window_sky") for s in o.material_slots):
+            o.hide_render = True
+            n += 1
+    return n
+
+
+def room_bounds(meta):
+    if meta.get("roomMin") and meta.get("roomMax"):
+        a, b = to_blender(meta["roomMin"]), to_blender(meta["roomMax"])
+        return Vector((min(a.x, b.x), min(a.y, b.y), 0.0)), Vector((max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)))
+    return world_bbox([o for o in bpy.data.objects if o.type == "MESH"])
+
+
+def world_bbox(objs):
+    lo = Vector((1e9, 1e9, 1e9))
+    hi = Vector((-1e9, -1e9, -1e9))
+    for o in objs:
+        for c in o.bound_box:
+            p = o.matrix_world @ Vector(c)
+            lo = Vector((min(lo.x, p.x), min(lo.y, p.y), min(lo.z, p.z)))
+            hi = Vector((max(hi.x, p.x), max(hi.y, p.y), max(hi.z, p.z)))
+    return lo, hi
+
+
+def add_ceiling(lo, hi, height):
+    mesh = bpy.data.meshes.new("ceiling")
+    z = height
+    mesh.from_pydata([(lo.x, lo.y, z), (hi.x, lo.y, z), (hi.x, hi.y, z), (lo.x, hi.y, z)], [], [(0, 3, 2, 1)])
+    ob = bpy.data.objects.new("ceiling", mesh)
+    mat = bpy.data.materials.new("ceiling")
+    mat.use_nodes = True
+    b = mat.node_tree.nodes["Principled BSDF"]
+    b.inputs["Base Color"].default_value = (0.86, 0.85, 0.83, 1.0)
+    b.inputs["Roughness"].default_value = 0.92
+    mesh.materials.append(mat)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def cabinet_objects():
+    out = []
+    for o in bpy.data.objects:
+        if o.type != "MESH" or o.hide_render:
+            continue
+        wc = wc_of(o)
+        if wc and wc.get("cabinet"):
+            out.append(o)
+    return out
+
+
+def wall_objects():
+    return [o for o in bpy.data.objects if o.type == "MESH" and (wc_of(o) or {}).get("part") == "wall"]
+
+
+def window_normal(room_lo, room_hi):
+    center = (room_lo + room_hi) / 2
+    for o in bpy.data.objects:
+        if o.type == "MESH" and any(s.material and s.material.name.startswith("window_sky") for s in o.material_slots):
+            p = o.matrix_world.translation
+            d = Vector((p.x - center.x, p.y - center.y, 0))
+            if d.length > 1e-3:
+                return d.normalized()
+    return None
+
+
+def setup_camera(lens, aspect, room_lo, room_hi, cab_lo, cab_hi):
+    cam_data = bpy.data.cameras.new("camera")
+    cam_data.lens = lens
+    cam_data.sensor_width = 36.0
+    cam_data.sensor_fit = "HORIZONTAL"
+    cam = bpy.data.objects.new("camera", cam_data)
+    bpy.context.scene.collection.objects.link(cam)
+    bpy.context.scene.camera = cam
+    target = Vector(((cab_lo.x + cab_hi.x) / 2, (cab_lo.y + cab_hi.y) / 2, cab_hi.z * 0.5))
+    inset = 0.25
+    eye_z = 1.55
+    half_h = math.atan(18.0 / lens)
+    half_v = math.atan(math.tan(half_h) / aspect)
+    pts = [Vector((x, y, z)) for x in (cab_lo.x, cab_hi.x) for y in (cab_lo.y, cab_hi.y) for z in (0.0, cab_hi.z)]
+    pts += [Vector(((cab_lo.x + cab_hi.x) / 2, y, z)) for y in (cab_lo.y, cab_hi.y) for z in (0.0, cab_hi.z)]
+    pts += [Vector((x, (cab_lo.y + cab_hi.y) / 2, z)) for x in (cab_lo.x, cab_hi.x) for z in (0.0, cab_hi.z)]
+
+    def coverage(pos):
+        fwd = (target - pos).normalized()
+        right = fwd.cross(Vector((0, 0, 1))).normalized()
+        up = right.cross(fwd)
+        seen = 0
+        for p in pts:
+            v = p - pos
+            d = v.dot(fwd)
+            if d > 0.1 and abs(math.atan2(v.dot(right), d)) <= half_h and abs(math.atan2(v.dot(up), d)) <= half_v:
+                seen += 1
+        return seen / len(pts)
+
+    footprints = []
+    for o in cabinet_objects():
+        lo, hi = world_bbox([o])
+        if hi.z - lo.z > 0.05 and lo.z < 1.8:
+            footprints.append((lo.x - 0.6, lo.y - 0.6, hi.x + 0.6, hi.y + 0.6))
+    room_c = Vector(((room_lo.x + room_hi.x) / 2, (room_lo.y + room_hi.y) / 2, 0))
+    main = Vector((target.x - room_c.x, target.y - room_c.y, 0))
+    main = main.normalized() if main.length > 0.05 else Vector((0, 1, 0))
+    diag = (room_hi - room_lo).xy.length
+
+    def score(c):
+        flat = Vector((target.x - c.x, target.y - c.y, 0))
+        ang = math.degrees(flat.angle(main)) if flat.length > 0.1 else 90.0
+        three_q = max(0.0, 1.0 - abs(ang - 35.0) / 35.0)
+        return coverage(c) + 0.2 * three_q + 0.6 * min(flat.length / diag, 1.0)
+
+    candidates = []
+    step = 0.2
+    nx = max(1, int((room_hi.x - room_lo.x - 2 * inset) / step))
+    ny = max(1, int((room_hi.y - room_lo.y - 2 * inset) / step))
+    for ix in range(nx + 1):
+        for iy in range(ny + 1):
+            c = Vector((room_lo.x + inset + ix * step, room_lo.y + inset + iy * step, eye_z))
+            if any(f[0] <= c.x <= f[2] and f[1] <= c.y <= f[3] for f in footprints):
+                continue
+            candidates.append(c)
+    pos = max(candidates, key=score) if candidates else Vector((room_c.x, room_c.y, eye_z)) - main * 2
+    cam.location = pos
+    look = Vector((target.x - pos.x, target.y - pos.y, 0)).normalized()
+    cam.rotation_euler = (math.pi / 2, 0.0, math.atan2(look.y, look.x) - math.pi / 2)
+    d = Vector((target.x - pos.x, target.y - pos.y, 0)).length
+    sensor_h = 36.0 / aspect
+    cam_data.shift_y = max(-0.3, min(0.3, (target.z - pos.z) / d * lens / sensor_h))
+    hidden = 0
+    center = (room_lo + room_hi) / 2
+    for w in wall_objects():
+        lo, hi = world_bbox([w])
+        wc = (lo + hi) / 2
+        thin_x = (hi.x - lo.x) < (hi.y - lo.y)
+        inward = Vector((center.x - wc.x, 0, 0)) if thin_x else Vector((0, center.y - wc.y, 0))
+        if inward.length < 1e-6:
+            continue
+        if (pos - wc).dot(inward.normalized()) < 0:
+            w.visible_camera = False
+            hidden += 1
+    return cam, hidden
+
+
+def find_hdri(path):
+    if path:
+        return path
+    cached = os.path.join(ASSETS, HDRI_NAME)
+    if os.path.exists(cached):
+        return cached
+    try:
+        os.makedirs(ASSETS, exist_ok=True)
+        tmp = cached + ".part"
+        urllib.request.urlretrieve(HDRI_URL, tmp)
+        os.replace(tmp, cached)
+        return cached
+    except Exception as e:
+        print(f"[render] Poly Haven download failed ({e}); using {HDRI_FALLBACK}")
+        return HDRI_FALLBACK
+
+
+def sun_direction(img):
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    lum = px.reshape(h, w, 4)[:, :, :3].sum(axis=2)
+    y, x = np.unravel_index(np.argmax(lum), lum.shape)
+    u, v = (x + 0.5) / w, (y + 0.5) / h
+    phi = (u - 0.5) * 2 * math.pi
+    theta = (v - 0.5) * math.pi
+    return phi, theta
+
+
+def setup_world(hdri_path, strength, win_n):
+    world = bpy.data.worlds.new("world")
+    bpy.context.scene.world = world
+    world.use_nodes = True
+    nt = world.node_tree
+    nt.nodes.clear()
+    coord = nt.nodes.new("ShaderNodeTexCoord")
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    env = nt.nodes.new("ShaderNodeTexEnvironment")
+    bg = nt.nodes.new("ShaderNodeBackground")
+    out = nt.nodes.new("ShaderNodeOutputWorld")
+    env.image = bpy.data.images.load(hdri_path)
+    bg.inputs["Strength"].default_value = strength
+    nt.links.new(coord.outputs["Generated"], mapping.inputs["Vector"])
+    nt.links.new(mapping.outputs["Vector"], env.inputs["Vector"])
+    nt.links.new(env.outputs["Color"], bg.inputs["Color"])
+    nt.links.new(bg.outputs["Background"], out.inputs["Surface"])
+    rot = 0.0
+    elev = None
+    if win_n is not None:
+        phi, theta = sun_direction(env.image)
+        elev = math.degrees(theta)
+        want = math.atan2(win_n.y, win_n.x)
+        rot = -phi - want - math.pi * 0.15
+    mapping.inputs["Rotation"].default_value = (0.0, 0.0, rot)
+    return rot, elev
+
+
+def setup_render(args):
+    sc = bpy.context.scene
+    sc.render.engine = "CYCLES"
+    cy = sc.cycles
+    device = "CPU"
+    if args.device in ("auto", "gpu"):
+        prefs = bpy.context.preferences.addons["cycles"].preferences
+        for backend in ("METAL", "OPTIX", "CUDA", "HIP", "ONEAPI"):
+            try:
+                prefs.compute_device_type = backend
+                prefs.refresh_devices()
+            except TypeError:
+                continue
+            gpus = [d for d in prefs.devices if d.type != "CPU"]
+            if gpus:
+                for d in prefs.devices:
+                    d.use = d.type != "CPU"
+                device = f"GPU ({backend}: {', '.join(d.name for d in gpus)})"
+                cy.device = "GPU"
+                break
+    if device == "CPU":
+        cy.device = "CPU"
+    cy.samples = args.samples
+    cy.use_adaptive_sampling = True
+    cy.adaptive_threshold = args.noise_threshold
+    cy.use_denoising = True
+    cy.denoiser = "OPENIMAGEDENOISE"
+    cy.denoising_input_passes = "RGB_ALBEDO_NORMAL"
+    cy.max_bounces = 6
+    cy.diffuse_bounces = 3
+    cy.glossy_bounces = 3
+    cy.transmission_bounces = 8
+    cy.caustics_reflective = False
+    cy.caustics_refractive = False
+    cy.sample_clamp_indirect = 8.0
+    cy.light_sampling_threshold = 0.01
+    sc.render.resolution_x = args.width
+    sc.render.resolution_y = args.height
+    sc.render.resolution_percentage = 100
+    sc.render.image_settings.file_format = "PNG"
+    sc.render.image_settings.color_mode = "RGB"
+    sc.render.image_settings.color_depth = "8"
+    sc.view_settings.view_transform = "AgX"
+    sc.view_settings.look = "AgX - Base Contrast"
+    sc.view_settings.exposure = args.exposure
+    return device
+
+
+def setup_grading():
+    sc = bpy.context.scene
+    sc.use_nodes = True
+    nt = sc.node_tree
+    nt.nodes.clear()
+    rl = nt.nodes.new("CompositorNodeRLayers")
+    glare = nt.nodes.new("CompositorNodeGlare")
+    glare.glare_type = "FOG_GLOW"
+    glare.quality = "HIGH"
+    glare.mix = -0.92
+    glare.threshold = 1.2
+    glare.size = 7
+    bal = nt.nodes.new("CompositorNodeColorBalance")
+    bal.correction_method = "LIFT_GAMMA_GAIN"
+    bal.lift = (0.995, 1.0, 1.01)
+    bal.gamma = (0.99, 1.0, 1.02)
+    bal.gain = (0.98, 1.0, 1.03)
+    curve = nt.nodes.new("CompositorNodeCurveRGB")
+    c = curve.mapping.curves[3]
+    c.points.new(0.25, 0.23)
+    c.points.new(0.75, 0.77)
+    curve.mapping.update()
+    hs = nt.nodes.new("CompositorNodeHueSat")
+    hs.inputs["Saturation"].default_value = 1.06
+    comp = nt.nodes.new("CompositorNodeComposite")
+    nt.links.new(rl.outputs["Image"], glare.inputs["Image"])
+    nt.links.new(glare.outputs["Image"], bal.inputs["Image"])
+    nt.links.new(bal.outputs["Image"], curve.inputs["Image"])
+    nt.links.new(curve.outputs["Image"], hs.inputs["Image"])
+    nt.links.new(hs.outputs["Image"], comp.inputs["Image"])
+
+
+def main():
+    args = parse_args()
+    t0 = time.time()
+    meta = import_glb(os.path.abspath(args.input))
+    t_import = time.time() - t0
+    kinds = rebuild_materials()
+    panes = hide_window_panes()
+    lights = convert_lights()
+    room_lo, room_hi = room_bounds(meta)
+    ceiling_h = float(meta.get("ceilingHeightM") or (room_hi.z or 2.8))
+    add_ceiling(room_lo, room_hi, ceiling_h)
+    cabs = cabinet_objects()
+    cab_lo, cab_hi = world_bbox(cabs) if cabs else (room_lo, room_hi)
+    cam, hidden_walls = setup_camera(args.lens, args.width / args.height, room_lo, room_hi, cab_lo, cab_hi)
+    hdri = find_hdri(args.hdri)
+    rot, sun_elev = setup_world(hdri, args.hdri_strength, window_normal(room_lo, room_hi))
+    device = setup_render(args)
+    setup_grading()
+    if args.save_blend:
+        bpy.ops.wm.save_as_mainfile(filepath=os.path.abspath(args.save_blend))
+    bpy.context.scene.render.filepath = os.path.abspath(args.output)
+    t1 = time.time()
+    bpy.ops.render.render(write_still=True)
+    t_render = time.time() - t1
+    report = {
+        "blender": bpy.app.version_string,
+        "device": device,
+        "samples": args.samples,
+        "noise_threshold": args.noise_threshold,
+        "resolution": f"{args.width}x{args.height}",
+        "lens_mm": args.lens,
+        "hdri": os.path.basename(hdri),
+        "hdri_rotation_deg": round(math.degrees(rot), 1),
+        "sun_elevation_deg": None if sun_elev is None else round(sun_elev, 1),
+        "glb_mb": round(os.path.getsize(args.input) / 1048576, 2),
+        "cabinets": meta.get("cabinetCount"),
+        "materials": kinds,
+        "lights": lights,
+        "window_panes_hidden": panes,
+        "walls_hidden_from_camera": hidden_walls,
+        "camera": [round(v, 2) for v in cam.location],
+        "import_s": round(t_import, 1),
+        "render_s": round(t_render, 1),
+        "total_s": round(time.time() - t0, 1),
+    }
+    print("[render] " + " | ".join(f"{k}={v}" for k, v in report.items()))
+
+
+if __name__ == "__main__":
+    main()

@@ -75,6 +75,7 @@ export function buildStaticBatch(root, minGroup = 2) {
     meshes.push(mesh)
     for (const e of entries) {
       e.mesh.visible = false
+      e.mesh.userData.staticBatchSource = true
       sources.push(e)
     }
   }
@@ -99,7 +100,10 @@ export function clearStaticBatch(batch) {
     batch.root.remove(m)
     m.geometry.dispose()
   }
-  for (const s of batch.sources) s.mesh.visible = true
+  for (const s of batch.sources) {
+    s.mesh.visible = true
+    delete s.mesh.userData.staticBatchSource
+  }
   batch.meshes.length = 0
   batch.sources.length = 0
 }

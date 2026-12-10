@@ -100,6 +100,7 @@ export function capTextureSize(texture) {
   const img = texture.image
   if (!img || texture.userData.capped) return texture
   texture.userData.capped = true
+  if (img.src && !img.src.startsWith('data:')) texture.userData.src = img.src
   const w = img.naturalWidth || img.width
   const h = img.naturalHeight || img.height
   if (!w || !h || Math.max(w, h) <= MAX_TEXTURE_PX) return texture
