@@ -36,6 +36,7 @@ import { applyProjectDefaults, backfillOverrideFlags } from './projectDefaultsAp
 import OnboardingTour from '../../components/OnboardingTour'
 import configuratorSteps from '../../onboardingSteps/configurator'
 import { roomSkirtingHeight, cabinetHeightStamp, roomHeightStandard, wallResizeElevation } from './heights'
+import { WALL_FINISHES, DEFAULT_FLOOR_TILE, DEFAULT_WALL_FINISH } from './surfaceFinishes'
 
 // Numeric dimension input that keeps its own local text while typing.
 // A plain controlled <input value={number}> fights the user: clearing the
@@ -750,7 +751,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   const [backsplashSegments, setBacksplashSegmentsState] = useState([])
   const [backsplashHeight, setBacksplashHeightState] = useState(50)
   const [backsplashThickness, setBacksplashThicknessState] = useState(20)
-  const [floorTile, setFloorTile]             = useState('white_large')
+  const [floorTile, setFloorTile]             = useState(DEFAULT_FLOOR_TILE)
+  const [wallFinish, setWallFinish]           = useState(DEFAULT_WALL_FINISH)
   const [baseHeight, setBaseHeightState]           = useState(null)
   const [projectDefaults, setProjectDefaultsState] = useState(null)
   const [leftPanelMode, setLeftPanelMode]     = useState('catalog') // 'catalog' | 'designerAgent'
@@ -939,6 +941,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
       if (initialData.countertopMat) setCountertopMatState(initialData.countertopMat)
       if (initialData.countertopThickness) setCountertopThicknessState(initialData.countertopThickness)
       if (initialData.proposalSettings) setProposalSettingsState(initialData.proposalSettings)
+      if (initialData.floorTile) setFloorTile(initialData.floorTile)
+      if (initialData.wallFinish) setWallFinish(initialData.wallFinish)
     }
   }, [initialData])
 
@@ -1125,7 +1129,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     production: productionPricing, sheetUsage,
   }).grandTotal, [cabinets, proposalSettings, textureMap, availableDrawerSystems, countertopMat, backsplashLm, backsplashHeight, skirtingByMaterial, skirtingHeight, t, companyStandards, constructionKey, productionPricing, sheetUsage])
 
-  const buildPlannerData = () => ({ room, walls, stairs, wallThickness, elements, cabinets, projectName, baseHeight, projectDefaults: projectDefaults ? { ...projectDefaults } : null, grandTotal, countertopMat, countertopThickness, backsplashSegments, backsplashHeight, backsplashThickness, proposalSettings })
+  const buildPlannerData = () => ({ room, walls, stairs, wallThickness, elements, cabinets, projectName, baseHeight, projectDefaults: projectDefaults ? { ...projectDefaults } : null, grandTotal, countertopMat, countertopThickness, backsplashSegments, backsplashHeight, backsplashThickness, proposalSettings, floorTile, wallFinish })
 
   const saveProject = async () => {
     let ok = false
@@ -1509,6 +1513,19 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                   style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 7, marginBottom: 4, cursor: 'pointer', background: floorTile === tile.id ? '#C8902A12' : '#FAFAFA', border: `1.5px solid ${floorTile === tile.id ? '#C8902A' : '#E0DAD4'}` }}>
                   <div style={{ width: 28, height: 28, borderRadius: 4, background: tile.color, border: `2px solid ${tile.grout}`, backgroundImage: `linear-gradient(${tile.grout} 1px, transparent 1px), linear-gradient(90deg, ${tile.grout} 1px, transparent 1px)`, backgroundSize: '14px 14px', flexShrink: 0 }} />
                   <span style={{ fontSize: 11, fontWeight: floorTile === tile.id ? 700 : 500, color: floorTile === tile.id ? '#C8902A' : '#555' }}>{t(tile.labelKey)}</span>
+                </div>
+              ))}
+            </div>
+            <div style={s.panelSection}>
+              <div style={s.panelLabel}>{t('kitchenPlannerModule.wallFinish')}</div>
+              <div style={{ fontSize: 10, color: '#888', marginBottom: 6 }}>{t('kitchenPlannerModule.finishRenderOnly')}</div>
+              {WALL_FINISHES.map(f => (
+                <div key={f.id} onClick={() => setWallFinish(f.id)}
+                  style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '6px 8px', borderRadius: 7, marginBottom: 4, cursor: 'pointer', background: wallFinish === f.id ? '#C8902A12' : '#FAFAFA', border: `1.5px solid ${wallFinish === f.id ? '#C8902A' : '#E0DAD4'}` }}>
+                  <div style={{ width: 28, height: 28, borderRadius: 4, background: f.color, border: '1px solid #ccc', flexShrink: 0,
+                    ...(f.pattern === 'brick' ? { backgroundImage: `linear-gradient(${f.line} 1px, transparent 1px), linear-gradient(90deg, ${f.line} 1px, transparent 1px)`, backgroundSize: '14px 7px' } : {}),
+                    ...(f.pattern === 'grid' ? { backgroundImage: `linear-gradient(${f.line} 1px, transparent 1px), linear-gradient(90deg, ${f.line} 1px, transparent 1px)`, backgroundSize: '9px 9px' } : {}) }} />
+                  <span style={{ fontSize: 11, fontWeight: wallFinish === f.id ? 700 : 500, color: wallFinish === f.id ? '#C8902A' : '#555' }}>{t(f.labelKey)}</span>
                 </div>
               ))}
             </div>
@@ -2654,7 +2671,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
         <ErrorBoundary fallback={<div style={s.emptyState}><div style={{ fontSize: 48, marginBottom: 12 }}>⚠️</div><div style={{ fontWeight: 600, color: DARK }}>{t('kitchenPlannerModule.view3dFailed')}</div><div style={{ fontSize: 12, marginTop: 4 }}>{t('kitchenPlannerModule.view3dFailedHint')}</div></div>}>
           {mount3d && (
             <Suspense fallback={null}>
-              <KitchenPlanner3D cabinets={cabinets} room={room} walls={walls} stairs={stairs} elements={elements} floorTile={floorTile} countertopId={countertopMat?.id} countertopMat={countertopMat} countertopThickness={countertopThickness} backsplashSegments={backsplashSegments} backsplashHeight={backsplashHeight} backsplashThickness={backsplashThickness} companySlug={publicCompanySlug} active={tab === '3d'} />
+              <KitchenPlanner3D cabinets={cabinets} room={room} walls={walls} stairs={stairs} elements={elements} floorTile={floorTile} wallFinish={wallFinish} countertopId={countertopMat?.id} countertopMat={countertopMat} countertopThickness={countertopThickness} backsplashSegments={backsplashSegments} backsplashHeight={backsplashHeight} backsplashThickness={backsplashThickness} companySlug={publicCompanySlug} active={tab === '3d'} />
             </Suspense>
           )}
         </ErrorBoundary>

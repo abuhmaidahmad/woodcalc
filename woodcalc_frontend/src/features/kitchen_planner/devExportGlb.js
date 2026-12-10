@@ -96,7 +96,7 @@ function lightMarker(light, part, kind) {
   return marker
 }
 
-export function buildExportScene(scene, { textureMap = {}, ceilingHeightM = 2.8, cabinetCount = null } = {}) {
+export function buildExportScene(scene, { textureMap = {}, ceilingHeightM = 2.8, cabinetCount = null, floorTile = null, wallFinish = null } = {}) {
   scene.updateMatrixWorld(true)
   const out = new THREE.Scene()
   out.name = 'woodcalc_kitchen'
@@ -189,6 +189,8 @@ export function buildExportScene(scene, { textureMap = {}, ceilingHeightM = 2.8,
     exporter: 'woodcalc-dev-glb',
     exportedAt: new Date().toISOString(),
     ceilingHeightM,
+    floorTile,
+    wallFinish,
     cabinetCount: cabinetCount ?? stats.cabinets.size,
     cabinetGroups: stats.cabinets.size,
     meshes: stats.meshes,

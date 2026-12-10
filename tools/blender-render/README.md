@@ -18,12 +18,11 @@ Options (after `--`): `--samples 128`, `--noise-threshold 0.03`, `--width 1920 -
 
 ### Floor and wall textures
 
-The script downloads CC0 Poly Haven textures (colour, roughness, normal) into `assets/textures/` on first use and keeps the planner's colours: the texture adds tile joints, grain and plaster detail on top of the planner colour, at the texture's real size from Poly Haven.
+Pick them in the planner's Room panel: **Floor Tiles** (white tiles, marble, slate, parquet, terracotta, concrete) and **Wall Finish** (white plaster, warm grey paint, concrete, white brick, red brick, white tiles). Both are saved with the room and written into the export, and the render uses a fixed CC0 Poly Haven texture for each preset (`FLOOR_TILES` and `WALL_FINISHES` in `render.py`) with its own colour, roughness, relief and clear coat. The live 3D view does not show the wall finish.
 
-- Floor: picked from the planner's floor tile (white tiles, marble, slate, parquet, terracotta, concrete), e.g. `large_floor_tiles_02` for white tiles. It keeps the polished clear coat.
-- Walls: `painted_plaster_wall`, box-projected so every wall gets the same scale.
+Textures (colour, roughness, normal) are downloaded into `assets/textures/` on first use and applied at their real size. If a preset's texture is missing on Poly Haven, the script tries the next one listed and then searches Poly Haven by keyword; if all downloads fail, the render continues with plain surfaces and the `[render]` line shows `unavailable`. Older exports without presets fall back to guessing the floor from its colour and white plaster walls.
 
-Override with `--floor-texture <polyhaven-id>` / `--wall-texture <polyhaven-id>` (any texture id from polyhaven.com), turn off with `none`, and pick resolution with `--texture-res 1k|2k|4k`. If a download fails, the render continues with plain surfaces and the `[render]` line shows `unavailable`.
+Override with `--floor-texture <polyhaven-id>` / `--wall-texture <polyhaven-id>`, turn off with `none`, and pick resolution with `--texture-res 1k|2k|4k`.
 
 ### Camera
 

@@ -458,14 +458,33 @@ def find_hdri(path):
 PH_API = "https://api.polyhaven.com"
 PH_HEADERS = {"User-Agent": "woodcalc-blender-render/0.1"}
 FLOOR_TILES = {
-    "white_large": ("#f0eee9", ["large_floor_tiles_02", "floor_tiles_06", "marble_tiles"], ["tiles"]),
-    "marble": ("#e8e0d8", ["marble_01", "marble_tiles"], ["marble"]),
-    "dark_slate": ("#3a3a3a", ["slate_floor", "floor_tiles_06"], ["slate", "tiles"]),
-    "wood_parquet": ("#c8a96e", ["herringbone_parquet", "laminate_floor_02", "wood_floor_deck"], ["parquet", "wood"]),
-    "terracotta": ("#c4703a", ["floor_tiles_02", "terracotta_tiles"], ["terracotta", "tiles"]),
-    "concrete": ("#9e9e9e", ["concrete_floor_02", "concrete_floor_worn_001"], ["concrete"]),
+    "white_large": {"color": "#f0eee9", "ids": ["large_floor_tiles_02", "floor_tiles_06"], "keywords": ["tiles"],
+                    "detail": 0.25, "rough": (0.04, 0.14), "normal": 0.15, "coat": 0.7},
+    "marble": {"color": "#e8e0d8", "ids": ["marble_01", "marble_tiles"], "keywords": ["marble"],
+               "detail": 0.9, "rough": (0.03, 0.12), "normal": 0.1, "coat": 0.7},
+    "dark_slate": {"color": "#3a3a3a", "ids": ["slate_floor", "floor_tiles_06"], "keywords": ["slate", "tiles"],
+                   "detail": 0.8, "rough": (0.3, 0.6), "normal": 0.6, "coat": 0.15},
+    "wood_parquet": {"color": "#c8a96e", "ids": ["herringbone_parquet", "laminate_floor_02", "wood_floor_deck"], "keywords": ["parquet", "wood"],
+                     "detail": 1.0, "rough": (0.2, 0.45), "normal": 0.4, "coat": 0.35},
+    "terracotta": {"color": "#c4703a", "ids": ["floor_tiles_02", "terracotta_tiles"], "keywords": ["terracotta", "tiles"],
+                   "detail": 0.8, "rough": (0.45, 0.75), "normal": 0.5, "coat": 0.0},
+    "concrete": {"color": "#9e9e9e", "ids": ["concrete_floor_02", "concrete_floor_worn_001"], "keywords": ["concrete"],
+                 "detail": 0.7, "rough": (0.35, 0.65), "normal": 0.4, "coat": 0.2},
 }
-WALL_TEXTURES = (["painted_plaster_wall", "white_plaster_02", "plastered_wall"], ["plaster", "painted"])
+WALL_FINISHES = {
+    "plaster_white": {"color": "#efebe5", "ids": ["painted_plaster_wall", "white_plaster_02"], "keywords": ["plaster"],
+                      "detail": 0.35, "rough": (0.75, 0.95), "normal": 0.25},
+    "paint_warm_grey": {"color": "#cbc4ba", "ids": ["painted_plaster_wall", "white_plaster_02"], "keywords": ["plaster"],
+                        "detail": 0.3, "rough": (0.7, 0.9), "normal": 0.2},
+    "concrete": {"color": "#b8b4ad", "ids": ["concrete_wall_008", "concrete_wall_004"], "keywords": ["concrete"],
+                 "detail": 0.8, "rough": (0.6, 0.9), "normal": 0.5},
+    "brick_white": {"color": "#ebe7e1", "ids": ["painted_brick", "white_brick_wall"], "keywords": ["brick"],
+                    "detail": 0.45, "rough": (0.7, 0.95), "normal": 0.8},
+    "brick_red": {"color": "#a05a45", "ids": ["red_brick_03", "brick_wall_02"], "keywords": ["brick"],
+                  "detail": 1.0, "rough": (0.7, 0.95), "normal": 0.8},
+    "tiles_white": {"color": "#f4f3f0", "ids": ["white_tiles", "tiles_white"], "keywords": ["tiles"],
+                    "detail": 0.4, "rough": (0.05, 0.25), "normal": 0.5},
+}
 TEXTURE_MAPS = {"diff": "Diffuse", "rough": "Rough", "nor_gl": "nor_gl"}
 
 
@@ -542,7 +561,7 @@ def resolve_texture(choice, candidates, category, keywords, res):
 def nearest_floor_tile(hexcolor):
     c = hex_rgba(hexcolor)
     def dist(item):
-        t = hex_rgba(item[1][0])
+        t = hex_rgba(item[1]["color"])
         return sum((a - b) ** 2 for a, b in zip(c[:3], t[:3]))
     return min(FLOOR_TILES.items(), key=dist)[0]
 
@@ -557,10 +576,10 @@ def image_mean(img):
     return max(float(rgb.mean()), 1e-3)
 
 
-def texture_material(mat, tex, size_m, detail, rough_range, normal_strength, box):
+def texture_material(mat, tex, size_m, detail, rough_range, normal_strength, box, base_color=None):
     nt = mat.node_tree
     bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
-    base = tuple(bsdf.inputs["Base Color"].default_value)
+    base = tuple(bsdf.inputs["Base Color"].default_value) if base_color is None else base_color
     mapping = nt.nodes.new("ShaderNodeMapping")
     mapping.inputs["Scale"].default_value = (1.0 / size_m[0], 1.0 / size_m[1], 1.0 / size_m[0])
     if box:
@@ -608,26 +627,35 @@ def texture_material(mat, tex, size_m, detail, rough_range, normal_strength, box
         nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
 
 
-def apply_surface_textures(args):
+def apply_surface_textures(args, meta):
     used = {}
     floors = [m for m in bpy.data.materials if (wc_of(m) or {}).get("kind") == "floor"]
     walls = [m for m in bpy.data.materials if (wc_of(m) or {}).get("kind") == "wall"]
     if floors:
-        tile = nearest_floor_tile(wc_of(floors[0]).get("color"))
-        _, candidates, keywords = FLOOR_TILES[tile]
-        tex, name = resolve_texture(args.floor_texture, candidates, "floor", keywords, args.texture_res)
+        tile = meta.get("floorTile")
+        if tile not in FLOOR_TILES:
+            tile = nearest_floor_tile(wc_of(floors[0]).get("color"))
+        p = FLOOR_TILES[tile]
+        tex, name = resolve_texture(args.floor_texture, p["ids"], "floor", p["keywords"], args.texture_res)
         used["floor"] = f"{tile}->{name}"
-        if tex:
-            dims = [d / 1000.0 for d in tex["dimensions_mm"][:2]]
-            for m in floors:
-                texture_material(m, tex, dims, 0.6, (0.06, 0.32), 0.6, False)
+        for m in floors:
+            b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+            b.inputs["Coat Weight"].default_value = p["coat"]
+            if tex:
+                dims = [d / 1000.0 for d in tex["dimensions_mm"][:2]]
+                texture_material(m, tex, dims, p["detail"], p["rough"], p["normal"], False)
     if walls:
-        tex, name = resolve_texture(args.wall_texture, WALL_TEXTURES[0], "wall", WALL_TEXTURES[1], args.texture_res)
-        used["wall"] = name
-        if tex:
-            dims = [d / 1000.0 for d in tex["dimensions_mm"][:2]]
-            for m in walls:
-                texture_material(m, tex, dims, 0.35, (0.75, 0.95), 0.25, True)
+        finish = meta.get("wallFinish") if meta.get("wallFinish") in WALL_FINISHES else "plaster_white"
+        p = WALL_FINISHES[finish]
+        tex, name = resolve_texture(args.wall_texture, p["ids"], "wall", p["keywords"], args.texture_res)
+        used["wall"] = f"{finish}->{name}"
+        color = hex_rgba(p["color"])
+        for m in walls:
+            b = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+            b.inputs["Base Color"].default_value = color
+            if tex:
+                dims = [d / 1000.0 for d in tex["dimensions_mm"][:2]]
+                texture_material(m, tex, dims, p["detail"], p["rough"], p["normal"], True, color)
     return used
 
 
@@ -757,7 +785,7 @@ def main():
     meta = import_glb(os.path.abspath(args.input))
     t_import = time.time() - t0
     kinds = rebuild_materials()
-    surfaces = apply_surface_textures(args)
+    surfaces = apply_surface_textures(args, meta)
     panes = hide_window_panes()
     worktops = separate_worktops()
     lights = convert_lights()

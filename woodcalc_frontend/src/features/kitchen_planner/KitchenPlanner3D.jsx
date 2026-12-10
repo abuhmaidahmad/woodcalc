@@ -3657,7 +3657,7 @@ function ShadowMapOnDemand({ cabinets, walls, stairs, room, quality }) {
 // every unrelated state change in the parent (selecting a cabinet, switching
 // tool mode, etc.), not just when its own props actually change. Memoizing
 // keeps it inert unless cabinets/room/walls/elements/materials really changed.
-function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS, elements = NO_ITEMS, floorTile = 'white_large', countertopId = 'sil_white_storm', countertopMat: countertopMatProp = null, countertopThickness = 30, backsplashSegments = NO_ITEMS, backsplashHeight = 50, backsplashThickness = 20, companySlug = null, active = true }) {
+function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS, elements = NO_ITEMS, floorTile = 'white_large', wallFinish = 'plaster_white', countertopId = 'sil_white_storm', countertopMat: countertopMatProp = null, countertopThickness = 30, backsplashSegments = NO_ITEMS, backsplashHeight = 50, backsplashThickness = 20, companySlug = null, active = true }) {
   const countertopMat = countertopMatProp || ALL_CT_MATS.find(m => m.id === countertopId) || COUNTERTOP_MATERIALS[0]
   const ROOM_H = (room?.ceilingHeight || 2800) / 1000
   const wallBodies = useMemo(() => computeWallBodies(walls, SCALE), [walls])
@@ -3715,13 +3715,13 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
     if (!sceneRef.current) return
     setGlbStatus('Exporting…')
     try {
-      const r = await exportKitchenGlb(sceneRef.current, { textureMap, ceilingHeightM: ROOM_H, cabinetCount: cabinets.length })
+      const r = await exportKitchenGlb(sceneRef.current, { textureMap, ceilingHeightM: ROOM_H, cabinetCount: cabinets.length, floorTile, wallFinish })
       setGlbStatus(`${r.cabinetCount} cabinets, ${r.meshes} meshes, ${(r.bytes / 1048576).toFixed(1)} MB`)
     } catch (e) {
       console.error(e)
       setGlbStatus(`Export failed: ${e.message}`)
     }
-  }, [textureMap, ROOM_H, cabinets.length])
+  }, [textureMap, ROOM_H, cabinets.length, floorTile, wallFinish])
   // The browser can drop the WebGL context (most often iOS Safari under memory
   // pressure); without this the canvas just goes blank with no explanation.
   const [contextLost, setContextLost] = useState(false)
