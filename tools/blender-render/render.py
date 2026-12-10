@@ -552,6 +552,8 @@ def image_mean(img):
     px = np.empty(w * h * img.channels, dtype=np.float32)
     img.pixels.foreach_get(px)
     rgb = px.reshape(-1, img.channels)[:, :3]
+    if not img.is_float and img.colorspace_settings.name.lower().startswith("srgb"):
+        rgb = np.where(rgb <= 0.04045, rgb / 12.92, ((rgb + 0.055) / 1.055) ** 2.4)
     return max(float(rgb.mean()), 1e-3)
 
 
@@ -618,7 +620,7 @@ def apply_surface_textures(args):
         if tex:
             dims = [d / 1000.0 for d in tex["dimensions_mm"][:2]]
             for m in floors:
-                texture_material(m, tex, dims, 0.85, (0.06, 0.32), 0.6, False)
+                texture_material(m, tex, dims, 0.6, (0.06, 0.32), 0.6, False)
     if walls:
         tex, name = resolve_texture(args.wall_texture, WALL_TEXTURES[0], "wall", WALL_TEXTURES[1], args.texture_res)
         used["wall"] = name
