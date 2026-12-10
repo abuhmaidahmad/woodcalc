@@ -32,6 +32,9 @@ def parse_args():
     p.add_argument("--exposure", type=float, default=0.3)
     p.add_argument("--device", choices=["auto", "cpu", "gpu"], default="auto")
     p.add_argument("--save-blend", default=None)
+    p.add_argument("--camera", default=None)
+    p.add_argument("--target", default=None)
+    p.add_argument("--eye-height", type=float, default=1.55)
     return p.parse_args(argv)
 
 
@@ -290,7 +293,21 @@ def window_normal(room_lo, room_hi):
     return None
 
 
-def setup_camera(lens, aspect, room_lo, room_hi, cab_lo, cab_hi):
+def cabinet_groups():
+    groups = {}
+    for o in cabinet_objects():
+        groups.setdefault(wc_of(o)["cabinet"], []).append(o)
+    return {k: world_bbox(v) for k, v in groups.items()}
+
+
+def parse_vec(text, n):
+    vals = [float(v) for v in text.split(",")]
+    if len(vals) < n:
+        raise SystemExit(f"expected {n} comma-separated numbers, got {text!r}")
+    return vals
+
+
+def setup_camera(lens, aspect, room_lo, room_hi, cab_lo, cab_hi, eye_z=1.55, camera=None, target_override=None):
     cam_data = bpy.data.cameras.new("camera")
     cam_data.lens = lens
     cam_data.sensor_width = 36.0
@@ -299,8 +316,9 @@ def setup_camera(lens, aspect, room_lo, room_hi, cab_lo, cab_hi):
     bpy.context.scene.collection.objects.link(cam)
     bpy.context.scene.camera = cam
     target = Vector(((cab_lo.x + cab_hi.x) / 2, (cab_lo.y + cab_hi.y) / 2, cab_hi.z * 0.5))
+    if target_override:
+        target = Vector(parse_vec(target_override, 3)[:3])
     inset = 0.25
-    eye_z = 1.55
     half_h = math.atan(18.0 / lens)
     half_v = math.atan(math.tan(half_h) / aspect)
     pts = [Vector((x, y, z)) for x in (cab_lo.x, cab_hi.x) for y in (cab_lo.y, cab_hi.y) for z in (0.0, cab_hi.z)]
@@ -329,11 +347,41 @@ def setup_camera(lens, aspect, room_lo, room_hi, cab_lo, cab_hi):
     main = main.normalized() if main.length > 0.05 else Vector((0, 1, 0))
     diag = (room_hi - room_lo).xy.length
 
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    groups = cabinet_groups()
+    samples = []
+    for lo, hi in groups.values():
+        c = (lo + hi) / 2
+        samples.append((c, lo, hi))
+        samples.append((Vector((c.x, c.y, c.z + (hi.z - lo.z) * 0.3)), lo, hi))
+
+    def in_frustum(pos, fwd, right, up, p):
+        v = p - pos
+        d = v.dot(fwd)
+        return d > 0.1 and abs(math.atan2(v.dot(right), d)) <= half_h * 0.95 and abs(math.atan2(v.dot(up), d)) <= half_v * 0.95
+
+    def visibility(pos):
+        if not samples:
+            return 0.0
+        fwd = (target - pos).normalized()
+        right = fwd.cross(Vector((0, 0, 1))).normalized()
+        up = right.cross(fwd)
+        seen = 0
+        for p, lo, hi in samples:
+            if not in_frustum(pos, fwd, right, up, p):
+                continue
+            v = p - pos
+            hit, loc, *_ = bpy.context.scene.ray_cast(depsgraph, pos, v.normalized(), distance=v.length + 0.05)
+            m = 0.03
+            if not hit or (lo.x - m <= loc.x <= hi.x + m and lo.y - m <= loc.y <= hi.y + m and lo.z - m <= loc.z <= hi.z + m):
+                seen += 1
+        return seen / len(samples)
+
     def score(c):
         flat = Vector((target.x - c.x, target.y - c.y, 0))
         ang = math.degrees(flat.angle(main)) if flat.length > 0.1 else 90.0
         three_q = max(0.0, 1.0 - abs(ang - 35.0) / 35.0)
-        return coverage(c) + 0.2 * three_q + 0.6 * min(flat.length / diag, 1.0)
+        return 1.5 * visibility(c) + 0.5 * coverage(c) + 0.2 * three_q + 0.4 * min(flat.length / diag, 1.0)
 
     candidates = []
     step = 0.2
@@ -345,7 +393,17 @@ def setup_camera(lens, aspect, room_lo, room_hi, cab_lo, cab_hi):
             if any(f[0] <= c.x <= f[2] and f[1] <= c.y <= f[3] for f in footprints):
                 continue
             candidates.append(c)
-    pos = max(candidates, key=score) if candidates else Vector((room_c.x, room_c.y, eye_z)) - main * 2
+    if camera:
+        v = parse_vec(camera, 2)
+        pos = Vector((v[0], v[1], v[2] if len(v) > 2 else eye_z))
+        vis = visibility(pos)
+    elif candidates:
+        scored = sorted(((score(c), c) for c in candidates), key=lambda t: t[0], reverse=True)
+        pos = scored[0][1]
+        vis = visibility(pos)
+    else:
+        pos = Vector((room_c.x, room_c.y, eye_z)) - main * 2
+        vis = visibility(pos)
     cam.location = pos
     look = Vector((target.x - pos.x, target.y - pos.y, 0)).normalized()
     cam.rotation_euler = (math.pi / 2, 0.0, math.atan2(look.y, look.x) - math.pi / 2)
@@ -364,7 +422,7 @@ def setup_camera(lens, aspect, room_lo, room_hi, cab_lo, cab_hi):
         if (pos - wc).dot(inward.normalized()) < 0:
             w.visible_camera = False
             hidden += 1
-    return cam, hidden
+    return cam, hidden, vis, target
 
 
 def find_hdri(path):
@@ -517,7 +575,8 @@ def main():
     add_ceiling(room_lo, room_hi, ceiling_h)
     cabs = cabinet_objects()
     cab_lo, cab_hi = world_bbox(cabs) if cabs else (room_lo, room_hi)
-    cam, hidden_walls = setup_camera(args.lens, args.width / args.height, room_lo, room_hi, cab_lo, cab_hi)
+    cam, hidden_walls, cam_vis, cam_target = setup_camera(args.lens, args.width / args.height, room_lo, room_hi, cab_lo, cab_hi,
+                                                          args.eye_height, args.camera, args.target)
     hdri = find_hdri(args.hdri)
     rot, sun_elev = setup_world(hdri, args.hdri_strength, window_normal(room_lo, room_hi))
     device = setup_render(args)
@@ -544,7 +603,9 @@ def main():
         "lights": lights,
         "window_panes_hidden": panes,
         "walls_hidden_from_camera": hidden_walls,
-        "camera": [round(v, 2) for v in cam.location],
+        "camera": ",".join(f"{v:.2f}" for v in cam.location),
+        "target": ",".join(f"{v:.2f}" for v in cam_target),
+        "cabinets_visible": f"{cam_vis:.0%}",
         "import_s": round(t_import, 1),
         "render_s": round(t_render, 1),
         "total_s": round(time.time() - t0, 1),

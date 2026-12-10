@@ -16,6 +16,18 @@ blender -b -P tools/blender-render/render.py -- ~/Downloads/woodcalc-kitchen.glb
 
 Options (after `--`): `--samples 128`, `--noise-threshold 0.03`, `--width 1920 --height 1080`, `--lens 35`, `--hdri path.hdr`, `--hdri-strength 1.0`, `--exposure 0`, `--device auto|cpu|gpu`, `--save-blend scene.blend`.
 
+### Camera
+
+By default the script tries camera positions on a 20 cm grid of free floor space and keeps the one that sees the most cabinets without anything in front of them (by casting rays to each cabinet), preferring a three-quarter view from far away. The `[render]` line prints the chosen `camera`, its `target` and `cabinets_visible`.
+
+To place it yourself, use Blender metres: X = planner x in mm / 1000, Y = −(planner y in mm) / 1000, Z = height.
+
+```bash
+--camera 4.2,-4.6          # position, at --eye-height (default 1.55)
+--camera 4.2,-4.6,1.4      # position with height
+--target 2.5,-1.5,1.2      # point to look at (default: centre of all cabinets)
+```
+
 On first run the script downloads the Poly Haven HDRI `kloofendal_48d_partly_cloudy_puresky` (CC0, 2k) into `assets/`. If the download fails it uses the CC0 Poly Haven `lebombo_1k.hdr` already in `woodcalc_frontend/public`.
 
 The last line printed starts with `[render]` and lists the Blender version, device, samples, timings and what was converted.
