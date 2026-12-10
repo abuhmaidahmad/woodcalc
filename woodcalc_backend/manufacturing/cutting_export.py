@@ -212,6 +212,24 @@ def export_pdf(job_id) -> bytes:
         c.setLineWidth(1)
         c.rect(origin_x, origin_y, sheet_w * mm * scale, sheet_h * mm * scale)
 
+        trim_left = float(job.trim_left) * mm * scale
+        trim_right = float(job.trim_right) * mm * scale
+        trim_top = float(job.trim_top) * mm * scale
+        trim_bottom = float(job.trim_bottom) * mm * scale
+        if trim_left or trim_right or trim_top or trim_bottom:
+            full_w = sheet_w * mm * scale
+            full_h = sheet_h * mm * scale
+            c.saveState()
+            c.setFillColorRGB(0.86, 0.86, 0.86)
+            c.rect(origin_x, origin_y, full_w, trim_top, stroke=0, fill=1)
+            c.rect(origin_x, origin_y + full_h - trim_bottom, full_w, trim_bottom, stroke=0, fill=1)
+            c.rect(origin_x, origin_y + trim_top, trim_left, full_h - trim_top - trim_bottom, stroke=0, fill=1)
+            c.rect(origin_x + full_w - trim_right, origin_y + trim_top, trim_right, full_h - trim_top - trim_bottom, stroke=0, fill=1)
+            c.setDash(3, 2)
+            c.setLineWidth(0.5)
+            c.rect(origin_x + trim_left, origin_y + trim_top, full_w - trim_left - trim_right, full_h - trim_top - trim_bottom)
+            c.restoreState()
+
         for placement in layout.placements.all():
             x = origin_x + float(placement.x) * mm * scale
             y = origin_y + float(placement.y) * mm * scale
