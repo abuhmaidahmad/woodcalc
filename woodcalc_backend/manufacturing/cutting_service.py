@@ -309,15 +309,17 @@ def optimize_job(job_id):
             sheet_index=sheet_result.sheet_index,
             waste_percent=sheet_result.waste_percent,
         )
+        rows = []
         for placement in sheet_result.placements:
             x, y, w, h = placement.x, placement.y, placement.width, placement.height
             if swapped:
                 x, y, w, h = y, x, h, w
-            PartPlacement.objects.create(
+            rows.append(PartPlacement(
                 layout=layout, part_id=placement.part.id,
                 x=x, y=y, width=w, height=h,
                 rotated=placement.rotated,
-            )
+            ))
+        PartPlacement.objects.bulk_create(rows)
         created_layouts.append(layout)
 
     job.status = "OPTIMIZED"

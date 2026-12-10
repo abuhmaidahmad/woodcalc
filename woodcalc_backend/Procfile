@@ -1,1 +1,1 @@
-web: python manage.py migrate && gunicorn woodcalc.wsgi --bind 0.0.0.0:$PORT
+web: python manage.py migrate && gunicorn woodcalc.wsgi --timeout 120 --bind 0.0.0.0:$PORT
