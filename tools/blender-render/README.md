@@ -16,6 +16,15 @@ blender -b -P tools/blender-render/render.py -- ~/Downloads/woodcalc-kitchen.glb
 
 Options (after `--`): `--samples 128`, `--noise-threshold 0.03`, `--width 1920 --height 1080`, `--lens 35`, `--hdri path.hdr`, `--hdri-strength 1.0`, `--exposure 0`, `--device auto|cpu|gpu`, `--save-blend scene.blend`.
 
+### Floor and wall textures
+
+The script downloads CC0 Poly Haven textures (colour, roughness, normal) into `assets/textures/` on first use and keeps the planner's colours: the texture adds tile joints, grain and plaster detail on top of the planner colour, at the texture's real size from Poly Haven.
+
+- Floor: picked from the planner's floor tile (white tiles, marble, slate, parquet, terracotta, concrete), e.g. `large_floor_tiles_02` for white tiles. It keeps the polished clear coat.
+- Walls: `painted_plaster_wall`, box-projected so every wall gets the same scale.
+
+Override with `--floor-texture <polyhaven-id>` / `--wall-texture <polyhaven-id>` (any texture id from polyhaven.com), turn off with `none`, and pick resolution with `--texture-res 1k|2k|4k`. If a download fails, the render continues with plain surfaces and the `[render]` line shows `unavailable`.
+
 ### Camera
 
 By default the script tries camera positions on a 20 cm grid of free floor space and keeps the one that sees the most cabinets without anything in front of them (by casting rays to each cabinet), preferring a three-quarter view from far away. The `[render]` line prints the chosen `camera`, its `target` and `cabinets_visible`.

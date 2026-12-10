@@ -3,6 +3,7 @@ import math
 import os
 import sys
 import time
+import json
 import urllib.request
 
 import bpy
@@ -35,6 +36,9 @@ def parse_args():
     p.add_argument("--camera", default=None)
     p.add_argument("--target", default=None)
     p.add_argument("--eye-height", type=float, default=1.55)
+    p.add_argument("--floor-texture", default="auto")
+    p.add_argument("--wall-texture", default="auto")
+    p.add_argument("--texture-res", default="2k")
     return p.parse_args(argv)
 
 
@@ -451,6 +455,180 @@ def find_hdri(path):
         return HDRI_FALLBACK
 
 
+PH_API = "https://api.polyhaven.com"
+PH_HEADERS = {"User-Agent": "woodcalc-blender-render/0.1"}
+FLOOR_TILES = {
+    "white_large": ("#f0eee9", ["large_floor_tiles_02", "floor_tiles_06", "marble_tiles"], ["tiles"]),
+    "marble": ("#e8e0d8", ["marble_01", "marble_tiles"], ["marble"]),
+    "dark_slate": ("#3a3a3a", ["slate_floor", "floor_tiles_06"], ["slate", "tiles"]),
+    "wood_parquet": ("#c8a96e", ["herringbone_parquet", "laminate_floor_02", "wood_floor_deck"], ["parquet", "wood"]),
+    "terracotta": ("#c4703a", ["floor_tiles_02", "terracotta_tiles"], ["terracotta", "tiles"]),
+    "concrete": ("#9e9e9e", ["concrete_floor_02", "concrete_floor_worn_001"], ["concrete"]),
+}
+WALL_TEXTURES = (["painted_plaster_wall", "white_plaster_02", "plastered_wall"], ["plaster", "painted"])
+TEXTURE_MAPS = {"diff": "Diffuse", "rough": "Rough", "nor_gl": "nor_gl"}
+
+
+def ph_json(path):
+    req = urllib.request.Request(PH_API + path, headers=PH_HEADERS)
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.load(r)
+
+
+def ph_download(url, dest):
+    req = urllib.request.Request(url, headers=PH_HEADERS)
+    tmp = dest + ".part"
+    with urllib.request.urlopen(req, timeout=120) as r, open(tmp, "wb") as f:
+        f.write(r.read())
+    os.replace(tmp, dest)
+
+
+def ph_texture(asset_id, res):
+    folder = os.path.join(ASSETS, "textures", asset_id)
+    meta_path = os.path.join(folder, "meta.json")
+    if os.path.exists(meta_path):
+        with open(meta_path) as f:
+            return json.load(f)
+    files = ph_json(f"/files/{asset_id}")
+    info = ph_json(f"/info/{asset_id}")
+    os.makedirs(folder, exist_ok=True)
+    meta = {"id": asset_id, "dimensions_mm": info.get("dimensions") or [2000, 2000], "maps": {}}
+    for key, api_key in TEXTURE_MAPS.items():
+        entry = files.get(api_key, {}).get(res, {})
+        url = (entry.get("jpg") or entry.get("png") or {}).get("url")
+        if not url:
+            continue
+        dest = os.path.join(folder, f"{asset_id}_{key}_{res}{os.path.splitext(url)[1]}")
+        ph_download(url, dest)
+        meta["maps"][key] = dest
+    if "diff" not in meta["maps"]:
+        raise RuntimeError(f"{asset_id} has no diffuse map at {res}")
+    with open(meta_path, "w") as f:
+        json.dump(meta, f)
+    return meta
+
+
+def ph_search(category, keywords):
+    assets = ph_json(f"/assets?t=textures&c={category}")
+    for kw in keywords:
+        for asset_id, a in assets.items():
+            words = " ".join([asset_id, a.get("name", "")] + a.get("tags", []) + a.get("categories", [])).lower()
+            if kw in words:
+                return asset_id
+    return None
+
+
+def resolve_texture(choice, candidates, category, keywords, res):
+    if choice == "none":
+        return None, "disabled"
+    ids = [choice] if choice != "auto" else list(candidates)
+    errors = []
+    for asset_id in ids:
+        try:
+            return ph_texture(asset_id, res), asset_id
+        except Exception as e:
+            errors.append(f"{asset_id}: {e}")
+    if choice == "auto":
+        try:
+            found = ph_search(category, keywords)
+            if found:
+                return ph_texture(found, res), found
+        except Exception as e:
+            errors.append(f"search {category}: {e}")
+    print("[render] texture unavailable (" + "; ".join(errors) + ")")
+    return None, "unavailable"
+
+
+def nearest_floor_tile(hexcolor):
+    c = hex_rgba(hexcolor)
+    def dist(item):
+        t = hex_rgba(item[1][0])
+        return sum((a - b) ** 2 for a, b in zip(c[:3], t[:3]))
+    return min(FLOOR_TILES.items(), key=dist)[0]
+
+
+def image_mean(img):
+    w, h = img.size
+    px = np.empty(w * h * img.channels, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    rgb = px.reshape(-1, img.channels)[:, :3]
+    return max(float(rgb.mean()), 1e-3)
+
+
+def texture_material(mat, tex, size_m, detail, rough_range, normal_strength, box):
+    nt = mat.node_tree
+    bsdf = next(n for n in nt.nodes if n.type == "BSDF_PRINCIPLED")
+    base = tuple(bsdf.inputs["Base Color"].default_value)
+    mapping = nt.nodes.new("ShaderNodeMapping")
+    mapping.inputs["Scale"].default_value = (1.0 / size_m[0], 1.0 / size_m[1], 1.0 / size_m[0])
+    if box:
+        coords = nt.nodes.new("ShaderNodeTexCoord")
+        nt.links.new(coords.outputs["Object"], mapping.inputs["Vector"])
+    else:
+        geo = nt.nodes.new("ShaderNodeNewGeometry")
+        nt.links.new(geo.outputs["Position"], mapping.inputs["Vector"])
+
+    def image(path, non_color):
+        node = nt.nodes.new("ShaderNodeTexImage")
+        node.image = bpy.data.images.load(path, check_existing=True)
+        if non_color:
+            node.image.colorspace_settings.name = "Non-Color"
+        if box:
+            node.projection = "BOX"
+            node.projection_blend = 0.15
+        nt.links.new(mapping.outputs["Vector"], node.inputs["Vector"])
+        return node
+
+    diff = image(tex["maps"]["diff"], False)
+    scale = nt.nodes.new("ShaderNodeVectorMath")
+    scale.operation = "SCALE"
+    scale.inputs["Scale"].default_value = 1.0 / image_mean(diff.image)
+    nt.links.new(diff.outputs["Color"], scale.inputs[0])
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    mix.inputs["Factor"].default_value = detail
+    mix.inputs["A"].default_value = base
+    nt.links.new(scale.outputs["Vector"], mix.inputs["B"])
+    nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+    if "rough" in tex["maps"]:
+        rough = image(tex["maps"]["rough"], True)
+        rng = nt.nodes.new("ShaderNodeMapRange")
+        rng.inputs["To Min"].default_value = rough_range[0]
+        rng.inputs["To Max"].default_value = rough_range[1]
+        nt.links.new(rough.outputs["Color"], rng.inputs["Value"])
+        nt.links.new(rng.outputs["Result"], bsdf.inputs["Roughness"])
+    if "nor_gl" in tex["maps"] and normal_strength > 0:
+        nor = image(tex["maps"]["nor_gl"], True)
+        nmap = nt.nodes.new("ShaderNodeNormalMap")
+        nmap.inputs["Strength"].default_value = normal_strength
+        nt.links.new(nor.outputs["Color"], nmap.inputs["Color"])
+        nt.links.new(nmap.outputs["Normal"], bsdf.inputs["Normal"])
+
+
+def apply_surface_textures(args):
+    used = {}
+    floors = [m for m in bpy.data.materials if (wc_of(m) or {}).get("kind") == "floor"]
+    walls = [m for m in bpy.data.materials if (wc_of(m) or {}).get("kind") == "wall"]
+    if floors:
+        tile = nearest_floor_tile(wc_of(floors[0]).get("color"))
+        _, candidates, keywords = FLOOR_TILES[tile]
+        tex, name = resolve_texture(args.floor_texture, candidates, "floor", keywords, args.texture_res)
+        used["floor"] = f"{tile}->{name}"
+        if tex:
+            dims = [d / 1000.0 for d in tex["dimensions_mm"][:2]]
+            for m in floors:
+                texture_material(m, tex, dims, 0.85, (0.06, 0.32), 0.6, False)
+    if walls:
+        tex, name = resolve_texture(args.wall_texture, WALL_TEXTURES[0], "wall", WALL_TEXTURES[1], args.texture_res)
+        used["wall"] = name
+        if tex:
+            dims = [d / 1000.0 for d in tex["dimensions_mm"][:2]]
+            for m in walls:
+                texture_material(m, tex, dims, 0.35, (0.75, 0.95), 0.25, True)
+    return used
+
+
 def sun_direction(img):
     w, h = img.size
     px = np.empty(w * h * 4, dtype=np.float32)
@@ -577,6 +755,7 @@ def main():
     meta = import_glb(os.path.abspath(args.input))
     t_import = time.time() - t0
     kinds = rebuild_materials()
+    surfaces = apply_surface_textures(args)
     panes = hide_window_panes()
     worktops = separate_worktops()
     lights = convert_lights()
@@ -605,6 +784,7 @@ def main():
         "resolution": f"{args.width}x{args.height}",
         "lens_mm": args.lens,
         "hdri": os.path.basename(hdri),
+        "surfaces": surfaces,
         "hdri_rotation_deg": round(math.degrees(rot), 1),
         "sun_elevation_deg": None if sun_elev is None else round(sun_elev, 1),
         "glb_mb": round(os.path.getsize(args.input) / 1048576, 2),
