@@ -16,6 +16,7 @@ from .changelog import log_room_action, log_room_edit, snapshot
 from .locking import RoomNotLocked
 from .numbering import freeze_badges
 from .construction_snapshot import missing_size_warnings, snapshot_changes
+from furniture.copying import copy_room_designs
 from .construction_snapshot import snapshot as construction_snapshot
 from .wardrobe_share import public_design, public_standard, share_finishes
 from .revisions import (OPEN_STATUSES, recompute_project_total, retire_earlier_work_orders, revision_chain,
@@ -378,6 +379,7 @@ class RoomViewSet(TenantScopedMixin, ModelViewSet):
             is_variant=room.is_variant,
             source_room=room.source_room,
         )
+        copy_room_designs(room, revision)
         log_room_action(revision, request.user, RoomChangeLog.Action.REVISION_CREATED,
                         old_value={'revision_number': room.revision_number, 'room': room.id},
                         new_value={'revision_number': revision.revision_number})
@@ -544,6 +546,7 @@ class RoomViewSet(TenantScopedMixin, ModelViewSet):
             is_variant=is_variant,
             source_room=room if is_variant else None,
         )
+        copy_room_designs(room, copy)
         return Response(RoomSerializer(copy).data, status=status.HTTP_201_CREATED)
 
 
