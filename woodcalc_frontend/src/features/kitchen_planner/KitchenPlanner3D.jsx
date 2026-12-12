@@ -104,6 +104,13 @@ function isWoodMaterial(materialName) {
   return materialName.toLowerCase() === 'wood'
 }
 
+const METAL_BOX_COLORS = {
+  black:     '#222426',
+  white:     '#f1f1ef',
+  lightgrey: '#b8bbbf',
+  darkgrey:  '#55595e',
+}
+
 const GOLA_COLORS = {
   black:     '#1a1a1a',
   silver:    '#c0c0c0',
@@ -404,7 +411,7 @@ const DOOR_OPEN_ANGLE = Math.PI / 2
 const L_DOOR_OPEN_ANGLE = 155 * Math.PI / 180
 const NO_OPEN_KEYS = []
 const NO_ITEMS = []
-const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8', edgeColor: '#F0EDE8' })
+const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8', edgeColor: '#F0EDE8', drawerBoxColor: null })
 
 // Moves its children as one front: hinge 'left'/'right' swings around that
 // vertical edge, 'drawer' slides straight out. Animates only while moving and
@@ -473,18 +480,21 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
   // Each drawer slice shifts into a different part of the texture so grain reads as continuous.
   const offV  = drawerIndex * rV
 
-  const { enabled: openMode, openKeys, carcassColor, edgeColor } = useContext(CabinetFrontsContext)
+  const { enabled: openMode, openKeys, carcassColor, edgeColor, drawerBoxColor } = useContext(CabinetFrontsContext)
   const isOpen = openMode && frontKey != null && openKeys.includes(frontKey)
   const canOpen = frontKey != null && hinge != null
   // A drawer front pulls a plain box out with it (12mm sides, back and bottom).
   const renderDrawerBox = hinge === 'drawer' ? () => {
     const BT = 0.012
     const boxW = Math.max(0.05, panelW - 0.06)
-    const boxH = Math.max(0.05, Math.min(panelH * 0.7, 0.25))
+    const topClear = (doorStyle === 'Gola' && !isWallCabinet) ? 0.042 : 0
+    const boxH = Math.max(0.05, Math.min(panelH * 0.7, 0.25, panelH - 0.03 - topClear))
     const boxD = Math.max(0.1, D - 0.06)
     const zc = frontZ - DOOR_T - boxD / 2
     const yc = -panelH / 2 + 0.03 + boxH / 2
-    const mat = <meshStandardMaterial color="#d9d4cc" roughness={0.7} />
+    const mat = drawerBoxColor
+      ? <meshStandardMaterial color={drawerBoxColor} roughness={0.35} metalness={0.45} />
+      : <meshStandardMaterial color="#d9d4cc" roughness={0.7} />
     return (
       <group>
         <mesh position={[-boxW / 2 + BT / 2, yc, zc]}><boxGeometry args={[BT, boxH, boxD]} />{mat}</mesh>
@@ -1264,10 +1274,6 @@ function GolaProfile({ W, D, golaHex, golaColor }) {
   }
   return (
     <group>
-      <mesh position={[0, -NOTCH_H / 2, D / 2 - ND / 2 - 0.001]}>
-        <boxGeometry args={[W - 0.001, NOTCH_H - 0.001, ND - 0.003]} />
-        <meshStandardMaterial color="#050505" roughness={1} metalness={0} />
-      </mesh>
       <mesh position={[0, -NOTCH_H / 2, D / 2 - ND + WEB_T / 2]} castShadow>
         <boxGeometry args={[W, NOTCH_H, WEB_T]} />
         <meshPhysicalMaterial color={golaHex} roughness={mat.roughness} metalness={mat.metalness} clearcoat={mat.clearcoat} clearcoatRoughness={mat.clearcoatRoughness} envMapIntensity={mat.envMapIntensity} />
@@ -1291,10 +1297,6 @@ function CDrawerChannel({ W, D, y, golaHex }) {
   const FLANGE_OUT = RECESS - 0.006
   return (
     <group position={[0, y, 0]}>
-      <mesh position={[0, 0, D / 2 - ND / 2 - 0.001]}>
-        <boxGeometry args={[W - 0.001, NOTCH_H - 0.001, ND - 0.003]} />
-        <meshStandardMaterial color="#050505" roughness={1} metalness={0} />
-      </mesh>
       <mesh position={[0, 0, D / 2 - RECESS + WEB_T / 2]} castShadow>
         <boxGeometry args={[W - 0.004, NOTCH_H - 0.004, WEB_T]} />
         <meshPhysicalMaterial color={golaHex} roughness={0.25} metalness={0.7} envMapIntensity={1.8} />
@@ -3089,13 +3091,15 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
   const boxTexEntry = useFrontForBox && cab.frontMaterialCode ? textureMap[cab.frontMaterialCode] || null : null
 
   const cabId = cab.id
+  const drawerBoxColor = cab.drawerBoxConstruction === 'metal_sided' ? (METAL_BOX_COLORS[cab.drawerBoxColor] || METAL_BOX_COLORS.lightgrey) : null
   const frontsCtx = useMemo(() => ({
     enabled: openMode,
     openKeys,
     toggle: (key) => onToggleFront && onToggleFront(cabId, key),
     carcassColor,
     edgeColor: frontColor,
-  }), [openMode, openKeys, onToggleFront, cabId, carcassColor, frontColor])
+    drawerBoxColor,
+  }), [openMode, openKeys, onToggleFront, cabId, carcassColor, frontColor, drawerBoxColor])
   // An opened cabinet shows its real panels (sides, bottom, top or rails, back,
   // shelves) instead of the solid block every closed cabinet is drawn as.
   const showInterior = openMode && openKeys.length > 0

@@ -2426,6 +2426,28 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                         )
                       })}
                     </div>
+                    {selCab.drawerBoxConstruction === 'metal_sided' && (
+                      <>
+                        <div style={s.propSection}>{t('kitchenPlannerModule.drawerBoxColor')}</div>
+                        <div style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
+                          {[
+                            { id: 'black', color: '#222426', labelKey: 'kitchenPlannerModule.drawerBoxColorBlack' },
+                            { id: 'white', color: '#f1f1ef', labelKey: 'kitchenPlannerModule.drawerBoxColorWhite' },
+                            { id: 'lightgrey', color: '#b8bbbf', labelKey: 'kitchenPlannerModule.drawerBoxColorLightGrey' },
+                            { id: 'darkgrey', color: '#55595e', labelKey: 'kitchenPlannerModule.drawerBoxColorDarkGrey' },
+                          ].map(c => {
+                            const isSel = (selCab.drawerBoxColor || 'lightgrey') === c.id
+                            return (
+                              <div key={c.id} onClick={() => updateCab('drawerBoxColor', c.id)}
+                                style={{ flex: 1, padding: '6px 4px', border: `2px solid ${isSel ? '#C8902A' : '#E0DAD4'}`, borderRadius: 6, cursor: 'pointer', background: isSel ? '#C8902A10' : '#FAFAFA', textAlign: 'center' }}>
+                                <div style={{ width: 22, height: 22, borderRadius: '50%', background: c.color, border: '1px solid #bbb', margin: '0 auto 4px' }} />
+                                <div style={{ fontSize: 9, fontWeight: 700, color: isSel ? '#C8902A' : '#333' }}>{t(c.labelKey)}</div>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </>
+                    )}
                     <div style={s.propSection}>{t('kitchenPlannerModule.interiorLayout')}</div>
                     <ZonePresetPicker spec={zonePresetSpec(selCab)} width={selCab.width} selected={selCab.zonePreset} onChange={p => updateCab('zonePreset', p)} />
                   </>
