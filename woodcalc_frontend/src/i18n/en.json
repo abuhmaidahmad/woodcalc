@@ -1871,7 +1871,8 @@
     "chequeBounced": "BOUNCED",
     "roomWardrobe": "Wardrobe",
     "roomCloset": "Walk-in closet",
-    "roomFurniture": "Custom furniture"
+    "roomFurniture": "Custom furniture",
+    "roomCreateFailed": "The room could not be created. Please try again."
   },
   "cuttingOptimizer": {
     "downloadLabels": "Labels",

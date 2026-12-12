@@ -1871,7 +1871,8 @@
     "chequeBounced": "مرتجع",
     "roomWardrobe": "خزانة",
     "roomCloset": "غرفة ملابس",
-    "roomFurniture": "أثاث مخصص"
+    "roomFurniture": "أثاث مخصص",
+    "roomCreateFailed": "تعذّر إنشاء الغرفة. حاول مرة أخرى."
   },
   "cuttingOptimizer": {
     "downloadLabels": "الملصقات",
