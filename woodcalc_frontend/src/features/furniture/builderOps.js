@@ -1,5 +1,6 @@
 import { compensateShift } from './placement'
 import { r2 } from './ui'
+import { shiftFeatures } from './grooveOps'
 
 export function outlinePatch(part, kept, result) {
   if (!result?.ok) return null
@@ -15,6 +16,11 @@ export function outlinePatch(part, kept, result) {
     const position = compensateShift(part, result.shift)
     local.position = position
     remote.position = position
+    if (part.features?.length) {
+      const features = shiftFeatures(part.features, result.shift)
+      local.features = features
+      remote.features = features
+    }
   }
   return { local, remote }
 }
