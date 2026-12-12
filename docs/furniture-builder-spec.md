@@ -313,6 +313,26 @@ Acceptance:
 - A SketchUp bookcase made of named 18 mm boards imports as parts with the right sizes, appears in the cut list, and shows a price.
 - An imported board with a curved edge becomes a shaped part and exports to DXF.
 
+## Module G: Photo render service (Blender)
+
+Goal: a "Photo render" button that returns a ray-traced image for client proposals. The live 3D view stays as is; render code and cost only apply when the button is pressed.
+
+### Render options (decide by volume and quality)
+1. In the browser: path-tracing on the user's own device, 20 to 60 seconds. Free to run, quality capped, depends on the user's machine and graphics memory.
+2. Small CPU server running Blender (about 20 to 60 USD a month, for example Railway or Hetzner): 1 to 5 minutes per image, fixed monthly cost, simplest to start.
+3. Pay-per-use GPU (for example RunPod or Modal): a few cents per render, 10 to 40 seconds, billed only when used. Usually cheapest at low volume.
+4. The owner's own Mac or PC: free, for testing only.
+
+Blender is free and open source, with no subscription, and may be used commercially when called as a separate process. Use only free-license HDRIs and textures (Poly Haven is CC0).
+
+### Design
+- Scene exporter from the planner (cabinets, materials with real sizes and finishes, library models, lights, LED strips) to a Blender job.
+- Job queue with status, so renders never block web requests; finished images stored as files and attached to the proposal.
+- Lighting presets: Day, Evening, Warm LED. LED strips and downlights become real light sources.
+- Quality levels with a cap on samples and image size; a denoiser to keep renders fast.
+- Cost control: renders per plan, or charged per render, because each render costs money on options 2 and 3.
+- Start with a spike on one real kitchen, local only, then choose between options 2 and 3 from the measured time and cost.
+
 ## Revised build order
 
 1. Furniture Builder Phase 1: shaped panels, outline editor, DXF. (Done and merged.)
@@ -327,7 +347,7 @@ Acceptance:
 10. Module C continued: mouldings, glass doors, face frame, hardware.
 11. Phases 4 and 5: remaining profiles, curved panels, splines.
 12. Module F: SketchUp import, view-only first, then boards to parts.
-13. Blender photo-render service.
+13. Module G: photo render service (Blender).
 
 The 2020 `.kit` file import is dropped from the plan: the format is closed and only item names are readable, so it would not give usable sizes or positions.
 
