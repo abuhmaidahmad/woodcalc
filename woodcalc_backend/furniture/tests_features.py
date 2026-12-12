@@ -45,6 +45,20 @@ class FeatureCaseTests(SimpleTestCase):
                 resolved = resolve_features(clean_features(case['features']), outline, case['thickness'])
                 self.assertEqual(summarize(resolved), case['expected'])
 
+    def test_grooves_stay_clear_of_holes(self):
+        for name in ('array_split_by_hole', 'groove_skips_hole', 'arc_groove_skips_hole'):
+            case = next(c for c in CASES if c['name'] == name)
+            with self.subTest(name):
+                outline = outline_of(case)
+                region = Region(outline)
+                for r in resolve_features(clean_features(case['features']), outline, case['thickness']):
+                    clearance = r['cut_width'] / 2 - 0.01
+                    for groove in r['grooves']:
+                        for piece in groove['pieces']:
+                            for seg in piece:
+                                for k in range(51):
+                                    self.assertFalse(region.blocked(seg.point_at(seg.length * k / 50), clearance))
+
     def test_spacing_along_the_arc_is_equal(self):
         for case in CASES:
             spec = case.get('arc_spacing')

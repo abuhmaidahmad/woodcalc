@@ -168,7 +168,7 @@
         "depth_mm": 3.0,
         "cut_width_mm": 6.0,
         "count": 19,
-        "length_mm": 11180.0
+        "length_mm": 11154.92
       }
     ]
   },
@@ -488,7 +488,7 @@
     }
   },
   {
-    "name": "groove_crosses_hole",
+    "name": "groove_skips_hole",
     "outline_source": {
       "version": 1,
       "contour": [
@@ -558,9 +558,191 @@
         }
       }
     ],
+    "expected": [
+      {
+        "id": "v1",
+        "type": "v_groove",
+        "profile": "v",
+        "face": "front",
+        "depth_mm": 3.0,
+        "cut_width_mm": 6.0,
+        "count": 1,
+        "length_mm": 694.0
+      }
+    ]
+  },
+  {
+    "name": "arc_groove_skips_hole",
+    "outline_source": {
+      "version": 1,
+      "contour": [
+        {
+          "type": "line",
+          "to": [
+            800.0,
+            0.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            0.0,
+            600.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "holes": [
+        {
+          "type": "circle",
+          "cx": 400.0,
+          "cy": 300.0,
+          "diameter": 100
+        }
+      ],
+      "corner_treatments": [],
+      "nominal": {
+        "width": 800.0,
+        "height": 600.0
+      }
+    },
+    "thickness": 18,
+    "features": [
+      {
+        "id": "g1",
+        "type": "groove",
+        "profile": "round",
+        "width": 8,
+        "depth": 3,
+        "path": {
+          "from": [
+            300,
+            400
+          ],
+          "segments": [
+            {
+              "type": "arc",
+              "to": [
+                500,
+                400
+              ],
+              "center": [
+                400,
+                400
+              ],
+              "clockwise": false
+            },
+            {
+              "type": "line",
+              "to": [
+                500,
+                550
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "expected": [
+      {
+        "id": "g1",
+        "type": "groove",
+        "profile": "round",
+        "face": "front",
+        "depth_mm": 3.0,
+        "cut_width_mm": 7.75,
+        "count": 1,
+        "length_mm": 355.07
+      }
+    ]
+  },
+  {
+    "name": "groove_inside_hole",
+    "outline_source": {
+      "version": 1,
+      "contour": [
+        {
+          "type": "line",
+          "to": [
+            800.0,
+            0.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            0.0,
+            600.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "holes": [
+        {
+          "type": "circle",
+          "cx": 400.0,
+          "cy": 300.0,
+          "diameter": 100
+        }
+      ],
+      "corner_treatments": [],
+      "nominal": {
+        "width": 800.0,
+        "height": 600.0
+      }
+    },
+    "thickness": 18,
+    "features": [
+      {
+        "id": "v1",
+        "type": "v_groove",
+        "depth": 3,
+        "path": {
+          "from": [
+            380,
+            300
+          ],
+          "segments": [
+            {
+              "type": "line",
+              "to": [
+                420,
+                300
+              ]
+            }
+          ]
+        }
+      }
+    ],
     "error": {
       "code": "outside",
-      "message": "V-groove 1 crosses hole 1 near (387.0, 300.0).",
+      "message": "V-groove 1 lies inside a hole.",
       "feature": 0
     }
   },

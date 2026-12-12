@@ -29,6 +29,19 @@ describe('shared feature cases', () => {
     })
   })
 
+  it('keeps every groove clear of holes', () => {
+    ['array_split_by_hole', 'groove_skips_hole', 'arc_groove_skips_hole'].forEach((name) => {
+      const c = CASES.find((x) => x.name === name)
+      const outline = outlineOf(c)
+      const region = new Region(outline)
+      resolveFeatures(cleanFeatures(c.features), outline, c.thickness).forEach((r) => {
+        r.grooves.forEach((g) => g.pieces.flat().forEach((seg) => {
+          for (let k = 0; k <= 50; k++) expect(region.blocked(seg.pointAt(seg.length * k / 50), r.cutWidth / 2 - 0.01)).toBe(false)
+        }))
+      })
+    })
+  })
+
   it('keeps equal spacing along the arc', () => {
     CASES.filter((c) => c.arc_spacing).forEach((c) => {
       const outline = outlineOf(c)

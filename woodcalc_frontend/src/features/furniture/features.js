@@ -1,4 +1,4 @@
-import { Arc, Line, OutlineError, TOL, arcCenterFromRadius, asPoint, infiniteLineCircle, inside, intersections, parseOutline } from './outline'
+import { Arc, Line, OutlineError, TOL, arcCenterFromRadius, asPoint, bbox, dist, infiniteLineCircle, inside, intersections, parseOutline } from './outline'
 
 export const FEATURE_TYPES = ['groove', 'v_groove', 'flute_array']
 export const PROFILES = ['flat', 'round', 'v']
@@ -12,6 +12,9 @@ export const MAX_GROOVES = 2000
 export const MAX_BIT_NAME = 60
 const MAX_ID = 20
 const SAMPLE_AT = 0.37
+const CLEAR_STEP = 0.25
+const CLEAR_SAMPLES = 40000
+const BISECT = 40
 const KIND_NAMES = { groove: 'Groove', v_groove: 'V-groove', flute_array: 'Groove array' }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1]
@@ -151,12 +154,88 @@ export function buildPath(path) {
   })
 }
 
+export function segmentDistance(seg, p) {
+  if (seg.kind === 'line') {
+    const e = sub(seg.p1, seg.p0)
+    const den = dot(e, e)
+    const t = den <= 0 ? 0 : Math.min(Math.max(dot(sub(p, seg.p0), e) / den, 0), 1)
+    return dist(p, [seg.p0[0] + e[0] * t, seg.p0[1] + e[1] * t])
+  }
+  if (dist(p, seg.c) > 0 && seg.deltaOf(p) <= Math.abs(seg.sweep)) return Math.abs(dist(p, seg.c) - seg.r)
+  return Math.min(dist(p, seg.p0), dist(p, seg.p1))
+}
+
+function subSegment(seg, a, b) {
+  if (a <= 0 && b >= seg.length) return seg
+  const p0 = seg.pointAt(a)
+  const p1 = seg.pointAt(b)
+  return seg.kind === 'line' ? new Line(p0, p1) : new Arc(p0, p1, seg.c, seg.clockwise)
+}
+
 export class Region {
   constructor(outline) {
     const { contour, holes } = parseOutline(outline)
     this.contour = contour
     this.holes = holes
     this.boundary = [...contour, ...holes.flat()]
+    this.holeBoxes = holes.map((h) => bbox(h))
+  }
+
+  blocked(p, clearance) {
+    for (let k = 0; k < this.holes.length; k++) {
+      const [x0, y0, x1, y1] = this.holeBoxes[k]
+      if (p[0] < x0 - clearance || p[0] > x1 + clearance || p[1] < y0 - clearance || p[1] > y1 + clearance) continue
+      if (inside(this.holes[k], p)) return true
+      if (this.holes[k].some((s) => segmentDistance(s, p) < clearance)) return true
+    }
+    return false
+  }
+
+  keptIntervals(seg, clearance) {
+    const total = seg.length
+    const n = Math.min(Math.max(1, Math.ceil(total / CLEAR_STEP)), CLEAR_SAMPLES)
+    const ts = []
+    for (let i = 0; i <= n; i++) ts.push(total * i / n)
+    const states = ts.map((t) => this.blocked(seg.pointAt(t), clearance))
+    if (!states.some(Boolean)) return [[0, total]]
+    const edges = []
+    for (let i = 0; i < n; i++) {
+      if (states[i] === states[i + 1]) continue
+      let lo = ts[i]
+      let hi = ts[i + 1]
+      for (let k = 0; k < BISECT; k++) {
+        const mid = (lo + hi) / 2
+        if (this.blocked(seg.pointAt(mid), clearance) === states[i]) lo = mid
+        else hi = mid
+      }
+      edges.push((lo + hi) / 2)
+    }
+    const out = []
+    let start = states[0] ? null : 0
+    edges.forEach((e) => {
+      if (start === null) start = e
+      else { out.push([start, e]); start = null }
+    })
+    if (start !== null) out.push([start, total])
+    return out.filter(([a, b]) => b - a > TOL)
+  }
+
+  clearPieces(segs, clearance) {
+    if (!this.holes.length) return [segs]
+    const pieces = []
+    let current = []
+    segs.forEach((seg) => {
+      const total = seg.length
+      let reachedEnd = false
+      this.keptIntervals(seg, clearance).forEach(([a, b]) => {
+        if (a > TOL && current.length) { pieces.push(current); current = [] }
+        current.push(subSegment(seg, a, b))
+        reachedEnd = b >= total - TOL
+      })
+      if (!reachedEnd && current.length) { pieces.push(current); current = [] }
+    })
+    if (current.length) pieces.push(current)
+    return pieces
   }
 
   onBoundary(p) { return this.boundary.some((s) => s.contains(p)) }
@@ -216,10 +295,7 @@ export class Region {
       for (let i = 0; i + 1 < params.length; i++) {
         if (params[i + 1] - params[i] <= TOL) continue
         const m = seg.pointAt(params[i] + (params[i + 1] - params[i]) * SAMPLE_AT)
-        if (!this.onBoundary(m) && !this.strictlyInside(m)) {
-          const hole = this.holes.findIndex((h) => inside(h, m))
-          return { point: m, hole: hole < 0 ? null : hole }
-        }
+        if (!this.onBoundary(m) && !inside(this.contour, m)) return m
       }
     }
     return null
@@ -311,9 +387,10 @@ function arrayGrooves(region, feature, width, where, index) {
   const grooves = []
   positions.forEach((s) => {
     const origin = toPoint(clamp(s))
-    const pieces = region.clipLine(origin, d)
-    if (pieces.length) grooves.push({ at: dot(origin, n), pieces: pieces.map((p) => [p]) })
-    else if (feature.count != null) throw new OutlineError('outside', `${where}: a groove at ${fmt(s)} mm does not cross the part.`, { feature: index })
+    const lines = region.clipLine(origin, d)
+    const pieces = lines.flatMap((line) => region.clearPieces([line], width / 2))
+    if (pieces.length) grooves.push({ at: dot(origin, n), pieces })
+    else if (feature.count != null && !lines.length) throw new OutlineError('outside', `${where}: a groove at ${fmt(s)} mm does not cross the part.`, { feature: index })
   })
   if (!grooves.length) throw new OutlineError('none_fit', `${where}: no groove fits on the part at this spacing.`, { feature: index })
   const ats = grooves.map((g) => g.at).sort((a, b) => a - b)
@@ -341,14 +418,13 @@ function resolveFeature(region, feature, index, thickness) {
   } else {
     const segs = buildPath(feature.path)
     if (segs.some((s) => s.length < TOL)) throw new OutlineError('bad_feature', `${where}: a path segment has zero length.`, { feature: index })
-    const hit = region.pathExit(segs)
-    if (hit) {
-      const p = hit.point
-      const near = `near (${p[0].toFixed(1)}, ${p[1].toFixed(1)})`
-      const message = hit.hole != null ? `${where} crosses hole ${hit.hole + 1} ${near}.` : `${where} runs outside the outline ${near}.`
-      throw new OutlineError('outside', message, { feature: index, point: [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10] })
+    const p = region.pathExit(segs)
+    if (p) {
+      throw new OutlineError('outside', `${where} runs outside the outline near (${p[0].toFixed(1)}, ${p[1].toFixed(1)}).`, { feature: index, point: [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10] })
     }
-    grooves = [{ at: null, pieces: [segs] }]
+    const pieces = region.clearPieces(segs, width / 2)
+    if (!pieces.length) throw new OutlineError('outside', `${where} lies inside a hole.`, { feature: index })
+    grooves = [{ at: null, pieces }]
   }
   return { feature, index, cutWidth: width, grooves }
 }
