@@ -162,6 +162,8 @@ Goal: realistic objects in the planner, from real product models, not generated 
 - material_slots: named materials that can be overridden (for example chair fabric color, vase color)
 - license and source fields, so every model has a recorded licence
 - excluded_from_bom (default true for decor), appliance_schedule (true for appliances)
+- unit_price and currency (appliances and fittings are priced per item and added to the quote and BOM; decor price is optional and off by default)
+- cutout: for appliances, the opening width, height and depth the cabinet must leave
 
 ### Placement behaviour
 - Surface snapping: a surface item (vase, flowers, toaster, cutting board, books, fruit bowl) snaps onto the nearest horizontal surface under the cursor: countertop, shelf, open shelf in a tall unit, table, island. The item sits exactly on the surface with correct height and stays attached if the cabinet moves.
@@ -173,6 +175,7 @@ Goal: realistic objects in the planner, from real product models, not generated 
 
 ### Library management
 - Global library maintained by the platform owner, plus a private library per company.
+- Companies upload their own real models (sink, mixer, hoods, fridges, ovens) and set size, price and cutout once.
 - Upload GLB with an automatic check: size limit, triangle count limit, scale check, missing textures, then compress.
 - Search, category filter, favorites, and recently used.
 - Starter set: refrigerators, ovens, hobs, hoods, dishwashers, microwaves, coffee machines, 6 to 10 dining chairs, bar stools, pendant lights, vases, flower sets, plants, fruit bowl, toaster, kettle, books, cutting boards, dish rack.
@@ -284,6 +287,32 @@ Curves, floating and grooves are options on the normal unit, not a separate tool
 Acceptance:
 - A base unit customized with a rounded end panel and grooved drawer fronts shows in the kitchen 3D, appears in the cut list as shaped parts, and exports the DXF layers, while the unit price still updates.
 
+## Module F: SketchUp import (priced from real boards)
+
+Goal: draw in SketchUp, upload to WoodCalc, see it rendered, and get a cut list, BOM and price.
+
+### Stage 1: view only
+- Upload GLB/glTF exported from SketchUp. The model shows in the 3D view as a decor item with no pricing. It can carry a manual price.
+
+### Stage 2: boards to parts
+- The user exports with components kept separate and named by material (for example `Board18_Oak_Left Side`).
+- Import converts each component into a `DesignPart`:
+  - Flat rectangular boards: width, height and thickness detected from the bounding box, with the thinnest dimension as thickness.
+  - Flat shaped boards: outline traced from the largest face into lines and arcs, then validated like any other outline.
+  - Anything else (solid blocks, upholstered shapes, round legs): imported as a priced decor item or flagged for manual conversion.
+- A review screen lists every detected part with size, thickness, material guess and a warning if not sure. The user fixes mappings, then confirms.
+- Confirmed parts go through the normal cut list, optimizer, edge banding, BOM, costing and DXF.
+- Units and axes are checked on import (SketchUp inches versus millimetres, Y-up versus Z-up).
+
+### Rules and limits
+- File size and triangle limits, same as Module A.
+- Components with the same name become instances of one part type with a quantity.
+- Never guess silently: anything uncertain goes to the review screen.
+
+Acceptance:
+- A SketchUp bookcase made of named 18 mm boards imports as parts with the right sizes, appears in the cut list, and shows a price.
+- An imported board with a curved edge becomes a shaped part and exports to DXF.
+
 ## Revised build order
 
 1. Furniture Builder Phase 1: shaped panels, outline editor, DXF. (Done and merged.)
@@ -291,13 +320,14 @@ Acceptance:
 3. Module D: wall cladding and fluted bands.
 4. Module E: customize this cabinet, then floating and curved presets, inside kitchens and closets.
 5. Module C: door styles (five-piece, raised, Shaker), painted and solid costing.
-6. Module A: model library with appliances, chairs, decor, surface snapping.
+6. Module A: model library with company upload, appliance prices and cutouts, chairs, decor, surface snapping.
 7. Module B: ceiling, cove lighting, downlights, pendants.
 8. Furniture Builder Phase 2: free assembly, drawers, stairs, bunk bed template.
 9. Phase 3 remainder: engraving, pockets, SVG import.
 10. Module C continued: mouldings, glass doors, face frame, hardware.
 11. Phases 4 and 5: remaining profiles, curved panels, splines.
-12. Blender photo-render service.
+12. Module F: SketchUp import, view-only first, then boards to parts.
+13. Blender photo-render service.
 
 The 2020 `.kit` file import is dropped from the plan: the format is closed and only item names are readable, so it would not give usable sizes or positions.
 
