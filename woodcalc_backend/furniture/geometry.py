@@ -416,10 +416,8 @@ def winding(loop, p):
     total = 0.0
     for seg in loop:
         change = angle_between(sub(seg.p0, p), sub(seg.p1, p))
-        if seg.kind == 'arc' and dist(p, seg.c) < seg.r:
-            chord = sub(seg.p1, seg.p0)
-            if cross(chord, sub(p, seg.p0)) * cross(chord, sub(seg.midpoint(), seg.p0)) > 0:
-                change += TWO_PI * seg.orientation
+        if seg.kind == 'arc' and dist(p, seg.c) < seg.r and change * seg.orientation <= 0:
+            change += TWO_PI * seg.orientation
         total += change
     return round(total / TWO_PI)
 

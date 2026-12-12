@@ -5,6 +5,7 @@ import { partTransform } from './outlineShape'
 import { DEFAULT_PART_COLOR, usePartGeometry } from './partLook'
 
 const SELECTED_EDGE = '#c0612b'
+const GROOVE_COLOR = '#4a3520'
 
 class MaterialBoundary extends React.Component {
   constructor(props) { super(props); this.state = { failed: false } }
@@ -12,8 +13,8 @@ class MaterialBoundary extends React.Component {
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
-export default function DesignPart3D({ part, finish, selected = false, onSelect, objectRef }) {
-  const geometry = usePartGeometry(part, finish)
+export default function DesignPart3D({ part, finish, selected = false, onSelect, objectRef, quality = 'low' }) {
+  const { geometry, overlay } = usePartGeometry(part, finish, quality)
   const { position, rotation, mirror } = part
   const transform = useMemo(() => partTransform({ position, rotation, mirror }), [position, rotation, mirror])
   if (!geometry) return null
@@ -31,6 +32,11 @@ export default function DesignPart3D({ part, finish, selected = false, onSelect,
         </MaterialBoundary>
       ) : plain}
       {selected && <Edges color={SELECTED_EDGE} threshold={20} />}
+      {overlay && (
+        <mesh geometry={overlay} raycast={() => null}>
+          <meshBasicMaterial color={GROOVE_COLOR} transparent opacity={0.55} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
+        </mesh>
+      )}
     </mesh>
   )
 }

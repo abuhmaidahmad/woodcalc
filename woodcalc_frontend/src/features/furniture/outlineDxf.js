@@ -1,11 +1,17 @@
 import { num, writeDxf } from '../kitchen_planner/machining/dxf'
 import { parseOutline } from './outline'
+import { grooveLength, partGrooves } from './features'
 
 export const DXF_OUTLINE_MODES = ['lines', 'polyline']
 export const OUTLINE_LAYER = 'OUTLINE'
 export const HOLES_LAYER = 'HOLES'
 
 const CIRCLE_TOL = 0.01
+const PROFILE_LAYER = { v: 'VGROOVE', flat: 'FLATGROOVE', round: 'ROUNDGROOVE' }
+const PROFILE_NAME = { v: 'V', flat: 'flat', round: 'round' }
+
+const tag = (v) => num(v).replace('.', '_').replace('-', 'M')
+const r2 = (v) => Math.round(v * 100) / 100
 
 const fine = (v) => String(Math.round(v * 1e6) / 1e6).replace(/^-0$/, '0')
 
@@ -39,15 +45,17 @@ function circleOf(loop) {
 
 const point = (p) => [[10, p[0]], [20, p[1]], [30, 0]]
 
+function segmentEntity(seg, layer) {
+  if (seg.kind === 'line') return ['LINE', layer, ...point(seg.p0), [11, seg.p1[0]], [21, seg.p1[1]], [31, 0]]
+  const [from, to] = seg.clockwise ? [seg.p1, seg.p0] : [seg.p0, seg.p1]
+  const angle = (p) => degrees(Math.atan2(p[1] - seg.c[1], p[0] - seg.c[0]))
+  return ['ARC', layer, ...point(seg.c), [40, seg.r], [50, fine(angle(from))], [51, fine(angle(to))]]
+}
+
 function lineEntities(loop, layer) {
   const circle = circleOf(loop)
   if (circle) return [['CIRCLE', layer, ...point(circle.c), [40, circle.r]]]
-  return loop.map((seg) => {
-    if (seg.kind === 'line') return ['LINE', layer, ...point(seg.p0), [11, seg.p1[0]], [21, seg.p1[1]], [31, 0]]
-    const [from, to] = seg.clockwise ? [seg.p1, seg.p0] : [seg.p0, seg.p1]
-    const angle = (p) => degrees(Math.atan2(p[1] - seg.c[1], p[0] - seg.c[0]))
-    return ['ARC', layer, ...point(seg.c), [40, seg.r], [50, fine(angle(from))], [51, fine(angle(to))]]
-  })
+  return loop.map((seg) => segmentEntity(seg, layer))
 }
 
 function polylineEntities(loop, layer) {
@@ -68,16 +76,88 @@ export function outlineEntities(outline, { mode = 'lines', map = (p) => p } = {}
   ]
 }
 
+export function grooveLayer(feature) {
+  const size = feature.profile === 'v' ? tag(feature.angle) : tag(feature.width)
+  const layer = `${PROFILE_LAYER[feature.profile]}_${size}_${tag(feature.depth)}`
+  return feature.face === 'back' ? `${layer}_BACK` : layer
+}
+
+export function grooveTable(resolved) {
+  const rows = new Map()
+  resolved.forEach((r) => {
+    const f = r.feature
+    const layer = grooveLayer(f)
+    const row = rows.get(layer) || {
+      layer,
+      profile: f.profile,
+      angle: f.profile === 'v' ? f.angle : null,
+      toolWidth: f.profile === 'v' ? null : f.width,
+      bits: [],
+      depth: f.depth,
+      cutWidth: r2(r.cutWidth),
+      face: f.face,
+      count: 0,
+      length: 0,
+    }
+    if (f.bit && !row.bits.includes(f.bit)) row.bits.push(f.bit)
+    row.count += r.grooves.length
+    row.length = r2(row.length + grooveLength(r))
+    rows.set(layer, row)
+  })
+  return [...rows.values()].map(({ bits, ...row }) => ({ ...row, bit: bits.join(' / ') }))
+}
+
+export function grooveNotes(table) {
+  if (!table.length) return []
+  return [
+    'GROOVE TOOLS: layer | profile | bit | depth mm | cut width mm | face | grooves | length mm',
+    ...table.map((t) => [
+      t.layer,
+      t.profile === 'v' ? `V ${num(t.angle)} deg` : `${PROFILE_NAME[t.profile]} ${num(t.toolWidth)} mm`,
+      t.bit || '-',
+      num(t.depth),
+      num(t.cutWidth),
+      t.face,
+      t.count,
+      num(t.length),
+    ].join(' | ')),
+  ]
+}
+
+function openPolyline(segs, layer) {
+  const vertices = segs.map((seg) => {
+    const pairs = ['VERTEX', layer, ...point(seg.p0)]
+    if (seg.kind === 'arc') pairs.push([42, fine(Math.tan(seg.sweep / 4))])
+    return pairs
+  })
+  vertices.push(['VERTEX', layer, ...point(segs[segs.length - 1].p1)])
+  return [['POLYLINE', layer, [66, 1], ...point([0, 0]), [70, 0]], ...vertices, ['SEQEND', layer]]
+}
+
+function openLines(segs, layer) {
+  return segs.map((seg) => segmentEntity(seg, layer))
+}
+
+export function grooveEntities(resolved, { mode = 'lines', map = (p) => p } = {}) {
+  const write = mode === 'polyline' ? openPolyline : openLines
+  return resolved.flatMap((r) => {
+    const layer = grooveLayer(r.feature)
+    return r.grooves.flatMap((g) => g.pieces.flatMap((segs) => write(mapLoop(segs, map), layer)))
+  })
+}
+
 export function pieceOutlineDxf(piece, { mode = 'lines', id = piece.id } = {}) {
   const frame = pieceFrame(piece)
   const fw = Number(piece.finishedWidth) || 0
   const fh = Number(piece.finishedHeight) || 0
   const [ew, eh] = frame.rotated ? [fh, fw] : [fw, fh]
   const t = frame.trim
+  const grooves = partGrooves(piece).resolved
   return writeDxf({
     comment: `WoodCalc part ${id || ''} ${piece.length} x ${piece.width} x ${piece.thickness} mm, shaped ${num(fw)} x ${num(fh)}, grain ${piece.grainDirection || 'none'}, trim ${num(t)}`,
     extMin: [t, t, 0],
     extMax: [t + ew, t + eh, piece.thickness],
-    entities: outlineEntities(piece.outline, { mode, map: frame.map }),
+    notes: grooveNotes(grooveTable(grooves)),
+    entities: [...outlineEntities(piece.outline, { mode, map: frame.map }), ...grooveEntities(grooves, { mode, map: frame.map })],
   })
 }

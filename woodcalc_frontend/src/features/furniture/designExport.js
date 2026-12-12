@@ -1,5 +1,5 @@
 import { asciiIdPart } from '../kitchen_planner/machining/pieces'
-import { partsCsv } from '../kitchen_planner/machining/cncExport'
+import { grooveToolRows, partsCsv, toolsCsv } from '../kitchen_planner/machining/cncExport'
 import { makeZip } from '../kitchen_planner/machining/zip'
 import { pieceOutlineDxf } from './outlineDxf'
 
@@ -13,7 +13,10 @@ export function pieceDxfFile(piece, { mode } = {}) {
 export function designDxfFiles(pieces, { mode } = {}) {
   const files = pieces.map((p) => pieceDxfFile(p, { mode }))
   const rows = pieces.map((p) => ({ ...p, id: pieceFileId(p) }))
-  return [...files, { name: 'parts.csv', data: partsCsv(rows) }]
+  const out = [...files, { name: 'parts.csv', data: partsCsv(rows) }]
+  const tools = grooveToolRows(rows)
+  if (tools.length) out.push({ name: 'tools.csv', data: toolsCsv(tools) })
+  return out
 }
 
 export function designZip(pieces, { mode, date } = {}) {

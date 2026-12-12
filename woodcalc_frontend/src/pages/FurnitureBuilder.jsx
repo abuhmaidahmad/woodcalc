@@ -6,6 +6,7 @@ import { useInventoryMaterials } from '../features/wardrobe/useInventoryMaterial
 import { useMaterialTextureMap } from '../features/kitchen_planner/materialTextureMap'
 import { roomLockState } from '../features/rooms/useRoomLockActions'
 import OutlineEditor from '../features/furniture/OutlineEditor'
+import GroovesEditor from '../features/furniture/GroovesEditor'
 import DesignScene from '../features/furniture/DesignScene'
 import { AddPartCard, PartCard, PartsList, PlacementCard, TextField } from '../features/furniture/BuilderPanels'
 import { Segmented } from '../features/furniture/OutlinePanel'
@@ -41,6 +42,7 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
   const [gizmo, setGizmo] = useState('translate')
   const [snap, setSnap] = useState(true)
   const [fitKey, setFitKey] = useState(0)
+  const [quality, setQuality] = useState('low')
   const narrow = useNarrow()
   const { trimAllowance, dxfMode } = useCncSettings()
   const production = useFurnitureProduction({ roomId, room, t, flush: store.flush })
@@ -86,6 +88,10 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
     if (!part) return
     const patch = outlinePatch(part, kept, result)
     if (patch) store.updatePart(part.id, patch.local, patch.remote)
+  }, [selectedId, store])
+
+  const onFeaturesChange = useCallback((features) => {
+    if (selectedId) store.updatePart(selectedId, { features })
   }, [selectedId, store])
 
   const onTransformEnd = (id, placement, mode) => {
@@ -189,18 +195,25 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
           </aside>
 
           <main style={{ flex: '1000 1 560px', minWidth: 0 }}>
-            <div style={{ marginBottom: 10, maxWidth: 460 }}>
+            <div style={{ marginBottom: 10, maxWidth: 560 }}>
               <Segmented value={view} onChange={setView}
-                options={[['3d', t('furnitureBuilder.view3d')], ['outline', t('furnitureBuilder.viewOutline')], ['cutlist', t('furnitureBuilder.viewCutList')]]} />
+                options={[['3d', t('furnitureBuilder.view3d')], ['outline', t('furnitureBuilder.viewOutline')], ['grooves', t('furnitureBuilder.viewGrooves')], ['cutlist', t('furnitureBuilder.viewCutList')]]} />
             </div>
             {view === 'cutlist' ? (
               <FurnitureCutList pieces={pieces} trimAllowance={trimAllowance} excludedCount={excludedCount}
                 dxfMode={dxfMode} onPieceDxf={downloadPieceDxf} onDesignDxf={downloadDesignDxf} />
             ) : view === '3d' ? (
               <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, maxWidth: 360 }} data-testid="quality-switch">
+                  <span style={{ fontSize: 12, color: '#7a6d5f', whiteSpace: 'nowrap' }}>{t('furnitureBuilder.grooveQuality')}</span>
+                  <div style={{ flex: 1 }}>
+                    <Segmented value={quality} onChange={setQuality}
+                      options={[['low', t('furnitureBuilder.qualityLow')], ['high', t('furnitureBuilder.qualityHigh')]]} />
+                  </div>
+                </div>
                 <div style={{ height: '62vh', minHeight: 360, borderRadius: 10, overflow: 'hidden', border: '1px solid #ece5da' }}>
                   <DesignScene parts={parts} textureMap={textureMap} selectedId={selectedId} onSelect={setSelectedId}
-                    gizmo={readOnly ? null : gizmo} snapRotation={snap} onTransformEnd={onTransformEnd} fitKey={fitKey} />
+                    gizmo={readOnly ? null : gizmo} snapRotation={snap} onTransformEnd={onTransformEnd} fitKey={fitKey} quality={quality} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 10, marginTop: 10 }}>
                   {selected ? (
@@ -215,6 +228,12 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
                   )}
                 </div>
               </>
+            ) : view === 'grooves' ? (
+              selected ? (
+                <GroovesEditor key={selected.id} part={selected} onChange={onFeaturesChange} readOnly={readOnly} />
+              ) : (
+                <div style={{ ...card, color: '#7a6d5f', fontSize: 13 }}>{t('furnitureBuilder.selectPartGrooves')}</div>
+              )
             ) : selected ? (
               <>
                 <OutlineEditor key={selected.id} value={selected.outline_source} onChange={onOutlineChange}

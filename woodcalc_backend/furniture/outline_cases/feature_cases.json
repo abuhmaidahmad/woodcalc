@@ -1,0 +1,763 @@
+[
+  {
+    "name": "v_groove_array_fills_sheet",
+    "rect": [
+      1200,
+      2400
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical"
+      }
+    ],
+    "expected": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "face": "front",
+        "depth_mm": 3.0,
+        "cut_width_mm": 6.0,
+        "count": 39,
+        "length_mm": 93600.0
+      }
+    ]
+  },
+  {
+    "name": "horizontal_flat_array_by_count",
+    "rect": [
+      600,
+      400
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "flat",
+        "angle": 90,
+        "depth": 4,
+        "bit": "Flat 6",
+        "spacing": 20,
+        "direction": "horizontal",
+        "width": 6,
+        "count": 5
+      }
+    ],
+    "expected": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "flat",
+        "face": "front",
+        "depth_mm": 4.0,
+        "cut_width_mm": 6.0,
+        "count": 5,
+        "length_mm": 3000.0
+      }
+    ]
+  },
+  {
+    "name": "angled_v60_array",
+    "rect": [
+      600,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 60,
+        "depth": 2,
+        "bit": "V90",
+        "spacing": 50,
+        "direction": "angle",
+        "direction_angle": 45
+      }
+    ],
+    "expected": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "face": "front",
+        "depth_mm": 2.0,
+        "cut_width_mm": 2.31,
+        "count": 17,
+        "length_mm": 7224.98
+      }
+    ]
+  },
+  {
+    "name": "array_split_by_hole",
+    "outline_source": {
+      "version": 1,
+      "contour": [
+        {
+          "type": "line",
+          "to": [
+            800.0,
+            0.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            0.0,
+            600.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "holes": [
+        {
+          "type": "circle",
+          "cx": 400.0,
+          "cy": 300.0,
+          "diameter": 100
+        }
+      ],
+      "corner_treatments": [],
+      "nominal": {
+        "width": 800.0,
+        "height": 600.0
+      }
+    },
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 40,
+        "direction": "vertical"
+      }
+    ],
+    "expected": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "face": "front",
+        "depth_mm": 3.0,
+        "cut_width_mm": 6.0,
+        "count": 19,
+        "length_mm": 11180.0
+      }
+    ]
+  },
+  {
+    "name": "array_from_offset",
+    "rect": [
+      300,
+      500
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical",
+        "offset": 15
+      }
+    ],
+    "expected": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "face": "front",
+        "depth_mm": 3.0,
+        "cut_width_mm": 6.0,
+        "count": 10,
+        "length_mm": 5000.0
+      }
+    ]
+  },
+  {
+    "name": "round_flute_array",
+    "rect": [
+      400,
+      700
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "round",
+        "angle": 90,
+        "depth": 2,
+        "bit": "Core box 6",
+        "spacing": 20,
+        "direction": "vertical",
+        "width": 6
+      }
+    ],
+    "expected": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "round",
+        "face": "front",
+        "depth_mm": 2.0,
+        "cut_width_mm": 5.66,
+        "count": 19,
+        "length_mm": 13300.0
+      }
+    ]
+  },
+  {
+    "name": "spacing_along_curved_top",
+    "outline_source": {
+      "contour": [
+        {
+          "type": "line",
+          "to": [
+            1200,
+            0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            1200,
+            2100
+          ]
+        },
+        {
+          "type": "arc",
+          "to": [
+            0,
+            2100
+          ],
+          "center": [
+            600.0,
+            1650.0
+          ],
+          "clockwise": false
+        },
+        {
+          "type": "line",
+          "to": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical",
+        "spacing_along": "arc"
+      }
+    ],
+    "arc_spacing": {
+      "feature": 0,
+      "spacing": 30
+    },
+    "expected": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "face": "front",
+        "depth_mm": 3.0,
+        "cut_width_mm": 6.0,
+        "count": 47,
+        "length_mm": 107835.45
+      }
+    ]
+  },
+  {
+    "name": "straight_v_groove_edge_to_edge",
+    "rect": [
+      600,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "v1",
+        "type": "v_groove",
+        "angle": 120,
+        "depth": 2,
+        "bit": "V120",
+        "path": {
+          "from": [
+            0,
+            300
+          ],
+          "segments": [
+            {
+              "type": "line",
+              "to": [
+                600,
+                300
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "expected": [
+      {
+        "id": "v1",
+        "type": "v_groove",
+        "profile": "v",
+        "face": "front",
+        "depth_mm": 2.0,
+        "cut_width_mm": 6.93,
+        "count": 1,
+        "length_mm": 600.0
+      }
+    ]
+  },
+  {
+    "name": "arc_groove_on_back",
+    "rect": [
+      600,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "g1",
+        "type": "groove",
+        "face": "back",
+        "width": 8,
+        "depth": 5,
+        "bit": "Flat 8",
+        "path": {
+          "from": [
+            100,
+            300
+          ],
+          "segments": [
+            {
+              "type": "arc",
+              "to": [
+                500,
+                300
+              ],
+              "center": [
+                300,
+                300
+              ],
+              "clockwise": true
+            }
+          ]
+        }
+      }
+    ],
+    "expected": [
+      {
+        "id": "g1",
+        "type": "groove",
+        "profile": "flat",
+        "face": "back",
+        "depth_mm": 5.0,
+        "cut_width_mm": 8.0,
+        "count": 1,
+        "length_mm": 628.32
+      }
+    ]
+  },
+  {
+    "name": "too_deep",
+    "rect": [
+      600,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 18,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical"
+      }
+    ],
+    "error": {
+      "code": "too_deep",
+      "message": "Groove array 1: depth 18 mm must be less than the part thickness 18 mm.",
+      "feature": 0
+    }
+  },
+  {
+    "name": "spacing_smaller_than_cut",
+    "rect": [
+      600,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 5,
+        "direction": "vertical"
+      }
+    ],
+    "error": {
+      "code": "spacing_too_small",
+      "message": "Groove array 1: spacing 5 mm is smaller than the cut width 6 mm.",
+      "feature": 0
+    }
+  },
+  {
+    "name": "groove_leaves_outline",
+    "rect": [
+      600,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "v1",
+        "type": "v_groove",
+        "depth": 3,
+        "path": {
+          "from": [
+            -10,
+            300
+          ],
+          "segments": [
+            {
+              "type": "line",
+              "to": [
+                300,
+                300
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "error": {
+      "code": "outside",
+      "message": "V-groove 1 runs outside the outline near (-6.3, 300.0).",
+      "feature": 0
+    }
+  },
+  {
+    "name": "groove_crosses_hole",
+    "outline_source": {
+      "version": 1,
+      "contour": [
+        {
+          "type": "line",
+          "to": [
+            800.0,
+            0.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            800.0,
+            600.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            0.0,
+            600.0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            0.0,
+            0.0
+          ]
+        }
+      ],
+      "holes": [
+        {
+          "type": "circle",
+          "cx": 400.0,
+          "cy": 300.0,
+          "diameter": 100
+        }
+      ],
+      "corner_treatments": [],
+      "nominal": {
+        "width": 800.0,
+        "height": 600.0
+      }
+    },
+    "thickness": 18,
+    "features": [
+      {
+        "id": "v1",
+        "type": "v_groove",
+        "depth": 3,
+        "path": {
+          "from": [
+            0,
+            300
+          ],
+          "segments": [
+            {
+              "type": "line",
+              "to": [
+                800,
+                300
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "error": {
+      "code": "outside",
+      "message": "V-groove 1 crosses hole 1 near (387.0, 300.0).",
+      "feature": 0
+    }
+  },
+  {
+    "name": "count_too_large",
+    "rect": [
+      1200,
+      2400
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical",
+        "count": 50
+      }
+    ],
+    "error": {
+      "code": "too_many",
+      "message": "Groove array 1: only 39 grooves fit at 30 mm spacing.",
+      "feature": 0
+    }
+  },
+  {
+    "name": "arc_spacing_without_curve",
+    "rect": [
+      600,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical",
+        "spacing_along": "arc"
+      }
+    ],
+    "error": {
+      "code": "no_curve",
+      "message": "Groove array 1: spacing along the arc needs a curved edge on the outline.",
+      "feature": 0
+    }
+  },
+  {
+    "name": "arc_spacing_on_semicircle_too_tight",
+    "outline_source": {
+      "contour": [
+        {
+          "type": "line",
+          "to": [
+            1200,
+            0
+          ]
+        },
+        {
+          "type": "line",
+          "to": [
+            1200,
+            1800
+          ]
+        },
+        {
+          "type": "arc",
+          "to": [
+            0,
+            1800
+          ],
+          "center": [
+            600.0,
+            1800.0
+          ],
+          "clockwise": false
+        },
+        {
+          "type": "line",
+          "to": [
+            0,
+            0
+          ]
+        }
+      ]
+    },
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical",
+        "spacing_along": "arc"
+      }
+    ],
+    "error": {
+      "code": "spacing_too_small",
+      "message": "Groove array 1: some grooves are only 4.36 mm apart, less than the cut width 6 mm. Increase the spacing or make the curve shallower.",
+      "feature": 0
+    }
+  },
+  {
+    "name": "bad_v_angle",
+    "rect": [
+      600,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 45,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical"
+      }
+    ],
+    "error": {
+      "code": "bad_value",
+      "message": "Groove array 1: angle must be one of 60, 90, 120.",
+      "feature": 0
+    }
+  },
+  {
+    "name": "duplicate_ids",
+    "rect": [
+      600,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical"
+      },
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical"
+      }
+    ],
+    "error": {
+      "code": "bad_feature",
+      "message": "Groove array 2: id \"a1\" is used twice.",
+      "feature": 1
+    }
+  },
+  {
+    "name": "nothing_fits",
+    "rect": [
+      4,
+      600
+    ],
+    "thickness": 18,
+    "features": [
+      {
+        "id": "a1",
+        "type": "flute_array",
+        "profile": "v",
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90",
+        "spacing": 30,
+        "direction": "vertical"
+      }
+    ],
+    "error": {
+      "code": "none_fit",
+      "message": "Groove array 1: no groove fits on the part at this spacing.",
+      "feature": 0
+    }
+  }
+]

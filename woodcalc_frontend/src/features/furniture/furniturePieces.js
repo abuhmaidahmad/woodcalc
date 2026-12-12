@@ -1,4 +1,5 @@
 import { asciiIdPart } from '../kitchen_planner/machining/pieces'
+import { grooveTotals, partGrooves } from './features'
 
 export const ROLE_CODES = {
   panel: 'PN',
@@ -57,6 +58,9 @@ export function customDesignPieces(workOrder, room, { trimAllowance = 0 } = {}) 
       counters.set(code, n)
       const pieceCode = `${code}${n}`
       const size = cutSize(part, trimAllowance)
+      const features = Array.isArray(part.features) ? part.features : []
+      const grooves = partGrooves({ features, outline: part.outline, thickness: part.thickness })
+      const totals = grooveTotals(grooves.resolved)
       out.push({
         id: `${wo}-R${room?.room_number ?? 0}-${badge}-${pieceCode}`,
         code: pieceCode,
@@ -78,10 +82,13 @@ export function customDesignPieces(workOrder, room, { trimAllowance = 0 } = {}) 
         finishedWidth: r2(part.width),
         finishedHeight: r2(part.height),
         outline: part.outline,
+        features,
+        grooveCount: totals.count,
+        grooveLength: r2(totals.length),
         designPartId: part.id,
         edgeBanding: banding(part.edge_banding),
         part: null,
-        errors: [],
+        errors: grooves.error ? [grooves.error.message] : [],
       })
     })
   })

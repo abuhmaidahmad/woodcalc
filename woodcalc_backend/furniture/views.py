@@ -6,6 +6,7 @@ from rest_framework.viewsets import ModelViewSet
 from tenants.mixins import TenantScopedMixin
 from tenants.permissions import HasActiveCompany
 
+from .features import clean_features, resolve_features, summarize
 from .geometry import OutlineError, measure, normalize_outline
 from .models import CustomDesign, DesignPart
 from .permissions import DesignRoomNotLocked
@@ -41,7 +42,14 @@ class DesignPartViewSet(TenantScopedMixin, ModelViewSet):
 
     @action(detail=True, methods=['get'])
     def geometry(self, request, pk=None):
-        return Response(measure(self.get_object().outline))
+        part = self.get_object()
+        data = measure(part.outline)
+        try:
+            data['grooves'] = summarize(resolve_features(clean_features(part.features or []), part.outline, part.thickness))
+        except OutlineError as e:
+            data['grooves'] = []
+            data['grooves_error'] = e.as_dict()
+        return Response(data)
 
     @action(detail=False, methods=['post'])
     def validate_outline(self, request):

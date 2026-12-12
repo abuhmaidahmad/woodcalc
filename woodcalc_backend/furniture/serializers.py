@@ -5,6 +5,7 @@ from rest_framework import serializers
 from crm.locking import ensure_room_unlocked
 from inventory.models import Material
 
+from .features import validate_features
 from .geometry import OutlineError, measure, normalize_outline
 from .models import CustomDesign, DesignPart
 from .outlines import rectangle_source
@@ -99,11 +100,6 @@ class DesignPartSerializer(serializers.ModelSerializer):
     def validate_mirror(self, value):
         return clean_vector(value, 'bool')
 
-    def validate_features(self, value):
-        if not isinstance(value, list):
-            raise serializers.ValidationError('Must be a list.')
-        return value
-
     def validate_edge_banding(self, value):
         if not isinstance(value, dict):
             raise serializers.ValidationError('Must be an object keyed by edge id.')
@@ -138,7 +134,27 @@ class DesignPartSerializer(serializers.ModelSerializer):
             source = rectangle_source(width, height)
         if source or outline:
             attrs.update(resolved_outline(source, outline))
+        self.check_features(attrs)
         return attrs
+
+    def check_features(self, attrs):
+        instance = self.instance
+        touched = any(k in attrs for k in ('features', 'outline', 'thickness'))
+        if not touched:
+            return
+        raw = attrs['features'] if 'features' in attrs else (instance.features if instance else [])
+        if not raw and 'features' not in attrs:
+            return
+        outline = attrs.get('outline') or (instance.outline if instance else None)
+        thickness = attrs.get('thickness') if 'thickness' in attrs else (instance.thickness if instance else None)
+        if not outline or thickness is None:
+            return
+        try:
+            features, _ = validate_features(raw, outline, thickness)
+        except OutlineError as e:
+            raise outline_errors('features', e)
+        if 'features' in attrs:
+            attrs['features'] = features
 
 
 class CustomDesignSerializer(serializers.ModelSerializer):
