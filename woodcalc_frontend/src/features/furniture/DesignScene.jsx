@@ -1,10 +1,23 @@
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import { Bounds, ContactShadows, OrbitControls, TransformControls, useBounds } from '@react-three/drei'
 import DesignPart3D from './DesignPart3D'
 import { partFinish } from './partLook'
 import { partTransform } from './outlineShape'
 import { ROTATION_SNAP_DEG, placementFromObject } from './placement'
+import { DARK_GAP, extraGeometry } from './claddingMesh'
+
+function CladdingExtra({ extra, color }) {
+  const geometry = useMemo(() => extraGeometry(extra), [extra])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  const transform = partTransform({ position: extra.position, rotation: extra.rotation })
+  return (
+    <mesh geometry={geometry} position={transform.position} rotation={transform.rotation} scale={transform.scale} raycast={() => null} receiveShadow
+      userData={{ claddingExtra: extra.kind }}>
+      <meshStandardMaterial color={color} roughness={0.9} />
+    </mesh>
+  )
+}
 
 function FitOnChange({ trigger }) {
   const bounds = useBounds()
@@ -25,7 +38,7 @@ function applyPlacement(object, part) {
 
 export default function DesignScene({
   parts = [], textureMap = {}, selectedId = null, onSelect, style,
-  gizmo = null, snapRotation = true, onTransformEnd, fitKey = 0, quality = 'low',
+  gizmo = null, snapRotation = true, onTransformEnd, fitKey = 0, quality = 'low', extras = null, grooveColor = null,
 }) {
   const [target, setTarget] = useState(null)
   const guardRef = useRef(0)
@@ -55,8 +68,11 @@ export default function DesignScene({
           <FitOnChange trigger={`${parts.length}:${fitKey}`} />
           {parts.map((part) => (
             <DesignPart3D key={part.id} part={part} finish={partFinish(part, textureMap)}
-              selected={part.id === selectedId} onSelect={onSelect} quality={quality}
+              selected={part.id === selectedId} onSelect={onSelect} quality={quality} grooveColor={grooveColor}
               objectRef={part.id === selectedId ? setTarget : undefined} />
+          ))}
+          {(extras || []).map((extra, i) => (
+            <CladdingExtra key={`${extra.kind}-${i}`} extra={extra} color={grooveColor || DARK_GAP} />
           ))}
         </Bounds>
         {showGizmo && (

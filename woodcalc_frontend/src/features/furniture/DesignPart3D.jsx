@@ -13,7 +13,7 @@ class MaterialBoundary extends React.Component {
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
-export default function DesignPart3D({ part, finish, selected = false, onSelect, objectRef, quality = 'low' }) {
+export default function DesignPart3D({ part, finish, selected = false, onSelect, objectRef, quality = 'low', grooveColor = null }) {
   const { geometry, overlay } = usePartGeometry(part, finish, quality)
   const { position, rotation, mirror } = part
   const transform = useMemo(() => partTransform({ position, rotation, mirror }), [position, rotation, mirror])
@@ -34,7 +34,7 @@ export default function DesignPart3D({ part, finish, selected = false, onSelect,
       {selected && <Edges color={SELECTED_EDGE} threshold={20} />}
       {overlay && (
         <mesh geometry={overlay} raycast={() => null}>
-          <meshBasicMaterial color={GROOVE_COLOR} transparent opacity={0.55} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
+          <meshBasicMaterial color={grooveColor || GROOVE_COLOR} transparent opacity={grooveColor ? 0.9 : 0.55} depthWrite={false} polygonOffset polygonOffsetFactor={-2} />
         </mesh>
       )}
     </mesh>
