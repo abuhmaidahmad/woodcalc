@@ -41,11 +41,12 @@ function entities(part) {
   return out;
 }
 
-export function writeDxf({ comment, extMin, extMax, entities: ents }) {
+export function writeDxf({ comment, notes = [], extMin, extMax, entities: ents }) {
   const layers = [...new Set(ents.map(e => e[1]))];
   const g = [];
   const put = (code, value) => g.push(String(code), typeof value === 'number' ? num(value) : String(value));
   put(999, comment);
+  notes.forEach(note => put(999, note));
   put(0, 'SECTION'); put(2, 'HEADER');
   put(9, '$ACADVER'); put(1, 'AC1009');
   put(9, '$INSUNITS'); put(70, 4);

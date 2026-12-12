@@ -390,6 +390,12 @@ export function evaluateFeatures(raw, outline, thickness) {
   }
 }
 
+export function partGrooves(part) {
+  if (!Array.isArray(part?.features) || !part.features.length || !part.outline) return { resolved: [], error: null }
+  const r = evaluateFeatures(part.features, part.outline, part.thickness)
+  return { resolved: r.resolved || [], error: r.error }
+}
+
 export function grooveTotals(resolvedList) {
   return (resolvedList || []).reduce((t, r) => ({ count: t.count + r.grooves.length, length: t.length + grooveLength(r) }), { count: 0, length: 0 })
 }

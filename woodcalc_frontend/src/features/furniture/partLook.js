@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { finishOf } from '../wardrobe/wardrobeMaterials'
 import { geometryFromKey, partGeometryKey } from './outlineShape'
-import { evaluateFeatures } from './features'
+import { partGrooves as resolvePartGrooves } from './features'
 import { carveGrooves, grooveOverlay } from './grooveMesh'
 
 export const DEFAULT_PART_COLOR = '#d8cbb8'
@@ -11,8 +11,8 @@ export function partFinish(part, textureMap) {
 }
 
 export function partGrooves(part) {
-  if (!Array.isArray(part.features) || !part.features.length || !part.outline) return null
-  return evaluateFeatures(part.features, part.outline, part.thickness).resolved
+  const { resolved } = resolvePartGrooves(part)
+  return resolved.length ? resolved : null
 }
 
 export function usePartGeometry(part, finish, quality = 'low') {

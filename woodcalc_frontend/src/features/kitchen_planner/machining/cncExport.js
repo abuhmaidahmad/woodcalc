@@ -7,7 +7,8 @@
 import { roomPieces } from '../../rooms/roomPieces';
 import { partToDxf } from './dxf';
 import { makeZip } from './zip';
-import { pieceOutlineDxf } from '../../furniture/outlineDxf';
+import { grooveTable, pieceOutlineDxf } from '../../furniture/outlineDxf';
+import { partGrooves } from '../../furniture/features';
 import { getDxfOutlineMode } from '../../../api/companySettings';
 
 const csvCell = (v) => {
@@ -25,6 +26,16 @@ export function partsCsv(pieces) {
   return '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
+export function grooveToolRows(pieces) {
+  return pieces.flatMap(p => (p.outline && p.features?.length ? grooveTable(partGrooves(p).resolved) : []).map(t => ({ id: p.id, ...t })));
+}
+
+export function toolsCsv(rows) {
+  const out = [['Part ID', 'Layer', 'Profile', 'V angle (deg)', 'Tool width (mm)', 'Bit', 'Depth (mm)', 'Cut width (mm)', 'Face', 'Grooves', 'Length (mm)']];
+  rows.forEach(t => out.push([t.id, t.layer, t.profile, t.angle ?? '', t.toolWidth ?? '', t.bit, t.depth, t.cutWidth, t.face, t.count, t.length]));
+  return '\ufeff' + out.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
+}
+
 export function pieceDxf(p, { dxfMode } = {}) {
   if (p.outline) return pieceOutlineDxf(p, { mode: dxfMode ?? getDxfOutlineMode() });
   const part = p.part || { length: p.length, width: p.width, thickness: p.thickness, visibleFace: 'TOP', machining_ops: [] };
@@ -39,6 +50,8 @@ export function cncExport(workOrder, room, options = {}) {
     ...pieces.map(p => ({ name: `${p.id}.dxf`, data: pieceDxf(p, options) })),
     { name: 'parts.csv', data: partsCsv(pieces) },
   ];
+  const tools = grooveToolRows(pieces);
+  if (tools.length) files.push({ name: 'tools.csv', data: toolsCsv(tools) });
   return { pieces, errors, files };
 }
 
