@@ -15,7 +15,7 @@ from .outlines import rectangle_source
 from .source import resolve_source, source_from_outline
 
 CLADDING_GROUP = 'cladding'
-CLADDING_RESULT_KEYS = ('geometry', 'warnings', 'bom', 'extras')
+CLADDING_RESULT_KEYS = ('geometry', 'strips', 'warnings', 'bom', 'extras')
 
 AXES = ('x', 'y', 'z')
 

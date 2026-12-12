@@ -435,6 +435,7 @@ def build_cladding(spec, material=None, min_strip=DEFAULT_MIN_STRIP_MM):
             'angle': r2(math.degrees(geo['angle'])), 'developed': total, 'side': geo['side'],
             'thickness': r2(thickness), 'body_y': r2(body_y), 'body_height': r2(body_h),
         },
+        'strips': [{'x': r2(x0), 'width': r2(w)} for x0, w, _ in runs],
         'parts': parts,
         'extras': extras,
         'warnings': warnings,

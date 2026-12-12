@@ -7,6 +7,8 @@ import { useMaterialTextureMap } from '../features/kitchen_planner/materialTextu
 import { roomLockState } from '../features/rooms/useRoomLockActions'
 import OutlineEditor from '../features/furniture/OutlineEditor'
 import GroovesEditor from '../features/furniture/GroovesEditor'
+import CladdingEditor from '../features/furniture/CladdingEditor'
+import { CLADDING_KEY, defaultCladding, isCladding } from '../features/furniture/cladding'
 import DesignScene from '../features/furniture/DesignScene'
 import { AddPartCard, PartCard, PartsList, PlacementCard, TextField } from '../features/furniture/BuilderPanels'
 import { Segmented } from '../features/furniture/OutlinePanel'
@@ -44,7 +46,7 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
   const [fitKey, setFitKey] = useState(0)
   const [quality, setQuality] = useState('low')
   const narrow = useNarrow()
-  const { trimAllowance, dxfMode } = useCncSettings()
+  const { trimAllowance, dxfMode, minStrip } = useCncSettings()
   const production = useFurnitureProduction({ roomId, room, t, flush: store.flush })
   const pieces = useMemo(
     () => customDesignPieces(null, { room_number: room?.room_number, custom_designs: store.designs }, { trimAllowance }),
@@ -66,6 +68,13 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
   }
 
   const design = store.active
+  const cladding = isCladding(design)
+  const shownView = cladding
+    ? (view === 'outline' || view === 'grooves' ? 'cladding' : view)
+    : (view === 'cladding' ? '3d' : view)
+  const viewOptions = cladding
+    ? [['cladding', t('furnitureCladding.viewCladding')], ['3d', t('furnitureBuilder.view3d')], ['cutlist', t('furnitureBuilder.viewCutList')]]
+    : [['3d', t('furnitureBuilder.view3d')], ['outline', t('furnitureBuilder.viewOutline')], ['grooves', t('furnitureBuilder.viewGrooves')], ['cutlist', t('furnitureBuilder.viewCutList')]]
   const parts = useMemo(() => design?.parts || [], [design])
   const selected = parts.find((p) => p.id === selectedId) || null
   const partEdges = useMemo(() => (selected ? parallelPartEdges(selected, parts) : []), [selected, parts])
@@ -112,6 +121,21 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
     const name = window.prompt(t('furnitureBuilder.newDesignPrompt'), t('furnitureBuilder.defaultDesignName', { n: store.designs.length + 1 }))
     if (name && name.trim()) await store.addDesign(name.trim()).catch(() => {})
   }
+
+  const addCladding = async () => {
+    const name = window.prompt(t('furnitureBuilder.newDesignPrompt'), t('furnitureCladding.defaultName', { n: store.designs.length + 1 }))
+    if (!name || !name.trim()) return
+    const created = await store.addDesign(name.trim(), { template_key: CLADDING_KEY, parameters: defaultCladding(materials[0]) }).catch(() => null)
+    if (created) {
+      setSelectedId(null)
+      setView('cladding')
+      setFitKey((k) => k + 1)
+    }
+  }
+
+  const saveCladding = useCallback((parameters) => {
+    if (design) store.saveDesign(design.id, { parameters }).catch(() => {})
+  }, [design, store])
 
   const deleteDesign = async () => {
     if (design && window.confirm(t('furnitureBuilder.confirmDeleteDesign', { name: design.name }))) {
@@ -163,7 +187,12 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
       ) : !design ? (
         <div style={{ maxWidth: 520, margin: '48px auto', ...card, textAlign: 'center', padding: 24 }}>
           <p style={{ fontSize: 15, color: '#5c4a33' }}>{t('furnitureBuilder.empty')}</p>
-          {!readOnly && <button type="button" style={primary} onClick={addDesign} data-testid="create-design">{t('furnitureBuilder.newDesign')}</button>}
+          {!readOnly && (
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+              <button type="button" style={primary} onClick={addDesign} data-testid="create-design">{t('furnitureBuilder.newDesign')}</button>
+              <button type="button" style={button} onClick={addCladding} data-testid="create-cladding">{t('furnitureCladding.newUnit')}</button>
+            </div>
+          )}
         </div>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, padding: 14, alignItems: 'flex-start' }}>
@@ -181,9 +210,10 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
               <TextField title={t('furnitureBuilder.designName')} value={design.name} disabled={readOnly}
                 onCommit={(name) => store.renameDesign(design.id, name).catch(() => {})} />
               {!readOnly && (
-                <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+                <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
                   <button type="button" style={{ ...button, flex: 1 }} onClick={addDesign}>{t('furnitureBuilder.newDesign')}</button>
-                  <button type="button" style={{ ...danger, flex: 1 }} onClick={deleteDesign}>{t('furnitureBuilder.deleteDesign')}</button>
+                  <button type="button" style={{ ...button, flex: 1 }} onClick={addCladding} data-testid="add-cladding">{t('furnitureCladding.newUnit')}</button>
+                  <button type="button" style={{ ...danger, flex: '1 1 100%' }} onClick={deleteDesign}>{t('furnitureBuilder.deleteDesign')}</button>
                 </div>
               )}
             </div>
@@ -191,18 +221,19 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
               <h4 style={heading}>{t('furnitureBuilder.parts')}</h4>
               <PartsList parts={parts} selectedId={selectedId} onSelect={setSelectedId} />
             </div>
-            {!readOnly && <AddPartCard materials={materials} onAdd={addPart} />}
+            {!readOnly && !cladding && <AddPartCard materials={materials} onAdd={addPart} />}
           </aside>
 
           <main style={{ flex: '1000 1 560px', minWidth: 0 }}>
             <div style={{ marginBottom: 10, maxWidth: 560 }}>
-              <Segmented value={view} onChange={setView}
-                options={[['3d', t('furnitureBuilder.view3d')], ['outline', t('furnitureBuilder.viewOutline')], ['grooves', t('furnitureBuilder.viewGrooves')], ['cutlist', t('furnitureBuilder.viewCutList')]]} />
+              <Segmented value={shownView} onChange={setView} options={viewOptions} />
             </div>
-            {view === 'cutlist' ? (
+            {shownView === 'cladding' ? (
+              <CladdingEditor key={design.id} design={design} materials={materials} minStrip={minStrip} readOnly={readOnly} onSave={saveCladding} />
+            ) : shownView === 'cutlist' ? (
               <FurnitureCutList pieces={pieces} trimAllowance={trimAllowance} excludedCount={excludedCount}
                 dxfMode={dxfMode} onPieceDxf={downloadPieceDxf} onDesignDxf={downloadDesignDxf} />
-            ) : view === '3d' ? (
+            ) : shownView === '3d' ? (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, maxWidth: 360 }} data-testid="quality-switch">
                   <span style={{ fontSize: 12, color: '#7a6d5f', whiteSpace: 'nowrap' }}>{t('furnitureBuilder.grooveQuality')}</span>
@@ -213,10 +244,13 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
                 </div>
                 <div style={{ height: '62vh', minHeight: 360, borderRadius: 10, overflow: 'hidden', border: '1px solid #ece5da' }}>
                   <DesignScene parts={parts} textureMap={textureMap} selectedId={selectedId} onSelect={setSelectedId}
-                    gizmo={readOnly ? null : gizmo} snapRotation={snap} onTransformEnd={onTransformEnd} fitKey={fitKey} quality={quality} />
+                    gizmo={readOnly || cladding ? null : gizmo} snapRotation={snap} onTransformEnd={onTransformEnd} fitKey={fitKey} quality={quality}
+                    extras={cladding ? design.cladding?.extras : null} grooveColor={cladding ? design.parameters?.gap_color : null} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 10, marginTop: 10 }}>
-                  {selected ? (
+                  {cladding ? (
+                    <div style={{ ...card, color: '#7a6d5f', fontSize: 13 }} data-testid="cladding-locked">{t('furnitureCladding.lockedParts')}</div>
+                  ) : selected ? (
                     <>
                       <PlacementCard part={selected} parts={parts} readOnly={readOnly} gizmo={gizmo} setGizmo={setGizmo}
                         snap={snap} setSnap={setSnap} onChange={(patch) => changePart(selected.id, patch)} />
@@ -228,7 +262,7 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
                   )}
                 </div>
               </>
-            ) : view === 'grooves' ? (
+            ) : shownView === 'grooves' ? (
               selected ? (
                 <GroovesEditor key={selected.id} part={selected} onChange={onFeaturesChange} readOnly={readOnly} />
               ) : (
