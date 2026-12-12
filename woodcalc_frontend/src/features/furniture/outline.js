@@ -39,7 +39,7 @@ export function rnd(v) {
   return r === 0 ? 0 : r
 }
 
-function asPoint(value, where) {
+export function asPoint(value, where) {
   if (!Array.isArray(value) || value.length !== 2) throw new OutlineError('bad_point', `${where}: a point must be [x, y].`)
   if (!value.every(isNum)) throw new OutlineError('bad_point', `${where}: coordinates must be finite numbers.`)
   return [value[0], value[1]]
@@ -200,7 +200,7 @@ function lineLine(a, b) {
   return a.contains(p) && b.contains(p) ? [p] : []
 }
 
-function infiniteLineCircle(p0, d, c, r, touch = TOL) {
+export function infiniteLineCircle(p0, d, c, r, touch = TOL) {
   const f = sub(p0, c)
   const a = dot(d, d)
   const b = 2 * dot(f, d)
@@ -271,10 +271,7 @@ export function winding(loop, p) {
   let total = 0
   for (const seg of loop) {
     let change = angleBetween(sub(seg.p0, p), sub(seg.p1, p))
-    if (seg.kind === 'arc' && dist(p, seg.c) < seg.r) {
-      const chord = sub(seg.p1, seg.p0)
-      if (cross(chord, sub(p, seg.p0)) * cross(chord, sub(seg.midpoint(), seg.p0)) > 0) change += TWO_PI * seg.orientation
-    }
+    if (seg.kind === 'arc' && dist(p, seg.c) < seg.r && change * seg.orientation <= 0) change += TWO_PI * seg.orientation
     total += change
   }
   return Math.round(total / TWO_PI)
