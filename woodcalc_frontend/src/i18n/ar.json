@@ -1870,7 +1870,8 @@
     "chequeCleared": "تم التحصيل",
     "chequeBounced": "مرتجع",
     "roomWardrobe": "خزانة",
-    "roomCloset": "غرفة ملابس"
+    "roomCloset": "غرفة ملابس",
+    "roomFurniture": "أثاث مخصص"
   },
   "cuttingOptimizer": {
     "downloadLabels": "الملصقات",
@@ -3496,5 +3497,88 @@
       "corner_too_large": "مقاس الزاوية لا يتسع بين حافتيها.",
       "bad_hole": "فتحة غير صحيحة."
     }
+  },
+  "furnitureBuilder": {
+    "title": "أثاث مخصص",
+    "back": "→ رجوع",
+    "loading": "جارٍ تحميل التصاميم…",
+    "loadFailed": "تعذّر تحميل التصاميم.",
+    "retry": "أعد المحاولة",
+    "empty": "لا يوجد تصميم في هذه الغرفة بعد. أنشئ تصميمًا ثم أضف القطع.",
+    "design": "التصميم",
+    "designName": "اسم التصميم",
+    "newDesign": "تصميم جديد",
+    "newDesignPrompt": "اسم التصميم الجديد",
+    "defaultDesignName": "تصميم {{n}}",
+    "deleteDesign": "حذف التصميم",
+    "confirmDeleteDesign": "حذف التصميم \"{{name}}\" وجميع قطعه؟",
+    "parts": "القطع",
+    "noParts": "لا توجد قطع بعد. أضف مستطيلًا بالأسفل ثم شكّله في عرض المخطط.",
+    "addPart": "إضافة قطعة",
+    "addRectangle": "إضافة مستطيل",
+    "defaultPartLabel": "لوح",
+    "label": "الاسم",
+    "material": "المادة",
+    "noMaterial": "بدون مادة",
+    "thickness": "السماكة (مم)",
+    "part": "القطعة",
+    "grain": "اتجاه العروق على طول",
+    "grains": {
+      "height": "الارتفاع",
+      "width": "العرض",
+      "none": "بلا عروق"
+    },
+    "role": "الدور",
+    "roles": {
+      "panel": "لوح",
+      "shelf": "رف",
+      "drawer_front": "واجهة درج",
+      "back": "ظهر",
+      "stringer": "جانب درج سلم",
+      "tread": "درجة",
+      "door": "باب",
+      "decor": "ديكور"
+    },
+    "excludeFromBom": "استبعاد من قائمة القص",
+    "cutSize": "مقاس القص {{size}} مم (المستطيل المحيط)",
+    "deletePart": "حذف القطعة",
+    "confirmDeletePart": "حذف القطعة \"{{label}}\"؟",
+    "placement": "التموضع",
+    "gizmo": "مقابض العرض ثلاثي الأبعاد",
+    "gizmoOff": "إيقاف",
+    "move": "تحريك",
+    "rotate": "تدوير",
+    "snapOn": "الالتقاط مفعّل",
+    "snapOff": "الالتقاط متوقف",
+    "snapNow": "الالتقاط بأقرب قطعة",
+    "pos": {
+      "x": "X (مم)",
+      "y": "Y (مم)",
+      "z": "Z (مم)"
+    },
+    "rot": {
+      "x": "تدوير X (°)",
+      "y": "تدوير Y (°)",
+      "z": "تدوير Z (°)"
+    },
+    "orientation": "اتجاه سريع",
+    "orientations": {
+      "upright": "قائم",
+      "side": "جانبي",
+      "flat": "مسطّح"
+    },
+    "mirror": "عكس",
+    "mirrorAxis": {
+      "x": "عكس X",
+      "y": "عكس Y",
+      "z": "عكس Z"
+    },
+    "placementHint": "اسحب الأسهم أو الحلقات على القطعة المحددة أو اكتب القيم. عند تفعيل الالتقاط تصطف القطعة مع أوجه وحواف القطع القريبة والأرضية عند الإفلات.",
+    "view3d": "ثلاثي الأبعاد",
+    "viewOutline": "المخطط",
+    "selectPart3d": "اضغط على قطعة في العرض ثلاثي الأبعاد أو في القائمة لتموضعها.",
+    "selectPartOutline": "اختر قطعة من القائمة لتعديل مخططها.",
+    "saving": "جارٍ الحفظ…",
+    "saved": "تم حفظ كل التغييرات"
   }
 }

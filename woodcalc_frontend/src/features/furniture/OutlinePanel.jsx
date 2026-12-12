@@ -6,16 +6,7 @@ import {
   stretch, updateHole, HOLE_DEFAULTS,
 } from './editorOps'
 
-const ACCENT = '#C8902A'
-const TOUCH = 44
-const card = { background: '#fff', border: '1px solid #ece5da', borderRadius: 10, padding: '10px 12px', marginBottom: 10, minWidth: 0 }
-const heading = { fontSize: 12, fontWeight: 700, color: '#5c4a33', margin: '0 0 8px', textTransform: 'uppercase', letterSpacing: 0.4 }
-const labelStyle = { fontSize: 12, color: '#7a6d5f', display: 'block', marginBottom: 3 }
-const inputStyle = { width: '100%', boxSizing: 'border-box', minHeight: TOUCH, padding: '8px 10px', border: '1px solid #ddd6cc', borderRadius: 8, fontSize: 16, background: '#fff' }
-const button = { minHeight: TOUCH, padding: '8px 12px', border: '1px solid #ddd6cc', borderRadius: 8, background: '#fff', fontSize: 14, cursor: 'pointer' }
-const primary = { ...button, background: ACCENT, borderColor: ACCENT, color: '#fff', fontWeight: 700 }
-const row = { display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end' }
-const r2 = (v) => Math.round(v * 100) / 100
+import { ACCENT, button, card, heading, inputStyle, labelStyle, primary, r2, row } from './ui'
 
 export function TypedField({ title, value, onCommit, disabled, min, testId }) {
   const shown = value == null || Number.isNaN(value) ? '' : String(r2(value))
@@ -42,7 +33,7 @@ export function TypedField({ title, value, onCommit, disabled, min, testId }) {
   )
 }
 
-function Segmented({ options, value, onChange, disabled }) {
+export function Segmented({ options, value, onChange, disabled }) {
   return (
     <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
       {options.map(([key, label]) => (

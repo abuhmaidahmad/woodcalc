@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import KitchenPlannerModule from '../features/kitchen_planner/KitchenPlannerModule'
 import WardrobeBuilder from './WardrobeBuilder'
+import FurnitureBuilder from './FurnitureBuilder'
 import { isWardrobeRoom } from '../features/wardrobe/wardrobeRoom'
 import { authFetch } from '../api/auth'
 import { useRoomShare } from '../features/rooms/useRoomShare'
@@ -66,6 +67,19 @@ export default function RoomDetail() {
     sourceRoomName: room.source_room_name,
     sourceRoomRevision: room.source_room_revision,
     constructionSettings: room.construction_settings,
+  }
+
+  if (room.room_type === 'furniture') {
+    return (
+      <FurnitureBuilder
+        key={room.id}
+        roomId={id}
+        room={room}
+        lock={lock}
+        onRoomAction={roomAction}
+        onBack={() => navigate(`/projects/${room.project}`)}
+      />
+    )
   }
 
   if (isWardrobeRoom(room)) {

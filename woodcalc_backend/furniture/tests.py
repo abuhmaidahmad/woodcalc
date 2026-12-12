@@ -26,7 +26,7 @@ class FurnitureTestBase(TestCase):
 
     def make_room(self, company, name):
         project = Project.objects.create(client=Client.objects.create(tenant=company, name='C'), name='P')
-        return Room.objects.create(project=project, name=name, room_type='bedroom')
+        return Room.objects.create(project=project, name=name, room_type='furniture')
 
     def member(self, company, role):
         email = f'{role}@{company.slug}.com'
@@ -46,6 +46,21 @@ class FurnitureTestBase(TestCase):
     def create_part(self, design_id, user=None, **data):
         body = {'design': design_id, 'label': 'Headboard', 'material': self.oak.id, 'width': 1000, 'height': 600, **data}
         return self.api(user).post('/api/furniture/parts/', body, format='json')
+
+
+class FurnitureRoomTests(FurnitureTestBase):
+    def test_create_furniture_room(self):
+        res = self.api().post('/api/crm/rooms/', {'project': self.room.project_id, 'name': 'Bunk bed', 'room_type': 'furniture'}, format='json')
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.json()['room_type'], 'furniture')
+
+    def test_furniture_room_patch_part_placement(self):
+        design_id = self.create_design().json()['id']
+        part_id = self.create_part(design_id).json()['id']
+        res = self.api().patch(f'/api/furniture/parts/{part_id}/', {'position': {'x': 12.5, 'y': 0, 'z': -40}, 'rotation': {'x': -90, 'y': 0, 'z': 0}}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()['position'], {'x': 12.5, 'y': 0, 'z': -40})
+        self.assertEqual(res.json()['rotation'], {'x': -90, 'y': 0, 'z': 0})
 
 
 class DesignApiTests(FurnitureTestBase):

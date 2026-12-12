@@ -139,7 +139,6 @@ class DesignPartSerializer(serializers.ModelSerializer):
         if source or outline:
             attrs.update(resolved_outline(source, outline))
         return attrs
-        return attrs
 
 
 class CustomDesignSerializer(serializers.ModelSerializer):

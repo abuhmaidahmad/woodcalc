@@ -12,7 +12,7 @@ class MaterialBoundary extends React.Component {
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 
-export default function DesignPart3D({ part, finish, selected = false, onSelect }) {
+export default function DesignPart3D({ part, finish, selected = false, onSelect, objectRef }) {
   const geometry = usePartGeometry(part, finish)
   const { position, rotation, mirror } = part
   const transform = useMemo(() => partTransform({ position, rotation, mirror }), [position, rotation, mirror])
@@ -21,7 +21,7 @@ export default function DesignPart3D({ part, finish, selected = false, onSelect 
   const plain = <meshStandardMaterial color={color} roughness={0.7} />
   const handleClick = onSelect ? (e) => { e.stopPropagation(); onSelect(part.id) } : undefined
   return (
-    <mesh geometry={geometry} position={transform.position} rotation={transform.rotation} scale={transform.scale}
+    <mesh ref={objectRef} geometry={geometry} position={transform.position} rotation={transform.rotation} scale={transform.scale}
       castShadow receiveShadow onClick={handleClick}>
       {finish?.imageUrl ? (
         <MaterialBoundary fallback={plain}>

@@ -1870,7 +1870,8 @@
     "chequeCleared": "CLEARED",
     "chequeBounced": "BOUNCED",
     "roomWardrobe": "Wardrobe",
-    "roomCloset": "Walk-in closet"
+    "roomCloset": "Walk-in closet",
+    "roomFurniture": "Custom furniture"
   },
   "cuttingOptimizer": {
     "downloadLabels": "Labels",
@@ -3496,5 +3497,88 @@
       "corner_too_large": "The corner size does not fit between its edges.",
       "bad_hole": "A hole is not valid."
     }
+  },
+  "furnitureBuilder": {
+    "title": "Custom furniture",
+    "back": "← Back",
+    "loading": "Loading designs…",
+    "loadFailed": "The designs could not be loaded.",
+    "retry": "Try again",
+    "empty": "This room has no design yet. Create one, then add parts.",
+    "design": "Design",
+    "designName": "Design name",
+    "newDesign": "New design",
+    "newDesignPrompt": "Name of the new design",
+    "defaultDesignName": "Design {{n}}",
+    "deleteDesign": "Delete design",
+    "confirmDeleteDesign": "Delete the design \"{{name}}\" and all its parts?",
+    "parts": "Parts",
+    "noParts": "No parts yet. Add a rectangle below, then shape it in the outline view.",
+    "addPart": "Add a part",
+    "addRectangle": "Add rectangle",
+    "defaultPartLabel": "Panel",
+    "label": "Name",
+    "material": "Material",
+    "noMaterial": "No material",
+    "thickness": "Thickness (mm)",
+    "part": "Part",
+    "grain": "Grain runs along",
+    "grains": {
+      "height": "Height",
+      "width": "Width",
+      "none": "No grain"
+    },
+    "role": "Role",
+    "roles": {
+      "panel": "Panel",
+      "shelf": "Shelf",
+      "drawer_front": "Drawer front",
+      "back": "Back",
+      "stringer": "Stringer",
+      "tread": "Tread",
+      "door": "Door",
+      "decor": "Decor"
+    },
+    "excludeFromBom": "Leave out of the cutting list",
+    "cutSize": "Cut size {{size}} mm (bounding box)",
+    "deletePart": "Delete part",
+    "confirmDeletePart": "Delete the part \"{{label}}\"?",
+    "placement": "Placement",
+    "gizmo": "Handles in 3D",
+    "gizmoOff": "Off",
+    "move": "Move",
+    "rotate": "Rotate",
+    "snapOn": "Snapping on",
+    "snapOff": "Snapping off",
+    "snapNow": "Snap to nearest part",
+    "pos": {
+      "x": "X (mm)",
+      "y": "Y (mm)",
+      "z": "Z (mm)"
+    },
+    "rot": {
+      "x": "Rotate X (°)",
+      "y": "Rotate Y (°)",
+      "z": "Rotate Z (°)"
+    },
+    "orientation": "Quick orientation",
+    "orientations": {
+      "upright": "Upright",
+      "side": "Side",
+      "flat": "Flat"
+    },
+    "mirror": "Mirror",
+    "mirrorAxis": {
+      "x": "Flip X",
+      "y": "Flip Y",
+      "z": "Flip Z"
+    },
+    "placementHint": "Drag the arrows or rings on the selected part, or type values. With snapping on, a part lines up with the faces and edges of nearby parts and the floor when you let go.",
+    "view3d": "3D",
+    "viewOutline": "Outline",
+    "selectPart3d": "Tap a part in the 3D view or in the list to place it.",
+    "selectPartOutline": "Choose a part in the list to edit its outline.",
+    "saving": "Saving…",
+    "saved": "All changes saved"
   }
 }
