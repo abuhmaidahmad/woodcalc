@@ -5,8 +5,10 @@ from rest_framework import serializers
 from crm.locking import ensure_room_unlocked
 from inventory.models import Material
 
+from .geometry import OutlineError, measure, normalize_outline
 from .models import CustomDesign, DesignPart
-from .outlines import rectangle_outline, rectangle_source
+from .outlines import rectangle_source
+from .source import resolve_source, source_from_outline
 
 AXES = ('x', 'y', 'z')
 
@@ -33,6 +35,31 @@ def clean_vector(value, kind):
                 raise serializers.ValidationError(f'{axis} must be a number.')
             out[axis] = float(v)
     return out
+
+
+def outline_errors(field, error):
+    return serializers.ValidationError({field: [error.message], f'{field}_error': error.as_dict()})
+
+
+def resolved_outline(source, outline):
+    if source:
+        try:
+            outline, source = resolve_source(source)
+        except OutlineError as e:
+            raise outline_errors('outline_source', e)
+    else:
+        try:
+            outline, _ = normalize_outline(outline)
+        except OutlineError as e:
+            raise outline_errors('outline', e)
+        source = source_from_outline(outline)
+    box = measure(outline)['bbox']
+    return {
+        'outline': outline,
+        'outline_source': source,
+        'width': Decimal(str(box['width'])),
+        'height': Decimal(str(box['height'])),
+    }
 
 
 class DesignPartSerializer(serializers.ModelSerializer):
@@ -82,16 +109,6 @@ class DesignPartSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError('Must be an object keyed by edge id.')
         return value
 
-    def validate_outline(self, value):
-        if not isinstance(value, dict):
-            raise serializers.ValidationError('Must be an object.')
-        return value
-
-    def validate_outline_source(self, value):
-        if not isinstance(value, dict):
-            raise serializers.ValidationError('Must be an object.')
-        return value
-
     def validate(self, attrs):
         instance = self.instance
         design = attrs.get('design') or (instance.design if instance else None)
@@ -109,14 +126,19 @@ class DesignPartSerializer(serializers.ModelSerializer):
             has_grain = material is not None and material.has_grain
             attrs['grain_direction'] = DesignPart.GrainDirection.HEIGHT if has_grain else DesignPart.GrainDirection.NONE
 
+        if instance is not None and ('width' in attrs or 'height' in attrs):
+            raise serializers.ValidationError({'width': 'Width and height follow the outline. Change the outline instead.'})
+
+        source = attrs.get('outline_source')
         outline = attrs.get('outline')
-        if instance is None and not outline:
+        if instance is None and not source and not outline:
             width, height = attrs.get('width'), attrs.get('height')
             if width is None or height is None:
                 raise serializers.ValidationError({'width': 'Width and height are required without an outline.'})
-            attrs['outline'] = rectangle_outline(width, height)
-            if not attrs.get('outline_source'):
-                attrs['outline_source'] = rectangle_source(width, height)
+            source = rectangle_source(width, height)
+        if source or outline:
+            attrs.update(resolved_outline(source, outline))
+        return attrs
         return attrs
 
 

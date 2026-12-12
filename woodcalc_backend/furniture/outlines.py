@@ -11,9 +11,5 @@ def rectangle_contour(width, height):
     ]
 
 
-def rectangle_outline(width, height):
-    return {'version': OUTLINE_VERSION, 'contour': rectangle_contour(width, height), 'holes': []}
-
-
 def rectangle_source(width, height):
     return {'version': OUTLINE_VERSION, 'contour': rectangle_contour(width, height), 'holes': [], 'corner_treatments': []}

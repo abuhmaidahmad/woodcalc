@@ -227,3 +227,115 @@ class LockedRoomTests(FurnitureTestBase):
         copy = CustomDesign.objects.get(room_id=res.json()['id'])
         self.assertEqual(copy.parts.count(), 1)
         self.assertNotEqual(copy.parts.get().id, self.part_id)
+
+
+HEADBOARD_SOURCE = {
+    'contour': [
+        {'type': 'line', 'to': [1200, 0]},
+        {'type': 'line', 'to': [1200, 650]},
+        {'type': 'arc', 'to': [0, 650], 'center': [600, 2090], 'clockwise': True},
+        {'type': 'line', 'to': [0, 0]},
+    ],
+    'corner_treatments': [{'vertex': i, 'type': 'round', 'size': 40} for i in range(4)],
+    'holes': [
+        {'type': 'slot', 'cx': 150, 'cy': 500, 'length': 120, 'width': 30},
+        {'type': 'slot', 'cx': 1050, 'cy': 500, 'length': 120, 'width': 30},
+    ],
+}
+
+
+class OutlineApiTests(FurnitureTestBase):
+    def setUp(self):
+        super().setUp()
+        self.design_id = self.create_design().json()['id']
+
+    def post_part(self, **data):
+        body = {'design': self.design_id, 'label': 'Headboard', 'material': self.oak.id, **data}
+        return self.api().post('/api/furniture/parts/', body, format='json')
+
+    def test_create_from_source_resolves_outline_and_size(self):
+        res = self.post_part(outline_source=HEADBOARD_SOURCE)
+        self.assertEqual(res.status_code, 201, res.content)
+        body = res.json()
+        self.assertEqual((body['width'], body['height']), ('1200.00', '631.20'))
+        self.assertEqual(len(body['outline']['contour']), 8)
+        self.assertEqual(len(body['outline']['holes']), 2)
+        self.assertEqual(body['outline_source']['corner_treatments'], HEADBOARD_SOURCE['corner_treatments'])
+        self.assertEqual(body['outline_source']['holes'][0]['type'], 'slot')
+
+    def test_sent_size_is_replaced_by_the_outline_size(self):
+        res = self.post_part(outline_source=HEADBOARD_SOURCE, width=5, height=5)
+        self.assertEqual((res.json()['width'], res.json()['height']), ('1200.00', '631.20'))
+
+    def test_create_from_outline_builds_a_source(self):
+        outline = {'contour': [{'type': 'line', 'to': [700, 100]}, {'type': 'line', 'to': [700, 400]},
+                               {'type': 'line', 'to': [100, 400]}, {'type': 'line', 'to': [100, 100]}],
+                   'holes': [[{'type': 'arc', 'to': [380, 250], 'center': [400, 250], 'clockwise': False},
+                              {'type': 'arc', 'to': [420, 250], 'center': [400, 250], 'clockwise': False}]]}
+        res = self.post_part(outline=outline)
+        self.assertEqual(res.status_code, 201, res.content)
+        body = res.json()
+        self.assertEqual((body['width'], body['height']), ('600.00', '300.00'))
+        self.assertEqual(body['outline']['contour'][-1]['to'], [0.0, 0.0])
+        self.assertEqual(body['outline_source']['holes'][0]['type'], 'free')
+        self.assertTrue(all(s['clockwise'] for s in body['outline']['holes'][0]))
+
+    def test_invalid_outline_is_refused_with_a_clear_message(self):
+        bowtie = {'contour': [{'type': 'line', 'to': [100, 100]}, {'type': 'line', 'to': [100, 0]},
+                              {'type': 'line', 'to': [0, 100]}, {'type': 'line', 'to': [0, 0]}]}
+        res = self.post_part(outline=bowtie)
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()['outline_error']['code'], 'self_intersecting')
+        self.assertIn('crosses itself', res.json()['outline'][0])
+        bad_hole = {**HEADBOARD_SOURCE, 'holes': [{'type': 'circle', 'cx': 600, 'cy': 600, 'diameter': 40}]}
+        res = self.post_part(outline_source=bad_hole)
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(res.json()['outline_source_error']['code'], 'hole_outside')
+        self.assertFalse(DesignPart.objects.exists())
+
+    def test_update_outline_recomputes_size(self):
+        part_id = self.post_part(width=1000, height=600).json()['id']
+        res = self.api().patch(f'/api/furniture/parts/{part_id}/', {'outline_source': HEADBOARD_SOURCE}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        part = DesignPart.objects.get(id=part_id)
+        self.assertEqual((float(part.width), float(part.height)), (1200.0, 631.2))
+
+    def test_update_size_directly_is_refused(self):
+        part_id = self.post_part(width=1000, height=600).json()['id']
+        res = self.api().patch(f'/api/furniture/parts/{part_id}/', {'width': 800}, format='json')
+        self.assertEqual(res.status_code, 400)
+        self.assertEqual(float(DesignPart.objects.get(id=part_id).width), 1000.0)
+
+    def test_other_fields_update_without_touching_the_outline(self):
+        part_id = self.post_part(outline_source=HEADBOARD_SOURCE).json()['id']
+        before = DesignPart.objects.get(id=part_id).outline
+        res = self.api().patch(f'/api/furniture/parts/{part_id}/', {'label': 'Top headboard', 'position': {'x': 5}}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(DesignPart.objects.get(id=part_id).outline, before)
+
+    def test_geometry_endpoint(self):
+        part_id = self.post_part(outline_source=HEADBOARD_SOURCE).json()['id']
+        res = self.api().get(f'/api/furniture/parts/{part_id}/geometry/')
+        self.assertEqual(res.status_code, 200)
+        g = res.json()
+        self.assertEqual(g['hole_count'], 2)
+        self.assertAlmostEqual(g['area_mm2'], 674167.67, delta=0.02)
+        self.assertAlmostEqual(g['holes_area_mm2'], 2 * (90 * 30 + 3.141592653589793 * 225), delta=0.02)
+        self.assertEqual(len(g['edges']), 8)
+        self.assertAlmostEqual(sum(e['length_mm'] for e in g['edges']), g['perimeter_mm'], delta=0.05)
+        other = self.api(self.other_owner).get(f'/api/furniture/parts/{part_id}/geometry/')
+        self.assertEqual(other.status_code, 404)
+
+    def test_validate_outline_does_not_save(self):
+        res = self.api().post('/api/furniture/parts/validate_outline/', {'outline_source': HEADBOARD_SOURCE}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertTrue(res.json()['valid'])
+        self.assertEqual(res.json()['geometry']['bbox']['height'], 631.2)
+        bad = {**HEADBOARD_SOURCE, 'corner_treatments': [{'vertex': 0, 'type': 'round', 'size': 900}]}
+        res = self.api().post('/api/furniture/parts/validate_outline/', {'outline_source': bad}, format='json')
+        self.assertEqual(res.json(), {'valid': False, 'error': res.json()['error']})
+        self.assertEqual(res.json()['error']['code'], 'corner_too_large')
+        auditor = self.member(self.company, 'auditor')
+        res = self.api(auditor).post('/api/furniture/parts/validate_outline/', {'outline_source': HEADBOARD_SOURCE}, format='json')
+        self.assertEqual(res.status_code, 200)
+        self.assertFalse(DesignPart.objects.exists())
