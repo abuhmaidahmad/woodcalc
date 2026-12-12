@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef, lazy, Suspense } from 'react'
 import { CT_OVERHANG_DEFAULTS, CT_OVERHANG_SIDES, countertopOverhang } from './countertopOverhang'
+import { lShapeLeg } from './lShape'
 import { SINK_KINDS, SINK_FINISHES, resolveSink } from './sinkOptions'
 import { authFetch, withCompanyParam, isReadOnly, getRole } from '../../api/auth'
 import MaterialLibrary from './MaterialLibrary'
@@ -320,7 +321,7 @@ function computeMasterCutList(cabinets, calculateCabinet) {
   // Cross-cabinet corner joins (e.g. a blind cabinet's run turning 90°) — these need a corner
   // elbow too, but aren't caught by the per-cabinet front/left/right/back check below since that
   // only covers a single cabinet's own skirtingSides, not two separate cabinets meeting at a corner.
-  const skirtable = cabinets.filter(c => (['base', 'vanity', 'corner', 'tall'].includes(c.category) || c.subtype === 'Side Panel') && (c.elevation || 0) === 0 && c.skirtingSides && c.skirtingSides.length > 0)
+  const skirtable = cabinets.filter(c => c.subtype !== 'L-Shape' && (['base', 'vanity', 'corner', 'tall'].includes(c.category) || c.subtype === 'Side Panel') && (c.elevation || 0) === 0 && c.skirtingSides && c.skirtingSides.length > 0)
   detectCornerJoins(skirtable).forEach(j => {
     const a = cabinets.find(c => c.id === j.aId), b = cabinets.find(c => c.id === j.bId)
     if (!a || !b) return
@@ -384,15 +385,20 @@ function computeMasterCutList(cabinets, calculateCabinet) {
     if (['base', 'vanity', 'corner', 'tall'].includes(c.category) && (c.elevation || 0) === 0 && c.skirtingSides && c.skirtingSides.length > 0) {
       const matKey = c.skirtingMaterial || 'match_countertop'
       if (!skirtingByMaterial[matKey]) skirtingByMaterial[matKey] = { meters: 0, elbows: 0 }
+      const isL = c.subtype === 'L-Shape'
+      const lLeg = isL ? lShapeLeg(c) : 0
       c.skirtingSides.forEach(side => {
-        const lengthM = (side === 'left' || side === 'right') ? (c.depth / 1000) : (c.width / 1000)
+        const lengthM = isL
+          ? (side === 'front' ? (c.width - lLeg + c.depth - lLeg) : side === 'left' ? c.depth : side === 'right' ? lLeg : c.width) / 1000
+          : (side === 'left' || side === 'right') ? (c.depth / 1000) : (c.width / 1000)
         skirtingByMaterial[matKey].meters += lengthM
       })
       const sides = c.skirtingSides
-      const cornerPairs = [['front', 'left'], ['front', 'right'], ['back', 'left'], ['back', 'right']]
+      const cornerPairs = isL ? [['back', 'left'], ['back', 'right']] : [['front', 'left'], ['front', 'right'], ['back', 'left'], ['back', 'right']]
       cornerPairs.forEach(([a, b]) => {
         if (sides.includes(a) && sides.includes(b)) skirtingByMaterial[matKey].elbows += 1
       })
+      if (isL && sides.includes('front')) skirtingByMaterial[matKey].elbows += 1
     }
 
     if (result.golaProfiles) {

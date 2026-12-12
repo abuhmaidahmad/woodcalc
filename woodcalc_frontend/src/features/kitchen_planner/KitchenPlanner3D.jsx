@@ -2032,7 +2032,7 @@ function skirtingColorProps(skirtingMaterial, countertopMat) {
 }
 
 function SkirtingCornerJoins({ cabinets, countertopMat }) {
-  const skirtable = cabinets.filter(c => (['base', 'vanity', 'corner', 'tall'].includes(c.category) || c.subtype === 'Side Panel') && (c.elevation || 0) === 0 && c.skirtingSides && c.skirtingSides.length > 0)
+  const skirtable = cabinets.filter(c => !isLShape(c) && (['base', 'vanity', 'corner', 'tall'].includes(c.category) || c.subtype === 'Side Panel') && (c.elevation || 0) === 0 && c.skirtingSides && c.skirtingSides.length > 0)
   const joins = detectCornerJoins(skirtable)
   return (
     <>
@@ -2889,6 +2889,43 @@ function liftFor3D(cab) {
   return { subtype: liftSubtype(entry), split: liftIsBiFold(entry) ? liftSplit(entry) : null }
 }
 
+function LShapeSkirting({ sides, W, D, leg, legH, skirtingMaterial, countertopMat }) {
+  const T = 0.018
+  const { color, roughness, metalness } = skirtingColorProps(skirtingMaterial, countertopMat)
+  const inset = 0.025
+  const over = 0.02
+  const faceA = -D / 2 + leg
+  const faceB = -W / 2 + leg
+  const left = sides.includes('left')
+  const right = sides.includes('right')
+  const boards = []
+  if (sides.includes('front')) {
+    const x0 = faceB - inset - T / 2
+    const x1 = W / 2 + over
+    boards.push({ pos: [(x0 + x1) / 2, -legH / 2, faceA - inset], size: [x1 - x0, legH, T] })
+    const z0 = faceA - inset + T / 2
+    const z1 = D / 2 + over
+    boards.push({ pos: [faceB - inset, -legH / 2, (z0 + z1) / 2], size: [T, legH, z1 - z0] })
+  }
+  if (sides.includes('back')) {
+    const x0 = left ? -W / 2 + inset : -W / 2 - over
+    const x1 = right ? W / 2 - inset : W / 2 + over
+    boards.push({ pos: [(x0 + x1) / 2, -legH / 2, -D / 2 + inset], size: [x1 - x0, legH, T] })
+  }
+  if (left) boards.push({ pos: [-W / 2 + inset, -legH / 2, 0], size: [T, legH, D - inset * 2] })
+  if (right) boards.push({ pos: [W / 2 - inset, -legH / 2, -D / 2 + leg / 2], size: [T, legH, leg - inset * 2] })
+  return (
+    <>
+      {boards.map((b, i) => (
+        <mesh key={i} position={b.pos} castShadow receiveShadow>
+          <boxGeometry args={b.size} />
+          <meshPhysicalMaterial color={color} roughness={roughness} metalness={metalness} />
+        </mesh>
+      ))}
+    </>
+  )
+}
+
 function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMaterial, carcassMatProps, frontColor, frontMaterial, textureMap, doorStyle, golaColor, handlePosition, hingeSide, countertopMat, countertopThickness }) {
   const T = 0.018
   const leg = lShapeLeg(cab) / 1000
@@ -2947,6 +2984,9 @@ function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMate
           <meshPhysicalMaterial color="#1a1a1a" metalness={0.85} roughness={0.15} envMapIntensity={2} />
         </mesh>
       ))}
+      {showLegs && cab.skirtingSides && cab.skirtingSides.length > 0 && (
+        <LShapeSkirting sides={cab.skirtingSides} W={W} D={D} leg={leg} legH={legH} skirtingMaterial={cab.skirtingMaterial} countertopMat={countertopMat} />
+      )}
       {part('back', [W, H, T], [0, H / 2, -D / 2 + T / 2])}
       {part('left', [T, H, D - T], [-W / 2 + T / 2, H / 2, T / 2])}
       {endA}
@@ -3227,7 +3267,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         const Trays = cornerFittingKind(fitting) === 'lemans' ? LeMansTrays : HalfMoonTrays
         return <Trays W={W} H={H} D={D} hand={accessoryHand(cab, fitting)} />
       })()}
-      {showLegs && cab.skirtingSides && cab.skirtingSides.length > 0 && (
+      {showLegs && !isLCab && cab.skirtingSides && cab.skirtingSides.length > 0 && (
         <SkirtingBoard sides={cab.skirtingSides} W={W} D={D} legH={legH} skirtingMaterial={cab.skirtingMaterial} countertopMat={countertopMat} />
       )}
       {isSidePanel && panelLift > 0.001 && cab.skirtingSides?.includes('left') && (
@@ -3829,6 +3869,12 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
   // front on a 4th cabinet closes the one opened first.
   const [openMode, setOpenMode] = useState(false)
   const [openCabs, setOpenCabs] = useState([])
+  const [doorsSettled, setDoorsSettled] = useState(true)
+  useEffect(() => {
+    if (openMode) { setDoorsSettled(false); return undefined }
+    const id = setTimeout(() => setDoorsSettled(true), 1200)
+    return () => clearTimeout(id)
+  }, [openMode])
   const toggleFront = useCallback((cabId, key) => {
     setOpenCabs(prev => {
       const entry = prev.find(e => e.id === cabId)
@@ -3977,7 +4023,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
           ?<WindowElement key={el.id} el={el}/>
           :<DoorElement key={el.id} el={el}/>)}
         {otherEls.map(el=><OtherElement key={el.id} el={el} roomH={ROOM_H}/>)}
-        <StaticBatch enabled={!openMode} version={batchVersion}>
+        <StaticBatch enabled={!openMode && doorsSettled} version={batchVersion}>
         {cabinets.map(cab=>{
           return <Cabinet key={cab.id} cab={cab} countertopMat={countertopMat} countertopThickness={countertopThickness} textureMap={textureMap} roomHeightMm={ROOM_H * 1000}
             openMode={openMode} openKeys={openCabs.find(e => e.id === cab.id)?.keys || NO_OPEN_KEYS} onToggleFront={toggleFront}/>
