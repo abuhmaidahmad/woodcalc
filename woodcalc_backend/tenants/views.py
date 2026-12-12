@@ -32,6 +32,11 @@ BACK_PANEL_THICKNESS_OPTIONS = (3, 4, 5, 6, 8)
 # the back in a groove in the sides, top and bottom.
 BACK_CONSTRUCTIONS = ('surface', 'groove')
 CNC_TRIM_ALLOWANCE_MAX_MM = 50
+CNC_CUT_TOOL_DEFAULT_MM = 6
+CNC_CUT_TOOL_RANGE_MM = (0.5, 50)
+CNC_CUT_TOOL_NAME_MAX = 40
+CLADDING_MIN_STRIP_DEFAULT_MM = 40
+CLADDING_MIN_STRIP_MAX_MM = 1000
 DXF_OUTLINE_MODES = ('lines', 'polyline')
 
 
@@ -158,6 +163,31 @@ def _clean_trim_allowance(value):
     return round(mm, 2)
 
 
+def _clean_mm(value, low, high):
+    try:
+        mm = float(value)
+    except (TypeError, ValueError):
+        raise ValueError('Must be a number of millimetres.')
+    if not math.isfinite(mm) or mm < low or mm > high:
+        raise ValueError(f'Must be between {low:g} and {high:g} mm.')
+    return round(mm, 2)
+
+
+def _clean_tool_name(value):
+    if value is None:
+        return ''
+    if not isinstance(value, str) or len(value.strip()) > CNC_CUT_TOOL_NAME_MAX:
+        raise ValueError(f'Must be a text of at most {CNC_CUT_TOOL_NAME_MAX} characters.')
+    return value.strip()
+
+
+SETTING_CLEANERS = {
+    'cnc_cut_tool_diameter_mm': lambda v: _clean_mm(v, *CNC_CUT_TOOL_RANGE_MM),
+    'cnc_cut_tool_name': _clean_tool_name,
+    'cladding_min_strip_mm': lambda v: _clean_mm(v, 0, CLADDING_MIN_STRIP_MAX_MM),
+}
+
+
 def _logo_url(request, company):
     return request.build_absolute_uri(company.logo.url) if company.logo else None
 
@@ -170,6 +200,9 @@ def _settings_payload(company, settings, request=None):
     payload['logo_url'] = _logo_url(request, company) if request is not None else None
     payload['cnc_trim_allowance_mm'] = settings.flags.get('cnc_trim_allowance_mm', 0)
     payload['dxf_outline_mode'] = settings.flags.get('dxf_outline_mode', DXF_OUTLINE_MODES[0])
+    payload['cnc_cut_tool_diameter_mm'] = settings.flags.get('cnc_cut_tool_diameter_mm', CNC_CUT_TOOL_DEFAULT_MM)
+    payload['cnc_cut_tool_name'] = settings.flags.get('cnc_cut_tool_name', '')
+    payload['cladding_min_strip_mm'] = settings.flags.get('cladding_min_strip_mm', CLADDING_MIN_STRIP_DEFAULT_MM)
     return payload
 
 
@@ -277,6 +310,12 @@ def company_settings(request):
                 patch['cnc_trim_allowance_mm'] = _clean_trim_allowance(patch['cnc_trim_allowance_mm'])
             except ValueError as e:
                 return Response({'cnc_trim_allowance_mm': [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
+        for key, clean in SETTING_CLEANERS.items():
+            if key in patch:
+                try:
+                    patch[key] = clean(patch[key])
+                except ValueError as e:
+                    return Response({key: [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
         if 'dxf_outline_mode' in patch and patch['dxf_outline_mode'] not in DXF_OUTLINE_MODES:
             return Response(
                 {'dxf_outline_mode': [f'Must be one of {list(DXF_OUTLINE_MODES)}.']},

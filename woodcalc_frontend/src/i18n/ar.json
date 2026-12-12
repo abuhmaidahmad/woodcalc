@@ -460,6 +460,12 @@
     "furnitureDesc": "إعدادات القطع المصممة في أداة الأثاث.",
     "cncTrimAllowance": "سماحية التشذيب بالـ CNC لكل جانب",
     "cncTrimAllowanceHint": "تُضاف لكل جانب من مقاس قص القطعة المشكّلة ليقصّها جهاز CNC على مخططها. القيمة 0 تقص القطع المشكّلة بمقاس المستطيل المحيط.",
+    "cncCutToolDiameter": "قطر قاطع المخطط في CNC",
+    "cncCutToolDiameterHint": "لقمة الراوتر التي تقص مخطط القطع والفتحات. مقاسها يسمّي طبقتي OUTLINE و HOLES في ملفات DXF وفي جدول الأدوات.",
+    "cncCutToolName": "اسم قاطع المخطط في CNC",
+    "cncCutToolNameHint": "اختياري. اسم الأداة في برنامج CNC لديك، مثل T3. اتركه فارغاً لتسمية الطبقات بالقطر.",
+    "claddingMinStrip": "أضيق شريحة تكسية",
+    "claddingMinStripHint": "ينبّه منشئ التكسية عندما تخرج شريحة أضيق من هذا المقاس.",
     "dxfOutlineMode": "صيغة المخطط في DXF",
     "dxfOutlineLines": "خطوط وأقواس (LINE وARC وCIRCLE)",
     "dxfOutlinePolyline": "خط متعدد مغلق واحد لكل مخطط (الأقواس كانتفاخات)",
@@ -3631,7 +3637,8 @@
       "stringer": "جانب درج سلم",
       "tread": "درجة",
       "door": "باب",
-      "decor": "ديكور"
+      "decor": "ديكور",
+      "trim": "حلية"
     },
     "excludeFromBom": "استبعاد من قائمة القص",
     "cutSize": "مقاس القص {{size}} مم (المستطيل المحيط)",

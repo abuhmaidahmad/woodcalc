@@ -70,9 +70,29 @@ export function getDxfOutlineMode() {
   return dxfOutlineMode;
 }
 
+export const DEFAULT_CUT_TOOL_MM = 6;
+export const DEFAULT_CLADDING_MIN_STRIP_MM = 40;
+
+let cncCutTool = { diameter: DEFAULT_CUT_TOOL_MM, name: '' };
+export function getCncCutTool() {
+  return cncCutTool;
+}
+
+let claddingMinStrip = DEFAULT_CLADDING_MIN_STRIP_MM;
+export function getCladdingMinStrip() {
+  return claddingMinStrip;
+}
+
+function finiteOr(value, fallback) {
+  const n = Number(value);
+  return value != null && value !== '' && Number.isFinite(n) ? n : fallback;
+}
+
 function applyStandardFlags(flags) {
   cncTrimAllowance = Number(flags.cnc_trim_allowance_mm) || 0;
   dxfOutlineMode = flags.dxf_outline_mode === 'polyline' ? 'polyline' : 'lines';
+  cncCutTool = { diameter: finiteOr(flags.cnc_cut_tool_diameter_mm, DEFAULT_CUT_TOOL_MM), name: flags.cnc_cut_tool_name || '' };
+  claddingMinStrip = finiteOr(flags.cladding_min_strip_mm, DEFAULT_CLADDING_MIN_STRIP_MM);
   setCompanyBackPanel({ thickness: flags.back_panel_thickness_mm, materialCode: flags.back_panel_material_sku, construction: flags.back_construction });
   setCompanyGlass({ thickness: flags.glass_shelf_thickness_mm, materialCode: flags.glass_shelf_material_sku });
   setCompanyGlassDoor({ materialCode: flags.glass_door_material_sku });

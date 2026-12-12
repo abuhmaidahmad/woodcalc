@@ -3,7 +3,7 @@ import { authFetch } from '../../api/auth'
 const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
 const BASE = API + '/api/furniture'
 
-export const PART_ROLES = ['panel', 'shelf', 'drawer_front', 'back', 'stringer', 'tread', 'door', 'decor']
+export const PART_ROLES = ['panel', 'shelf', 'drawer_front', 'back', 'stringer', 'tread', 'door', 'decor', 'trim']
 export const GRAIN_DIRECTIONS = ['height', 'width', 'none']
 
 export function errorMessage(data, fallback) {

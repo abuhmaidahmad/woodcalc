@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react'
 import { authFetch, getToken } from '../../api/auth'
-import { getCncTrimAllowance, getDxfOutlineMode, loadCompanyStandards } from '../../api/companySettings'
+import { getCladdingMinStrip, getCncCutTool, getCncTrimAllowance, getDxfOutlineMode, loadCompanyStandards } from '../../api/companySettings'
 import { workOrderItems } from '../wardrobe/wardrobePieces'
 
 const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
 
-const cncSettings = () => ({ trimAllowance: getCncTrimAllowance(), dxfMode: getDxfOutlineMode() })
+const cncSettings = () => ({ trimAllowance: getCncTrimAllowance(), dxfMode: getDxfOutlineMode(), cutTool: getCncCutTool(), minStrip: getCladdingMinStrip() })
 
 export function useCncSettings() {
   const [value, setValue] = useState(cncSettings)

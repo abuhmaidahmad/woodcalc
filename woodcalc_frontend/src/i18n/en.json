@@ -460,6 +460,12 @@
     "furnitureDesc": "Settings for parts made in the furniture builder.",
     "cncTrimAllowance": "CNC trim allowance per side",
     "cncTrimAllowanceHint": "Added to each side of a shaped part's cut size so the CNC router can trim it to its outline. 0 cuts shaped parts at their bounding box.",
+    "cncCutToolDiameter": "CNC outline cutter diameter",
+    "cncCutToolDiameterHint": "The router bit that cuts part outlines and cut-outs. Its size names the OUTLINE and HOLES layers in DXF files and the tool table.",
+    "cncCutToolName": "CNC outline cutter name",
+    "cncCutToolNameHint": "Optional. The tool name your CNC software uses, for example T3. Leave empty to name the layers by diameter.",
+    "claddingMinStrip": "Narrowest cladding strip",
+    "claddingMinStripHint": "The cladding builder warns when a strip comes out narrower than this.",
     "dxfOutlineMode": "DXF outline format",
     "dxfOutlineLines": "Lines and arcs (LINE, ARC, CIRCLE)",
     "dxfOutlinePolyline": "One closed polyline per outline (arcs as bulges)",
@@ -3620,7 +3626,8 @@
       "stringer": "Stringer",
       "tread": "Tread",
       "door": "Door",
-      "decor": "Decor"
+      "decor": "Decor",
+      "trim": "Trim"
     },
     "excludeFromBom": "Leave out of the cutting list",
     "cutSize": "Cut size {{size}} mm (bounding box)",
