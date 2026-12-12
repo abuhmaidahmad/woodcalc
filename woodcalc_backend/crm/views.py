@@ -302,7 +302,8 @@ def require_role(request, *roles):
 
 class RoomViewSet(TenantScopedMixin, ModelViewSet):
     tenant_filter_field = 'project__client__tenant'
-    queryset = Room.objects.select_related('source_room').order_by('-created_at')
+    queryset = Room.objects.select_related('source_room').prefetch_related(
+        'custom_designs__parts__material').order_by('-created_at')
     serializer_class = RoomSerializer
     permission_classes = [IsAuthenticated, HasActiveCompany, RoomNotLocked]
     lock_exempt_actions = (

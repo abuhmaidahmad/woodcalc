@@ -305,6 +305,56 @@ function ManufacturingStandardsCard() {
   )
 }
 
+function FurnitureSettingsCard() {
+  const { t } = useTranslation()
+  const readOnly = isReadOnly()
+  const [saved, setSaved] = useState(null)
+  const [value, setValue] = useState('0')
+  const [saving, setSaving] = useState(false)
+  const [message, setMessage] = useState('')
+
+  useEffect(() => {
+    getCompanySettings()
+      .then(flags => { const v = Number(flags.cnc_trim_allowance_mm) || 0; setSaved(v); setValue(String(v)) })
+      .catch(() => { setSaved(0) })
+  }, [])
+
+  const save = async () => {
+    setSaving(true); setMessage('')
+    try {
+      const flags = await updateCompanySettings({ cnc_trim_allowance_mm: String(value).replace(',', '.') })
+      const v = Number(flags.cnc_trim_allowance_mm) || 0
+      setSaved(v); setValue(String(v))
+      setMessage(t('settings.standardsSaved'))
+    } catch (e) {
+      setMessage(`${t('settings.standardsError')}: ${e.message}`)
+    }
+    setSaving(false)
+  }
+
+  return (
+    <div style={{ background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 1px 4px rgba(0,0,0,0.06)', marginTop: 16 }}>
+      <h2 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: DARK }}>{t('settings.furnitureTitle')}</h2>
+      <div style={{ color: '#888', fontSize: 12, marginBottom: 14 }}>{t('settings.furnitureDesc')}</div>
+      <label style={{ display: 'block', fontSize: 11, color: '#666', marginBottom: 4, fontWeight: 500 }} htmlFor="cnc-trim-allowance">{t('settings.cncTrimAllowance')}</label>
+      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <input id="cnc-trim-allowance" type="text" inputMode="decimal" value={value} disabled={readOnly || saved === null}
+          onChange={e => setValue(e.target.value)}
+          style={{ width: 120, padding: '10px 12px', border: '1.5px solid #E0DAD4', borderRadius: 8, fontSize: 16 }} />
+        <span style={{ fontSize: 13, color: '#666' }}>mm</span>
+        {!readOnly && (
+          <button onClick={save} disabled={saving || saved === null || String(saved) === String(value)}
+            style={{ padding: '10px 16px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700, opacity: saving || String(saved) === String(value) ? 0.6 : 1 }}>
+            {saving ? t('settings.standardsSaving') : t('settings.standardsSave')}
+          </button>
+        )}
+      </div>
+      <div style={{ color: '#999', fontSize: 11, marginTop: 8 }}>{t('settings.cncTrimAllowanceHint')}</div>
+      {message && <div style={{ marginTop: 8, fontSize: 12, color: message.startsWith(t('settings.standardsError')) ? '#C0392B' : '#3a3' }}>{message}</div>}
+    </div>
+  )
+}
+
 function SlidingDoorsCard() {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -668,6 +718,7 @@ export default function Settings() {
         <CabinetHeightsCard />
         <ManufacturingStandardsCard />
         <SlidingDoorsCard />
+        <FurnitureSettingsCard />
         <ShareCatalogCard />
         <BillingCard />
         <TeamCard />

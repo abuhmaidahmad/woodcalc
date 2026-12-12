@@ -1,3 +1,4 @@
+import math
 import uuid
 from io import BytesIO
 
@@ -30,6 +31,7 @@ BACK_PANEL_THICKNESS_OPTIONS = (3, 4, 5, 6, 8)
 # 'surface' (the default when unset) keeps the original cut sizes; 'groove' sets
 # the back in a groove in the sides, top and bottom.
 BACK_CONSTRUCTIONS = ('surface', 'groove')
+CNC_TRIM_ALLOWANCE_MAX_MM = 50
 
 
 # Company standards backed by a stock material: `<prefix>_material_sku` picks the
@@ -145,6 +147,16 @@ def _company_profile(company, flags):
     return profile
 
 
+def _clean_trim_allowance(value):
+    try:
+        mm = float(value)
+    except (TypeError, ValueError):
+        raise ValueError('Must be a number of millimetres.')
+    if not math.isfinite(mm) or mm < 0 or mm > CNC_TRIM_ALLOWANCE_MAX_MM:
+        raise ValueError(f'Must be between 0 and {CNC_TRIM_ALLOWANCE_MAX_MM} mm.')
+    return round(mm, 2)
+
+
 def _logo_url(request, company):
     return request.build_absolute_uri(company.logo.url) if company.logo else None
 
@@ -155,6 +167,7 @@ def _settings_payload(company, settings, request=None):
     # Built-in H720/H800 presets when the company hasn't saved its own.
     payload['height_standards'], payload['default_height_standard'] = height_standards_for(settings.flags)
     payload['logo_url'] = _logo_url(request, company) if request is not None else None
+    payload['cnc_trim_allowance_mm'] = settings.flags.get('cnc_trim_allowance_mm', 0)
     return payload
 
 
@@ -257,6 +270,11 @@ def company_settings(request):
                 {'back_construction': [f'Must be one of {list(BACK_CONSTRUCTIONS)}.']},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        if 'cnc_trim_allowance_mm' in patch:
+            try:
+                patch['cnc_trim_allowance_mm'] = _clean_trim_allowance(patch['cnc_trim_allowance_mm'])
+            except ValueError as e:
+                return Response({'cnc_trim_allowance_mm': [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
         settings.flags = {**settings.flags, **patch}
         settings.save(update_fields=['flags', 'delivery_method', 'updated_at'])
     return Response(_settings_payload(request.company, settings, request))

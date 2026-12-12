@@ -167,3 +167,25 @@ class CustomDesignSerializer(serializers.ModelSerializer):
         room = attrs.get('room') or (self.instance.room if self.instance else None)
         ensure_room_unlocked(room)
         return attrs
+
+
+class BomPartSerializer(serializers.ModelSerializer):
+    material_sku = serializers.CharField(source='material.sku', read_only=True, default=None)
+    material_name = serializers.CharField(source='material.name', read_only=True, default=None)
+
+    class Meta:
+        model = DesignPart
+        fields = [
+            'id', 'label', 'group_id', 'material', 'material_sku', 'material_name', 'thickness', 'width', 'height',
+            'outline', 'edge_banding', 'grain_direction', 'part_role', 'excluded_from_bom', 'sort_order',
+        ]
+        read_only_fields = fields
+
+
+class BomDesignSerializer(serializers.ModelSerializer):
+    parts = BomPartSerializer(many=True, read_only=True)
+
+    class Meta:
+        model = CustomDesign
+        fields = ['id', 'name', 'parts']
+        read_only_fields = fields
