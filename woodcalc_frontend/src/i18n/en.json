@@ -459,7 +459,11 @@
     "furnitureTitle": "Custom furniture",
     "furnitureDesc": "Settings for parts made in the furniture builder.",
     "cncTrimAllowance": "CNC trim allowance per side",
-    "cncTrimAllowanceHint": "Added to each side of a shaped part's cut size so the CNC router can trim it to its outline. 0 cuts shaped parts at their bounding box."
+    "cncTrimAllowanceHint": "Added to each side of a shaped part's cut size so the CNC router can trim it to its outline. 0 cuts shaped parts at their bounding box.",
+    "dxfOutlineMode": "DXF outline format",
+    "dxfOutlineLines": "Lines and arcs (LINE, ARC, CIRCLE)",
+    "dxfOutlinePolyline": "One closed polyline per outline (arcs as bulges)",
+    "dxfOutlineHint": "Used for shaped parts in DXF exports. Contours go on layer OUTLINE and cut-outs on layer HOLES. Choose the polyline format only if your CNC software needs it."
   },
   "trialBanner": {
     "suspended": "Your subscription has been suspended. Contact us to restore access.",
@@ -3602,6 +3606,13 @@
     "colGrain": "Grain",
     "colShape": "Shape",
     "shapedNoRotate": "Shaped, never rotated",
+    "colDxf": "DXF",
+    "downloadDxf": "DXF",
+    "downloadDxfTitle": "Download the DXF of {{part}}",
+    "downloadDesignDxf": "DXF (ZIP): {{name}}",
+    "dxfFormatNote": "DXF outlines: {{format}}. Change it in Settings.",
+    "dxfFormatLines": "lines and arcs",
+    "dxfFormatPolyline": "one closed polyline",
     "rectangle": "Rectangle",
     "saveFirst": "Changes could not be saved. Fix the error, then send again.",
     "confirmLockPrompt": "Confirm this furniture design with the customer and lock it? It will be saved first, and nobody can edit it afterwards without a revision.",

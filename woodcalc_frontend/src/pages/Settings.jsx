@@ -310,21 +310,28 @@ function FurnitureSettingsCard() {
   const readOnly = isReadOnly()
   const [saved, setSaved] = useState(null)
   const [value, setValue] = useState('0')
+  const [mode, setMode] = useState('lines')
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
 
+  const apply = (flags) => {
+    const v = Number(flags.cnc_trim_allowance_mm) || 0
+    const m = flags.dxf_outline_mode === 'polyline' ? 'polyline' : 'lines'
+    setSaved({ value: String(v), mode: m }); setValue(String(v)); setMode(m)
+  }
+
   useEffect(() => {
     getCompanySettings()
-      .then(flags => { const v = Number(flags.cnc_trim_allowance_mm) || 0; setSaved(v); setValue(String(v)) })
-      .catch(() => { setSaved(0) })
+      .then(apply)
+      .catch(() => { setSaved({ value: '0', mode: 'lines' }) })
   }, [])
+
+  const unchanged = saved !== null && saved.value === String(value) && saved.mode === mode
 
   const save = async () => {
     setSaving(true); setMessage('')
     try {
-      const flags = await updateCompanySettings({ cnc_trim_allowance_mm: String(value).replace(',', '.') })
-      const v = Number(flags.cnc_trim_allowance_mm) || 0
-      setSaved(v); setValue(String(v))
+      apply(await updateCompanySettings({ cnc_trim_allowance_mm: String(value).replace(',', '.'), dxf_outline_mode: mode }))
       setMessage(t('settings.standardsSaved'))
     } catch (e) {
       setMessage(`${t('settings.standardsError')}: ${e.message}`)
@@ -332,24 +339,32 @@ function FurnitureSettingsCard() {
     setSaving(false)
   }
 
+  const fieldLabel = { display: 'block', fontSize: 11, color: '#666', marginBottom: 4, fontWeight: 500 }
   return (
     <div style={{ background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 1px 4px rgba(0,0,0,0.06)', marginTop: 16 }}>
       <h2 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: DARK }}>{t('settings.furnitureTitle')}</h2>
       <div style={{ color: '#888', fontSize: 12, marginBottom: 14 }}>{t('settings.furnitureDesc')}</div>
-      <label style={{ display: 'block', fontSize: 11, color: '#666', marginBottom: 4, fontWeight: 500 }} htmlFor="cnc-trim-allowance">{t('settings.cncTrimAllowance')}</label>
+      <label style={fieldLabel} htmlFor="cnc-trim-allowance">{t('settings.cncTrimAllowance')}</label>
       <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
         <input id="cnc-trim-allowance" type="text" inputMode="decimal" value={value} disabled={readOnly || saved === null}
           onChange={e => setValue(e.target.value)}
           style={{ width: 120, padding: '10px 12px', border: '1.5px solid #E0DAD4', borderRadius: 8, fontSize: 16 }} />
         <span style={{ fontSize: 13, color: '#666' }}>mm</span>
-        {!readOnly && (
-          <button onClick={save} disabled={saving || saved === null || String(saved) === String(value)}
-            style={{ padding: '10px 16px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700, opacity: saving || String(saved) === String(value) ? 0.6 : 1 }}>
-            {saving ? t('settings.standardsSaving') : t('settings.standardsSave')}
-          </button>
-        )}
       </div>
       <div style={{ color: '#999', fontSize: 11, marginTop: 8 }}>{t('settings.cncTrimAllowanceHint')}</div>
+      <label style={{ ...fieldLabel, marginTop: 14 }} htmlFor="dxf-outline-mode">{t('settings.dxfOutlineMode')}</label>
+      <select id="dxf-outline-mode" value={mode} disabled={readOnly || saved === null} onChange={e => setMode(e.target.value)}
+        style={{ minHeight: 44, maxWidth: '100%', padding: '8px 12px', border: '1.5px solid #E0DAD4', borderRadius: 8, fontSize: 16, background: '#fff' }}>
+        <option value="lines">{t('settings.dxfOutlineLines')}</option>
+        <option value="polyline">{t('settings.dxfOutlinePolyline')}</option>
+      </select>
+      <div style={{ color: '#999', fontSize: 11, marginTop: 8 }}>{t('settings.dxfOutlineHint')}</div>
+      {!readOnly && (
+        <button onClick={save} disabled={saving || saved === null || unchanged}
+          style={{ marginTop: 14, padding: '10px 16px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700, opacity: saving || unchanged ? 0.6 : 1 }}>
+          {saving ? t('settings.standardsSaving') : t('settings.standardsSave')}
+        </button>
+      )}
       {message && <div style={{ marginTop: 8, fontSize: 12, color: message.startsWith(t('settings.standardsError')) ? '#C0392B' : '#3a3' }}>{message}</div>}
     </div>
   )

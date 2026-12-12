@@ -1,19 +1,21 @@
 import { useEffect, useState } from 'react'
 import { authFetch, getToken } from '../../api/auth'
-import { getCncTrimAllowance, loadCompanyStandards } from '../../api/companySettings'
+import { getCncTrimAllowance, getDxfOutlineMode, loadCompanyStandards } from '../../api/companySettings'
 import { workOrderItems } from '../wardrobe/wardrobePieces'
 
 const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
 
-export function useTrimAllowance() {
-  const [mm, setMm] = useState(getCncTrimAllowance)
+const cncSettings = () => ({ trimAllowance: getCncTrimAllowance(), dxfMode: getDxfOutlineMode() })
+
+export function useCncSettings() {
+  const [value, setValue] = useState(cncSettings)
   useEffect(() => {
     if (!getToken()) return undefined
     let alive = true
-    loadCompanyStandards().then(() => { if (alive) setMm(getCncTrimAllowance()) })
+    loadCompanyStandards().then(() => { if (alive) setValue(cncSettings()) })
     return () => { alive = false }
   }, [])
-  return mm
+  return value
 }
 
 export function useFurnitureProduction({ roomId, room, t, flush }) {

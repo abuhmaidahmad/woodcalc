@@ -459,7 +459,11 @@
     "furnitureTitle": "الأثاث المخصص",
     "furnitureDesc": "إعدادات القطع المصممة في أداة الأثاث.",
     "cncTrimAllowance": "سماحية التشذيب بالـ CNC لكل جانب",
-    "cncTrimAllowanceHint": "تُضاف لكل جانب من مقاس قص القطعة المشكّلة ليقصّها جهاز CNC على مخططها. القيمة 0 تقص القطع المشكّلة بمقاس المستطيل المحيط."
+    "cncTrimAllowanceHint": "تُضاف لكل جانب من مقاس قص القطعة المشكّلة ليقصّها جهاز CNC على مخططها. القيمة 0 تقص القطع المشكّلة بمقاس المستطيل المحيط.",
+    "dxfOutlineMode": "صيغة المخطط في DXF",
+    "dxfOutlineLines": "خطوط وأقواس (LINE وARC وCIRCLE)",
+    "dxfOutlinePolyline": "خط متعدد مغلق واحد لكل مخطط (الأقواس كانتفاخات)",
+    "dxfOutlineHint": "تُستخدم للقطع المشكّلة في ملفات DXF. يوضع المخطط الخارجي على الطبقة OUTLINE والفتحات على الطبقة HOLES. اختر صيغة الخط المتعدد فقط إذا احتاجها برنامج CNC لديك."
   },
   "trialBanner": {
     "suspended": "تم تعليق اشتراكك. تواصل معنا لاستعادة الوصول.",
@@ -3602,6 +3606,13 @@
     "colGrain": "العروق",
     "colShape": "الشكل",
     "shapedNoRotate": "مشكّلة، لا تُدار أبدًا",
+    "colDxf": "DXF",
+    "downloadDxf": "DXF",
+    "downloadDxfTitle": "تنزيل ملف DXF للقطعة {{part}}",
+    "downloadDesignDxf": "DXF (ZIP): {{name}}",
+    "dxfFormatNote": "مخططات DXF: {{format}}. يمكن تغييرها من الإعدادات.",
+    "dxfFormatLines": "خطوط وأقواس",
+    "dxfFormatPolyline": "خط متعدد مغلق واحد",
     "rectangle": "مستطيل",
     "saveFirst": "تعذّر حفظ التغييرات. أصلح الخطأ ثم أرسل مرة أخرى.",
     "confirmLockPrompt": "تأكيد تصميم الأثاث هذا مع العميل وقفله؟ سيُحفظ أولًا ولن يتمكن أحد من تعديله بعد ذلك إلا بمراجعة جديدة.",

@@ -32,6 +32,7 @@ BACK_PANEL_THICKNESS_OPTIONS = (3, 4, 5, 6, 8)
 # the back in a groove in the sides, top and bottom.
 BACK_CONSTRUCTIONS = ('surface', 'groove')
 CNC_TRIM_ALLOWANCE_MAX_MM = 50
+DXF_OUTLINE_MODES = ('lines', 'polyline')
 
 
 # Company standards backed by a stock material: `<prefix>_material_sku` picks the
@@ -168,6 +169,7 @@ def _settings_payload(company, settings, request=None):
     payload['height_standards'], payload['default_height_standard'] = height_standards_for(settings.flags)
     payload['logo_url'] = _logo_url(request, company) if request is not None else None
     payload['cnc_trim_allowance_mm'] = settings.flags.get('cnc_trim_allowance_mm', 0)
+    payload['dxf_outline_mode'] = settings.flags.get('dxf_outline_mode', DXF_OUTLINE_MODES[0])
     return payload
 
 
@@ -275,6 +277,11 @@ def company_settings(request):
                 patch['cnc_trim_allowance_mm'] = _clean_trim_allowance(patch['cnc_trim_allowance_mm'])
             except ValueError as e:
                 return Response({'cnc_trim_allowance_mm': [str(e)]}, status=status.HTTP_400_BAD_REQUEST)
+        if 'dxf_outline_mode' in patch and patch['dxf_outline_mode'] not in DXF_OUTLINE_MODES:
+            return Response(
+                {'dxf_outline_mode': [f'Must be one of {list(DXF_OUTLINE_MODES)}.']},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
         settings.flags = {**settings.flags, **patch}
         settings.save(update_fields=['flags', 'delivery_method', 'updated_at'])
     return Response(_settings_payload(request.company, settings, request))

@@ -35,7 +35,7 @@ export function cutSize(part, trimAllowance = 0) {
   const h = r2(Number(part.height) + extra)
   const grain = part.grain_direction || 'none'
   const [length, width] = grain === 'height' ? [h, w] : [w, h]
-  return { length, width, thickness: r2(part.thickness), irregular, grainLocked: grain !== 'none' }
+  return { length, width, thickness: r2(part.thickness), irregular, trim: extra / 2, grainLocked: grain !== 'none' }
 }
 
 function banding(edgeBanding) {
@@ -73,6 +73,7 @@ export function customDesignPieces(workOrder, room, { trimAllowance = 0 } = {}) 
         materialName: part.material_name || part.material_sku || `Board ${size.thickness}mm`,
         grainLocked: size.grainLocked,
         irregular: size.irregular,
+        trim: size.trim,
         grainDirection: part.grain_direction || 'none',
         finishedWidth: r2(part.width),
         finishedHeight: r2(part.height),

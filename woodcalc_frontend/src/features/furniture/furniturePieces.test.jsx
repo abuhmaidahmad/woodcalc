@@ -58,7 +58,7 @@ describe('irregular outlines', () => {
 
 describe('cut sizes', () => {
   it('cuts at the bounding box with the grain along the length', () => {
-    expect(cutSize(part())).toEqual({ length: 631.2, width: 1200, thickness: 18, irregular: true, grainLocked: true })
+    expect(cutSize(part())).toEqual({ length: 631.2, width: 1200, thickness: 18, irregular: true, trim: 0, grainLocked: true })
     expect(cutSize(part({ grain_direction: 'width' }))).toMatchObject({ length: 1200, width: 631.2 })
     expect(cutSize(part({ grain_direction: 'none' }))).toMatchObject({ length: 1200, width: 631.2, grainLocked: false })
   })
@@ -108,5 +108,17 @@ describe('FurnitureCutList', () => {
     expect(html).toContain('Shaped, never rotated')
     expect(html).toContain('trim allowance of 2 mm per side')
     expect(html).toContain('1 part(s) left out')
+    expect(html).not.toContain('data-piece-dxf')
+  })
+
+  it('offers a DXF per part and a ZIP per design when downloads are wired', () => {
+    const pieces = customDesignPieces(null, room)
+    const noop = () => {}
+    const html = renderToString(<LanguageProvider><FurnitureCutList pieces={pieces} dxfMode="polyline" onPieceDxf={noop} onDesignDxf={noop} /></LanguageProvider>).replace(/<!-- -->/g, '')
+    expect(html.match(/data-piece-dxf=/g)).toHaveLength(pieces.length)
+    expect(html).toContain('data-design-dxf="F1"')
+    expect(html).toContain('data-design-dxf="F2"')
+    expect(html).toContain('DXF (ZIP): Bunk bed')
+    expect(html).toContain('DXF outlines: one closed polyline')
   })
 })

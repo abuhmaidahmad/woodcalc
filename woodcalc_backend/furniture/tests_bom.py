@@ -50,6 +50,24 @@ class TrimAllowanceSettingTests(FurnitureTestBase):
         self.assertEqual(self.api().get('/api/tenants/settings/').json()['cnc_trim_allowance_mm'], 0)
 
 
+class DxfOutlineModeSettingTests(FurnitureTestBase):
+    def test_defaults_to_lines_and_arcs(self):
+        self.assertEqual(self.api().get('/api/tenants/settings/').json()['dxf_outline_mode'], 'lines')
+
+    def test_saves_per_company(self):
+        res = self.api().patch('/api/tenants/settings/', {'dxf_outline_mode': 'polyline'}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()['dxf_outline_mode'], 'polyline')
+        self.assertEqual(CompanySettings.objects.get(company=self.company).flags['dxf_outline_mode'], 'polyline')
+        self.assertEqual(self.api(self.other_owner).get('/api/tenants/settings/').json()['dxf_outline_mode'], 'lines')
+
+    def test_rejects_unknown_modes(self):
+        for bad in ('spline', '', None, 1):
+            res = self.api().patch('/api/tenants/settings/', {'dxf_outline_mode': bad}, format='json')
+            self.assertEqual(res.status_code, 400, (bad, res.content))
+        self.assertEqual(self.api().get('/api/tenants/settings/').json()['dxf_outline_mode'], 'lines')
+
+
 class IrregularPartOptimizerTests(FurnitureTestBase):
     def setUp(self):
         super().setUp()

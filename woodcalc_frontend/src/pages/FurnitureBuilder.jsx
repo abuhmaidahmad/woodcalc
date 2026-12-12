@@ -18,7 +18,8 @@ import { materialPatch, outlinePatch } from '../features/furniture/builderOps'
 import { button, card, danger, heading, primary } from '../features/furniture/ui'
 import FurnitureCutList from '../features/furniture/FurnitureCutList'
 import { customDesignPieces } from '../features/furniture/furniturePieces'
-import { useFurnitureProduction, useTrimAllowance } from '../features/furniture/useFurnitureProduction'
+import { useCncSettings, useFurnitureProduction } from '../features/furniture/useFurnitureProduction'
+import { designZip, downloadFile, pieceDxfFile } from '../features/furniture/designExport'
 
 const LOCK_KEYS = {
   confirmLockPrompt: 'furnitureBuilder.confirmLockPrompt',
@@ -41,7 +42,7 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
   const [snap, setSnap] = useState(true)
   const [fitKey, setFitKey] = useState(0)
   const narrow = useNarrow()
-  const trimAllowance = useTrimAllowance()
+  const { trimAllowance, dxfMode } = useCncSettings()
   const production = useFurnitureProduction({ roomId, room, t, flush: store.flush })
   const pieces = useMemo(
     () => customDesignPieces(null, { room_number: room?.room_number, custom_designs: store.designs }, { trimAllowance }),
@@ -51,6 +52,16 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
     () => store.designs.reduce((n, d) => n + (d.parts || []).filter((p) => p.excluded_from_bom).length, 0),
     [store.designs],
   )
+
+  const downloadPieceDxf = (piece) => {
+    const file = pieceDxfFile(piece, { mode: dxfMode })
+    downloadFile(file.data, file.name, 'application/dxf')
+  }
+
+  const downloadDesignDxf = (badge) => {
+    const zip = designZip(pieces.filter((p) => p.badge === badge), { mode: dxfMode })
+    downloadFile(zip.bytes, zip.name, 'application/zip')
+  }
 
   const design = store.active
   const parts = useMemo(() => design?.parts || [], [design])
@@ -183,7 +194,8 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
                 options={[['3d', t('furnitureBuilder.view3d')], ['outline', t('furnitureBuilder.viewOutline')], ['cutlist', t('furnitureBuilder.viewCutList')]]} />
             </div>
             {view === 'cutlist' ? (
-              <FurnitureCutList pieces={pieces} trimAllowance={trimAllowance} excludedCount={excludedCount} />
+              <FurnitureCutList pieces={pieces} trimAllowance={trimAllowance} excludedCount={excludedCount}
+                dxfMode={dxfMode} onPieceDxf={downloadPieceDxf} onDesignDxf={downloadDesignDxf} />
             ) : view === '3d' ? (
               <>
                 <div style={{ height: '62vh', minHeight: 360, borderRadius: 10, overflow: 'hidden', border: '1px solid #ece5da' }}>

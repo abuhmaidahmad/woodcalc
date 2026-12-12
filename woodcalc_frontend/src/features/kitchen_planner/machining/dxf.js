@@ -12,7 +12,7 @@
 // BOTTOM-face ops are drawn in the same TOP-face coordinates (seen through the
 // board) and are told apart by their layer name. The outline is on OUTLINE.
 
-const num = (v) => String(Math.round(v * 1000) / 1000).replace(/^-0$/, '0');
+export const num = (v) => String(Math.round(v * 1000) / 1000).replace(/^-0$/, '0');
 const tag = (v) => num(v).replace('.', '_').replace('-', 'M');
 
 export function opLayer(op) {
@@ -41,17 +41,16 @@ function entities(part) {
   return out;
 }
 
-export function partToDxf(part) {
-  const ents = entities(part);
+export function writeDxf({ comment, extMin, extMax, entities: ents }) {
   const layers = [...new Set(ents.map(e => e[1]))];
   const g = [];
   const put = (code, value) => g.push(String(code), typeof value === 'number' ? num(value) : String(value));
-  put(999, `WoodCalc part ${part.id || ''} ${part.length} x ${part.width} x ${part.thickness} mm, visible face ${part.visibleFace || 'TOP'}`);
+  put(999, comment);
   put(0, 'SECTION'); put(2, 'HEADER');
   put(9, '$ACADVER'); put(1, 'AC1009');
   put(9, '$INSUNITS'); put(70, 4);
-  put(9, '$EXTMIN'); put(10, 0); put(20, 0); put(30, 0);
-  put(9, '$EXTMAX'); put(10, part.length); put(20, part.width); put(30, part.thickness);
+  put(9, '$EXTMIN'); put(10, extMin[0]); put(20, extMin[1]); put(30, extMin[2]);
+  put(9, '$EXTMAX'); put(10, extMax[0]); put(20, extMax[1]); put(30, extMax[2]);
   put(0, 'ENDSEC');
   put(0, 'SECTION'); put(2, 'TABLES');
   put(0, 'TABLE'); put(2, 'LAYER'); put(70, layers.length);
@@ -61,6 +60,15 @@ export function partToDxf(part) {
   ents.forEach(([type, layer, ...pairs]) => { put(0, type); put(8, layer); pairs.forEach(([c, v]) => put(c, v)); });
   put(0, 'ENDSEC'); put(0, 'EOF');
   return g.join('\n') + '\n';
+}
+
+export function partToDxf(part) {
+  return writeDxf({
+    comment: `WoodCalc part ${part.id || ''} ${part.length} x ${part.width} x ${part.thickness} mm, visible face ${part.visibleFace || 'TOP'}`,
+    extMin: [0, 0, 0],
+    extMax: [part.length, part.width, part.thickness],
+    entities: entities(part),
+  });
 }
 
 // One line of text per op, for lists like the CAD/CAM import screen. Older
