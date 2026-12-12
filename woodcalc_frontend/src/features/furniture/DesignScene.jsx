@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react'
-import { Canvas } from '@react-three/fiber'
+import { Canvas, useThree } from '@react-three/fiber'
 import { Bounds, ContactShadows, OrbitControls, TransformControls, useBounds } from '@react-three/drei'
 import DesignPart3D from './DesignPart3D'
 import { partFinish } from './partLook'
@@ -8,9 +8,11 @@ import { ROTATION_SNAP_DEG, placementFromObject } from './placement'
 
 function FitOnChange({ trigger }) {
   const bounds = useBounds()
+  const width = useThree((s) => s.size.width)
+  const height = useThree((s) => s.size.height)
   useEffect(() => {
     bounds.refresh().clip().fit()
-  }, [bounds, trigger])
+  }, [bounds, trigger, width, height])
   return null
 }
 
@@ -23,7 +25,7 @@ function applyPlacement(object, part) {
 
 export default function DesignScene({
   parts = [], textureMap = {}, selectedId = null, onSelect, style,
-  gizmo = null, snapRotation = true, onTransformEnd, fitKey = 0,
+  gizmo = null, snapRotation = true, onTransformEnd, fitKey = 0, quality = 'low',
 }) {
   const [target, setTarget] = useState(null)
   const guardRef = useRef(0)
@@ -49,11 +51,11 @@ export default function DesignScene({
         <ambientLight intensity={0.55} />
         <directionalLight position={[3, 5, 4]} intensity={1.1} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02} />
         <directionalLight position={[-4, 3, -2]} intensity={0.35} />
-        <Bounds fit clip observe margin={1.3}>
+        <Bounds fit clip margin={1.3}>
           <FitOnChange trigger={`${parts.length}:${fitKey}`} />
           {parts.map((part) => (
             <DesignPart3D key={part.id} part={part} finish={partFinish(part, textureMap)}
-              selected={part.id === selectedId} onSelect={onSelect}
+              selected={part.id === selectedId} onSelect={onSelect} quality={quality}
               objectRef={part.id === selectedId ? setTarget : undefined} />
           ))}
         </Bounds>

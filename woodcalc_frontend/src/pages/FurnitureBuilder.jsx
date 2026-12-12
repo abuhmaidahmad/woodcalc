@@ -42,6 +42,7 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
   const [gizmo, setGizmo] = useState('translate')
   const [snap, setSnap] = useState(true)
   const [fitKey, setFitKey] = useState(0)
+  const [quality, setQuality] = useState('low')
   const narrow = useNarrow()
   const { trimAllowance, dxfMode } = useCncSettings()
   const production = useFurnitureProduction({ roomId, room, t, flush: store.flush })
@@ -203,9 +204,16 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
                 dxfMode={dxfMode} onPieceDxf={downloadPieceDxf} onDesignDxf={downloadDesignDxf} />
             ) : view === '3d' ? (
               <>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, maxWidth: 360 }} data-testid="quality-switch">
+                  <span style={{ fontSize: 12, color: '#7a6d5f', whiteSpace: 'nowrap' }}>{t('furnitureBuilder.grooveQuality')}</span>
+                  <div style={{ flex: 1 }}>
+                    <Segmented value={quality} onChange={setQuality}
+                      options={[['low', t('furnitureBuilder.qualityLow')], ['high', t('furnitureBuilder.qualityHigh')]]} />
+                  </div>
+                </div>
                 <div style={{ height: '62vh', minHeight: 360, borderRadius: 10, overflow: 'hidden', border: '1px solid #ece5da' }}>
                   <DesignScene parts={parts} textureMap={textureMap} selectedId={selectedId} onSelect={setSelectedId}
-                    gizmo={readOnly ? null : gizmo} snapRotation={snap} onTransformEnd={onTransformEnd} fitKey={fitKey} />
+                    gizmo={readOnly ? null : gizmo} snapRotation={snap} onTransformEnd={onTransformEnd} fitKey={fitKey} quality={quality} />
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))', gap: 10, marginTop: 10 }}>
                   {selected ? (
