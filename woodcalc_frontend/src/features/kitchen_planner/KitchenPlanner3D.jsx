@@ -401,6 +401,7 @@ const MAX_OPEN_CABINETS = 3
 // 90 degrees: two doors hinged on the same joint stand side by side instead of
 // crossing into each other.
 const DOOR_OPEN_ANGLE = Math.PI / 2
+const L_DOOR_OPEN_ANGLE = 155 * Math.PI / 180
 const NO_OPEN_KEYS = []
 const NO_ITEMS = []
 const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8' })
@@ -408,7 +409,7 @@ const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_K
 // Moves its children as one front: hinge 'left'/'right' swings around that
 // vertical edge, 'drawer' slides straight out. Animates only while moving and
 // asks for frames on demand, so a closed scene costs nothing extra.
-function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, children }) {
+function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, openAngle = DOOR_OPEN_ANGLE, children }) {
   const { enabled, openKeys, toggle } = useContext(CabinetFrontsContext)
   const isOpen = enabled && openKeys.includes(frontKey)
   const group = useRef()
@@ -427,7 +428,7 @@ function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, chi
     if (p === target || !group.current) return
     const next = Math.abs(target - p) < 0.002 ? target : p + (target - p) * Math.min(1, dt * 8)
     progress.current = next
-    group.current.rotation.y = sign * DOOR_OPEN_ANGLE * next
+    group.current.rotation.y = sign * openAngle * next
     group.current.position.z = frontZ + (hinge === 'drawer' ? slide * next : 0)
     if (next === target) {
       state.gl.shadowMap.needsUpdate = true
@@ -443,7 +444,7 @@ function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, chi
   } : {}
   return (
     <group ref={group} position={[pivotX, 0, frontZ + (hinge === 'drawer' ? slide * p0 : 0)]}
-      rotation={[0, sign * DOOR_OPEN_ANGLE * p0, 0]} {...handlers}>
+      rotation={[0, sign * openAngle * p0, 0]} {...handlers}>
       <group position={[-pivotX, 0, -frontZ]}>
         {children}
         {showInside && renderInside && renderInside()}
@@ -452,7 +453,7 @@ function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, chi
   )
 }
 
-function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null, noBacking = false, renderInside = null, cutlery = false, wasteBin = false, cabW = null }) {
+function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null, noBacking = false, renderInside = null, cutlery = false, wasteBin = false, cabW = null, openAngle = DOOR_OPEN_ANGLE }) {
   const GAP = 0.002
   const PROUD = 0.020
   const DOOR_T = 0.019
@@ -579,7 +580,7 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
         </mesh>
       )}
       {canOpen ? (
-        <OpeningFront frontKey={frontKey} hinge={hinge} doorW={doorW} frontZ={frontZ}
+        <OpeningFront frontKey={frontKey} hinge={hinge} doorW={doorW} frontZ={frontZ} openAngle={openAngle}
           slide={D * 0.65} renderInside={renderInside || renderDrawerBox || renderDoorBin}>
           {front}
         </OpeningFront>
@@ -1318,7 +1319,7 @@ function doorHinge(i, count, singleSide = 'left') {
   return i % 2 === 0 ? 'left' : 'right'
 }
 
-function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null, pullOut = null, inserts = null }) {
+function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null, pullOut = null, inserts = null, keyPrefix = '', openAngle = DOOR_OPEN_ANGLE }) {
   const matProps = getMaterialProps(frontMaterial)
   const golaHex = GOLA_COLORS[golaColor] || GOLA_COLORS.black
   const effectiveDoorStyle = isWallCabinet ? 'Push' : doorStyle
@@ -1468,7 +1469,8 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
           golaHex={golaHex} golaColor={golaColor}
           handlePosition={handlePosition || 'bottom'}
           isWallCabinet={isWallCabinet}
-          frontKey={`d-${i}`}
+          frontKey={`${keyPrefix}d-${i}`}
+          openAngle={openAngle}
           // Door-mounted waste bin: on the (left) first door of a base cabinet.
           wasteBin={!!inserts?.wasteBin && i === 0 && !isBlind && !isWallCabinet && !isTall}
           cabW={W}
@@ -2888,8 +2890,12 @@ function liftFor3D(cab) {
 }
 
 function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMaterial, carcassMatProps, frontColor, frontMaterial, textureMap, doorStyle, golaColor, handlePosition, hingeSide, countertopMat, countertopThickness }) {
+  const T = 0.018
   const leg = lShapeLeg(cab) / 1000
   const sx = lShapeSide(cab) === 'right' ? -1 : 1
+  const isGola = doorStyle === 'Gola'
+  const ND = isGola ? GOLA_NOTCH_DEPTH : 0
+  const NH = GOLA_L_NOTCH_H
   const o = countertopOverhang(cab)
   const oF = o.front / 1000, oB = o.back / 1000, oR = o.right / 1000
   const outline = useMemo(() => ([
@@ -2908,7 +2914,31 @@ function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMate
     [-W / 2 + leg - 0.025, D / 2 - 0.025],
     [-W / 2 + 0.025, D / 2 - 0.025],
   ]
-  const doorProps = { H, doorStyle, frontColor, frontMaterial, frontMaterialCode: cab.frontMaterialCode, textureMap, numDoors: 1, handlePosition, golaColor, hingeSide }
+  const doorProps = { H, doorStyle, frontColor, frontMaterial, frontMaterialCode: cab.frontMaterialCode, textureMap, numDoors: 1, handlePosition, golaColor, hingeSide, openAngle: L_DOOR_OPEN_ANGLE }
+  const nShelves = Number.isFinite(Number(cab.shelves)) ? Math.max(0, Number(cab.shelves)) : 1
+  const sf = ND + 0.010
+  const part = (key, args, pos) => (
+    <SmartBox key={key} args={args} position={pos} castShadow receiveShadow
+      color={carcassColor} materialName={carcassMaterial} matProps={carcassMatProps} envMapIntensity={0.5} />
+  )
+  const endA = []
+  const endB = []
+  const lenA = leg - T
+  const zA0 = -D / 2 + T
+  const lenB = leg - T
+  const xB0 = -W / 2 + T
+  if (isGola) {
+    endA.push(part('eA1', [T, H - NH, lenA], [W / 2 - T / 2, (H - NH) / 2, zA0 + lenA / 2]))
+    endA.push(part('eA2', [T, NH, lenA - ND], [W / 2 - T / 2, H - NH / 2, zA0 + (lenA - ND) / 2]))
+    endB.push(part('eB1', [lenB, H - NH, T], [xB0 + lenB / 2, (H - NH) / 2, D / 2 - T / 2]))
+    endB.push(part('eB2', [lenB - ND, NH, T], [xB0 + (lenB - ND) / 2, H - NH / 2, D / 2 - T / 2]))
+  } else {
+    endA.push(part('eA', [T, H, lenA], [W / 2 - T / 2, H / 2, zA0 + lenA / 2]))
+    endB.push(part('eB', [lenB, H, T], [xB0 + lenB / 2, H / 2, D / 2 - T / 2]))
+  }
+  const faceA = -D / 2 + leg
+  const faceB = -W / 2 + leg
+  const rail = 0.100
   return (
     <group scale={[sx, 1, 1]}>
       {showLegs && legPts.map(([lx, lz], i) => (
@@ -2917,15 +2947,28 @@ function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMate
           <meshPhysicalMaterial color="#1a1a1a" metalness={0.85} roughness={0.15} envMapIntensity={2} />
         </mesh>
       ))}
-      <SmartBox args={[W, H, leg]} position={[0, H / 2, -D / 2 + leg / 2]} castShadow receiveShadow
-        color={carcassColor} materialName={carcassMaterial} matProps={carcassMatProps} envMapIntensity={0.5} />
-      <SmartBox args={[leg, H, D - leg]} position={[-W / 2 + leg / 2, H / 2, leg / 2]} castShadow receiveShadow
-        color={carcassColor} materialName={carcassMaterial} matProps={carcassMatProps} envMapIntensity={0.5} />
+      {part('back', [W, H, T], [0, H / 2, -D / 2 + T / 2])}
+      {part('left', [T, H, D - T], [-W / 2 + T / 2, H / 2, T / 2])}
+      {endA}
+      {endB}
+      {part('botA', [W - 2 * T, T, leg - T - ND], [0, T / 2, (-D / 2 + T + faceA - ND) / 2])}
+      {part('botB', [leg - T - ND, T, D - leg + ND - T], [(xB0 + faceB - ND) / 2, T / 2, (faceA - ND + D / 2 - T) / 2])}
+      {part('railA', [W - 2 * T, T, rail], [0, H - T / 2, faceA - ND - rail / 2])}
+      {part('railB', [rail, T, D - leg + ND - T], [faceB - ND - rail / 2, H - T / 2, (faceA - ND + D / 2 - T) / 2])}
+      {Array.from({ length: nShelves }, (_, k) => {
+        const y = (H * (k + 1)) / (nShelves + 1)
+        return (
+          <group key={`sh-${k}`}>
+            {part(`shA${k}`, [W - 2 * T - 0.002, T, leg - T - sf], [0, y, (-D / 2 + T + faceA - sf) / 2])}
+            {part(`shB${k}`, [leg - T - sf, T, D - leg + sf - T - 0.002], [(xB0 + faceB - sf) / 2, y, (faceA - sf + D / 2 - T) / 2])}
+          </group>
+        )
+      })}
       <group position={[leg / 2, H / 2, -D / 2 + leg / 2]}>
-        <CabinetDoors {...doorProps} W={W - leg} D={leg} hingeSide="right" />
+        <CabinetDoors {...doorProps} W={W - leg} D={leg} hingeSide="right" keyPrefix="a-" />
       </group>
       <group position={[-W / 2 + leg / 2, H / 2, leg / 2]} rotation={[0, Math.PI / 2, 0]}>
-        <CabinetDoors {...doorProps} W={D - leg} D={leg} hingeSide="left" />
+        <CabinetDoors {...doorProps} W={D - leg} D={leg} hingeSide="left" keyPrefix="b-" />
       </group>
       <group position={[0, H, 0]}>
         <Countertop W={W} D={D} material={countertopMat} thickness={countertopThickness / 1000} textureMap={textureMap} overhang={o} outline={outline} />

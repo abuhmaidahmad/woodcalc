@@ -552,7 +552,19 @@ const CabinetShape2D = React.memo(function CabinetShape2D({ cab, isSelected, isB
         </g>
       )}
       {!isFrontPanel && (isLShape(cab)
-        ? <rect x={lShapeSide(cab) === 'right' ? w - lShapeLeg(cab) * scale : 0} y={h} width={lShapeLeg(cab) * scale} height={(cab.frontMaterialThickness || 18) * scale} fill={cab.frontColor} stroke={outlineColor} strokeWidth={0.75} />
+        ? (() => {
+            const lp = lShapeLeg(cab) * scale
+            const th = (cab.frontMaterialThickness || 18) * scale
+            const right = lShapeSide(cab) === 'right'
+            const ax = right ? 0 : lp
+            const bx = right ? w - lp - th : lp
+            return (
+              <>
+                <rect x={ax} y={lp} width={w - lp} height={th} fill={cab.frontColor} stroke={outlineColor} strokeWidth={0.75} />
+                <rect x={bx} y={lp + th} width={th} height={h - lp - th} fill={cab.frontColor} stroke={outlineColor} strokeWidth={0.75} />
+              </>
+            )
+          })()
         : <rect x={0} y={h} width={w} height={(cab.frontMaterialThickness || 18) * scale} fill={cab.frontColor} stroke={outlineColor} strokeWidth={0.75} />)}
       {/* Label (+ width) from cabTextLayout: flipped so it never reads upside down, run
           along the depth on narrow items, shrunk/dropped rather than spilling onto a

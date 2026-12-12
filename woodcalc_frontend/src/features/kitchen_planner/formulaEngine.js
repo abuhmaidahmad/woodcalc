@@ -888,7 +888,7 @@ export function calculateCabinet(config) {
   // Glass open boxes and glass-door cabinets get glass shelves instead
   // (glassShelfSpec); a wood-shelf open box cuts them from its box board below.
   const woodShelfOpenBox = openBox && config.shelfMaterial === 'wood';
-  const shelves = ((openBox && !woodShelfOpenBox) || isGlassDoorCabinet(config)) ? 0 : Number(config.shelves ?? (isOvenMicro ? 1 : isOvenTower ? ovenTowerShelfTotal(config) : config.cabinetType === 'tall' && !isOvenTower ? 4 : 0));
+  const shelves = ((openBox && !woodShelfOpenBox) || isGlassDoorCabinet(config)) ? 0 : Number(config.shelves ?? (isOvenMicro ? 1 : isOvenTower ? ovenTowerShelfTotal(config) : isLShape(config) ? 1 : config.cabinetType === 'tall' && !isOvenTower ? 4 : 0));
   const drawerType = (config.drawerType || 'Wood Box');
   // Drawer runner system: 'LEGRABOX' (integrated box), 'Tandem' (runner + wood box),
   // 'Local Bearing' (runner + wood box), or any custom system name from the catalog.
@@ -1157,7 +1157,7 @@ export function calculateCabinet(config) {
       width: shelfW,
       depth: shelfD,
       thickness: T,
-      notes: 'Per shelf',
+      notes: `Per shelf${lNotchNote}`,
     });
   }
 
@@ -1177,7 +1177,7 @@ export function calculateCabinet(config) {
   const twoDoorWidthEach = splitDoorWidth(2);
 
   const defaultDoorCount = getDefaultDoorCount(W);
-  const doorCount = isBlind ? 1 : (isHobOven || openBox) ? 0 : (Number.isFinite(requestedDoorCount) ? requestedDoorCount : defaultDoorCount);
+  const doorCount = isLShape(config) ? 2 : isBlind ? 1 : (isHobOven || openBox) ? 0 : (Number.isFinite(requestedDoorCount) ? requestedDoorCount : defaultDoorCount);
 
   const isTallSplit = !isOvenTower && !isOvenMicro && !isNiche && config.cabinetType === 'tall' && doorCount > 1;
   const columnCount = isTallSplit ? Math.max(1, Math.round(doorCount / 2)) : doorCount;
@@ -1189,7 +1189,10 @@ export function calculateCabinet(config) {
   // A pull-out mounted on the front: the cabinet's front pulls out with it.
   const pullOut = (!isDrawerCab && !isHobOven && !openBox && !isBlind) ? pullOutEntry({ category: cabinetType, subtype: config.subtype, accessories: config.accessories }) : null;
   const pullFront = pullOut && pullOutMount(pullOut) === 'front';
-  if (columnCount === 1) {
+  if (isLShape(config)) {
+    const lLeg = lShapeLeg({ width: W, depth: D, legDepth: config.legDepth });
+    doorWidths.push(round2(W - lLeg - 3), round2(D - lLeg - 3));
+  } else if (columnCount === 1) {
     doorWidths.push(oneDoorWidth);
   } else if (columnCount === 2) {
     doorWidths.push(twoDoorWidthEach, twoDoorWidthEach);
