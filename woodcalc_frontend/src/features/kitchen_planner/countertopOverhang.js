@@ -1,3 +1,5 @@
+import { isLShape, lShapeLeg, lShapeSide } from './lShape'
+
 export const CT_OVERHANG_DEFAULTS = { front: 40, back: 0, left: 20, right: 20 }
 
 export const CT_OVERHANG_SIDES = ['front', 'back', 'left', 'right']
@@ -114,8 +116,34 @@ function mergeCollinear(segs) {
   return out
 }
 
+export function lShapeParts(cab) {
+  const W = Number(cab.width) || 0
+  const D = Number(cab.depth) || 0
+  const leg = lShapeLeg(cab)
+  const mirror = lShapeSide(cab) === 'right'
+  const o = countertopOverhang(cab)
+  const raw = [
+    { x0: 0, y0: 0, w: W, d: leg, ov: { front: o.front, back: o.back, left: 0, right: o.right } },
+    { x0: 0, y0: leg, w: leg, d: D - leg, ov: { front: o.front, back: 0, left: 0, right: o.front } },
+  ]
+  const cx = (Number(cab.x) || 0) + W / 2
+  const cy = (Number(cab.y) || 0) + D / 2
+  const a = (Number(cab.rotation) || 0) * Math.PI / 180
+  const c = Math.cos(a), s = Math.sin(a)
+  return raw.map(p => {
+    const x0 = mirror ? W - (p.x0 + p.w) : p.x0
+    const ov = mirror ? { ...p.ov, left: p.ov.right, right: p.ov.left } : p.ov
+    const dx = x0 + p.w / 2 - W / 2
+    const dy = p.y0 + p.d / 2 - D / 2
+    const pcx = cx + dx * c - dy * s
+    const pcy = cy + dx * s + dy * c
+    return { category: 'base', x: pcx - p.w / 2, y: pcy - p.d / 2, width: p.w, depth: p.d, rotation: cab.rotation || 0, ctOverhang: ov }
+  })
+}
+
 export function countertopOutline(cabs) {
-  const fps = (cabs || []).filter(hasCountertop).map(countertopFootprint)
+  const flat = (cabs || []).flatMap(cab => (isLShape(cab) && hasCountertop(cab) ? lShapeParts(cab) : [cab]))
+  const fps = flat.filter(hasCountertop).map(countertopFootprint)
   const quads = fps.map(f => f.pts)
   const segs = []
   fps.forEach((fp, i) => {

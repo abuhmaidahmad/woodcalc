@@ -4,6 +4,7 @@ import { hasAccessoryMisfit } from './accessories'
 import { cabTextLayout, layoutPlan, needsFlip, isDarkFill, labelColors, BADGE_R } from './badgeLayout'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { countertopOutline, hasCountertop } from './countertopOverhang'
+import { isLShape, lShapeLeg, lShapeSide, lShapeOutline } from './lShape'
 import {
   computeWallBodies, getWallThickness, getWallLength, makeWallId,
   chooseDefaultThicknessSide, getWallMidlinePoint,
@@ -504,7 +505,11 @@ const CabinetShape2D = React.memo(function CabinetShape2D({ cab, isSelected, isB
           width={Math.max(w, 8)} height={Math.max(h, 8)}
           fill="transparent" style={{ pointerEvents: 'all' }} />
       )}
-      <rect x={0} y={0} width={w} height={h} fill={fill} stroke={outlineColor} strokeWidth={isSelected || isBulkSelected ? 2.5 : 1.5} strokeDasharray={(cab.category === 'wall' || cab.subtype === 'Freestanding Hood' || cab.subtype === 'Top Panel') ? '5,3' : undefined} rx={2} />
+      {isLShape(cab) ? (
+        <polygon points={lShapeOutline(w, h, lShapeLeg(cab) * scale, lShapeSide(cab)).map(p => p.join(',')).join(' ')} fill={fill} stroke={outlineColor} strokeWidth={isSelected || isBulkSelected ? 2.5 : 1.5} strokeLinejoin="round" />
+      ) : (
+        <rect x={0} y={0} width={w} height={h} fill={fill} stroke={outlineColor} strokeWidth={isSelected || isBulkSelected ? 2.5 : 1.5} strokeDasharray={(cab.category === 'wall' || cab.subtype === 'Freestanding Hood' || cab.subtype === 'Top Panel') ? '5,3' : undefined} rx={2} />
+      )}
       {(cab.subtype === 'Freestanding Hood' || cab.subtype === 'Hood Cabinet') && (() => {
         // Plan-view extractor symbol (inset duct outline + fan cross) so a hood
         // reads as a hood from above, not a generic labeled box -- dashed edge
@@ -546,15 +551,19 @@ const CabinetShape2D = React.memo(function CabinetShape2D({ cab, isSelected, isB
           <text x={w - 7} y={10.5} textAnchor="middle" fontSize={10} fontWeight={800} fill="#fff">!</text>
         </g>
       )}
-      {!isFrontPanel && <rect x={0} y={h} width={w} height={(cab.frontMaterialThickness || 18) * scale} fill={cab.frontColor} stroke={outlineColor} strokeWidth={0.75} />}
+      {!isFrontPanel && (isLShape(cab)
+        ? <rect x={lShapeSide(cab) === 'right' ? w - lShapeLeg(cab) * scale : 0} y={h} width={lShapeLeg(cab) * scale} height={(cab.frontMaterialThickness || 18) * scale} fill={cab.frontColor} stroke={outlineColor} strokeWidth={0.75} />
+        : <rect x={0} y={h} width={w} height={(cab.frontMaterialThickness || 18) * scale} fill={cab.frontColor} stroke={outlineColor} strokeWidth={0.75} />)}
       {/* Label (+ width) from cabTextLayout: flipped so it never reads upside down, run
           along the depth on narrow items, shrunk/dropped rather than spilling onto a
           neighbour, and moved (labelX/labelY, from layoutPlan) when it would land on a
           stacked item's label. The position badge is drawn in RoomCanvas's top layer. */}
+      <g transform={isLShape(cab) ? `translate(${(lShapeSide(cab) === 'right' ? -1 : 1) * (lShapeLeg(cab) * scale - w) / 2},${(lShapeLeg(cab) * scale - h) / 2})` : undefined}>
       <g transform={textLayout.transform} style={{ userSelect: 'none', pointerEvents: 'none' }}>
         {textLayout.lines.map((ln, i) => (
           <text key={i} x={0} y={ln.y} textAnchor="middle" fontSize={ln.size} fontWeight={ln.weight} fill={ln.weight === 700 ? textColors.label : textColors.dims}>{ln.text}</text>
         ))}
+      </g>
       </g>
       {textLayout.omitted && <title>{cab.label}</title>}
     </g>
@@ -1887,6 +1896,16 @@ export default function RoomCanvas({
                 onClick={() => centerCabinetOnNearestOpening(selected)}
                 style={{ padding: '4px 10px', borderRadius: 6, border: '1.5px solid #E0DAD4', background: '#fff', color: '#555', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
                 {t('roomCanvas.centerOnOpening')}
+              </button>
+            </div>
+          )}
+          {mode === 'select' && selected && selectedType === 'cabinet' && cabinets.find(c => c.id === selected)?.subtype === 'L-Shape' && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, borderInlineStart: '1px solid #E0DAD4', paddingInlineStart: 12 }}>
+              <span style={{ fontSize: 11, color: '#666', fontWeight: 600 }}>{t('roomCanvas.lShapeSide')}</span>
+              <button
+                onClick={() => setCabinets(p => p.map(c => c.id === selected ? { ...c, blindSide: c.blindSide === 'right' ? 'left' : 'right' } : c))}
+                style={{ padding: '4px 10px', borderRadius: 6, border: '1.5px solid #E0DAD4', background: '#fff', color: '#555', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}>
+                {(cabinets.find(c => c.id === selected)?.blindSide || 'left') === 'left' ? t('roomCanvas.lShapeLeft') : t('roomCanvas.lShapeRight')}
               </button>
             </div>
           )}
