@@ -495,12 +495,15 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
     const mat = drawerBoxColor
       ? <meshStandardMaterial color={drawerBoxColor} roughness={0.35} metalness={0.45} />
       : <meshStandardMaterial color="#d9d4cc" roughness={0.7} />
+    const bodyMat = drawerBoxColor
+      ? <meshStandardMaterial color={carcassColor} roughness={0.7} />
+      : mat
     return (
       <group>
         <mesh position={[-boxW / 2 + BT / 2, yc, zc]}><boxGeometry args={[BT, boxH, boxD]} />{mat}</mesh>
         <mesh position={[boxW / 2 - BT / 2, yc, zc]}><boxGeometry args={[BT, boxH, boxD]} />{mat}</mesh>
-        <mesh position={[0, yc, zc - boxD / 2 + BT / 2]}><boxGeometry args={[boxW - 2 * BT, boxH, BT]} />{mat}</mesh>
-        <mesh position={[0, yc - boxH / 2 + BT / 2, zc]}><boxGeometry args={[boxW - 2 * BT, BT, boxD]} />{mat}</mesh>
+        <mesh position={[0, yc, zc - boxD / 2 + BT / 2]}><boxGeometry args={[boxW - 2 * BT, boxH, BT]} />{bodyMat}</mesh>
+        <mesh position={[0, yc - boxH / 2 + BT / 2, zc]}><boxGeometry args={[boxW - 2 * BT, BT, boxD]} />{bodyMat}</mesh>
         {(cutlery || wasteBin) && (() => {
           // Inserts stand on the box floor, inside its sides and back.
           const iw = boxW - 2 * BT - 0.004
@@ -1256,14 +1259,44 @@ function GolaCarcass({ W, H, D, color, matProps = {}, isDrawers, baseHeight, zon
   )
 }
 
+function ProfileBar({ kind, W, h, foot, t, webT, r, children }) {
+  const geometry = useMemo(() => {
+    const shape = new THREE.Shape()
+    if (kind === 'L') {
+      shape.moveTo(0, -h)
+      shape.lineTo(foot, -h)
+      shape.lineTo(foot, -h + t)
+      shape.lineTo(webT + r, -h + t)
+      shape.quadraticCurveTo(webT, -h + t, webT, -h + t + r)
+      shape.lineTo(webT, 0)
+      shape.lineTo(0, 0)
+      shape.closePath()
+    } else {
+      const hh = h / 2
+      shape.moveTo(0, -hh)
+      shape.lineTo(foot, -hh)
+      shape.lineTo(foot, -hh + t)
+      shape.lineTo(webT + r, -hh + t)
+      shape.quadraticCurveTo(webT, -hh + t, webT, -hh + t + r)
+      shape.lineTo(webT, hh - t - r)
+      shape.quadraticCurveTo(webT, hh - t, webT + r, hh - t)
+      shape.lineTo(foot, hh - t)
+      shape.lineTo(foot, hh)
+      shape.lineTo(0, hh)
+      shape.closePath()
+    }
+    const g = new THREE.ExtrudeGeometry(shape, { depth: W, bevelEnabled: false, curveSegments: 8 })
+    g.rotateY(-Math.PI / 2)
+    g.translate(W / 2, 0, 0)
+    return g
+  }, [kind, W, h, foot, t, webT, r])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return <mesh geometry={geometry} castShadow>{children}</mesh>
+}
+
 function GolaProfile({ W, D, golaHex, golaColor }) {
-  // True L profile seated in the 56.5 x 27mm milled top notch (art.1005).
-  // Local y=0 = cabinet top (underside of worktop); front face at z = D/2.
   const NOTCH_H = GOLA_L_NOTCH_H
   const ND = GOLA_NOTCH_DEPTH
-  const WEB_T = 0.004
-  const LIP_T = 0.005
-  const LIP_OUT = ND - 0.006
   const isMetallic = golaColor === 'silver' || golaColor === 'champagne'
   const mat = {
     roughness: isMetallic ? 0.12 : 0.4,
@@ -1273,42 +1306,22 @@ function GolaProfile({ W, D, golaHex, golaColor }) {
     envMapIntensity: isMetallic ? 3.0 : 1.0,
   }
   return (
-    <group>
-      <mesh position={[0, -NOTCH_H / 2, D / 2 - ND + WEB_T / 2]} castShadow>
-        <boxGeometry args={[W, NOTCH_H, WEB_T]} />
+    <group position={[0, 0, D / 2 - ND]}>
+      <ProfileBar kind="L" W={W - 0.001} h={NOTCH_H - 0.001} foot={ND - 0.006} t={0.004} webT={0.0035} r={0.008}>
         <meshPhysicalMaterial color={golaHex} roughness={mat.roughness} metalness={mat.metalness} clearcoat={mat.clearcoat} clearcoatRoughness={mat.clearcoatRoughness} envMapIntensity={mat.envMapIntensity} />
-      </mesh>
-      <mesh position={[0, -GOLA_CH + LIP_T / 2, D / 2 - ND + LIP_OUT / 2]} castShadow>
-        <boxGeometry args={[W, LIP_T, LIP_OUT]} />
-        <meshPhysicalMaterial color={golaHex} roughness={mat.roughness} metalness={mat.metalness} clearcoat={mat.clearcoat} clearcoatRoughness={mat.clearcoatRoughness} envMapIntensity={mat.envMapIntensity} />
-      </mesh>
+      </ProfileBar>
     </group>
   )
 }
 
 function CDrawerChannel({ W, D, y, golaHex }) {
-  // True C profile inside the 73 x 27mm milled notch, recessed 26mm (art.1004):
-  // back web + top/bottom flanges, 25mm front opening between drawer fronts.
   const NOTCH_H = GOLA_C_NOTCH_H
-  const ND = GOLA_NOTCH_DEPTH
   const RECESS = GOLA_C_RECESS
-  const WEB_T = 0.004
-  const FLANGE_T = (NOTCH_H - GOLA_CH) / 2 - 0.002
-  const FLANGE_OUT = RECESS - 0.006
   return (
-    <group position={[0, y, 0]}>
-      <mesh position={[0, 0, D / 2 - RECESS + WEB_T / 2]} castShadow>
-        <boxGeometry args={[W - 0.004, NOTCH_H - 0.004, WEB_T]} />
+    <group position={[0, y, D / 2 - RECESS]}>
+      <ProfileBar kind="C" W={W - 0.004} h={NOTCH_H - 0.002} foot={RECESS - 0.006} t={0.004} webT={0.0035} r={0.007}>
         <meshPhysicalMaterial color={golaHex} roughness={0.25} metalness={0.7} envMapIntensity={1.8} />
-      </mesh>
-      <mesh position={[0, GOLA_CH / 2 + FLANGE_T / 2, D / 2 - RECESS + FLANGE_OUT / 2]} castShadow>
-        <boxGeometry args={[W - 0.004, FLANGE_T, FLANGE_OUT]} />
-        <meshPhysicalMaterial color={golaHex} roughness={0.25} metalness={0.7} envMapIntensity={1.8} />
-      </mesh>
-      <mesh position={[0, -GOLA_CH / 2 - FLANGE_T / 2, D / 2 - RECESS + FLANGE_OUT / 2]} castShadow>
-        <boxGeometry args={[W - 0.004, FLANGE_T, FLANGE_OUT]} />
-        <meshPhysicalMaterial color={golaHex} roughness={0.25} metalness={0.7} envMapIntensity={1.8} />
-      </mesh>
+      </ProfileBar>
     </group>
   )
 }
