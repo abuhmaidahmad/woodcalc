@@ -28,7 +28,7 @@ export default function PieceCutList({ pieces }) {
               style={{ borderBottom: '1px solid #F7F4F0', cursor: 'pointer', background: open[g.key] ? ACCENT + '0D' : '#fff' }}
               title={open[g.key] ? t('pieceCutList.hideIds') : t('pieceCutList.showIds')}>
               <td style={{ ...cell, width: 16, color: '#888' }}>{open[g.key] ? '▾' : '▸'}</td>
-              <td style={cell}>{g.label}</td>
+              <td style={cell}>{g.label}{g.irregular && <span title={t('pieceCutList.shapedHint')} style={{ marginInlineStart: 8, fontSize: 10, fontWeight: 700, color: '#8a5a12', background: '#fbf3e6', borderRadius: 4, padding: '1px 6px' }}>{t('pieceCutList.shaped')}</span>}</td>
               <td style={{ ...cell, fontFamily: 'monospace' }}>{g.length} × {g.width} × {g.thickness}</td>
               <td style={{ ...cell, color: '#666' }}>{g.sku || g.materialName}</td>
               <td style={{ ...cell, fontWeight: 700, color: ACCENT }}>{g.quantity}</td>

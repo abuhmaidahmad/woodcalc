@@ -286,7 +286,7 @@ def optimize_job(job_id):
 
     flat_parts = []
     for cp in job.parts.all():
-        effective_grain_locked = cp.grain_locked and grain_dir != 'none'
+        effective_grain_locked = cp.irregular or (cp.grain_locked and grain_dir != 'none')
         for _ in range(cp.quantity):
             flat_parts.append(Part(id=cp.id, width=cp.width, height=cp.height,
                                     grain_locked=effective_grain_locked, label=cp.label))

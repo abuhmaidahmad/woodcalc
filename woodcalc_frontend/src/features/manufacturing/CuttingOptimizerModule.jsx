@@ -35,7 +35,7 @@ export function piecesToGroups(pieces, group) {
     }
     groups.get(groupKey).parts.push({
       label: p.label, width: String(p.length), height: String(p.width), quantity: 1, grain_locked: p.grainLocked,
-      piece_id: p.id, cabinet: p.cabinet, edge_banding: p.edgeBanding,
+      piece_id: p.id, cabinet: p.cabinet, edge_banding: p.edgeBanding, ...(p.irregular ? { irregular: true } : {}),
     })
   })
   return Array.from(groups.values()).map(g => newGroup(g))
@@ -49,9 +49,9 @@ export function partRows(parts) {
   const byKey = new Map()
   parts.forEach((p, idx) => {
     if (!p.piece_id) { rows.push({ type: 'manual', part: p, idx }); return }
-    const key = `${p.label}|${p.width}|${p.height}|${p.grain_locked}`
+    const key = `${p.label}|${p.width}|${p.height}|${p.grain_locked}${p.irregular ? '|shaped' : ''}`
     if (!byKey.has(key)) {
-      const row = { type: 'pieces', key, label: p.label, width: p.width, height: p.height, grain_locked: p.grain_locked, ids: [], idxs: [] }
+      const row = { type: 'pieces', key, label: p.label, width: p.width, height: p.height, grain_locked: p.grain_locked, ids: [], idxs: [], ...(p.irregular ? { irregular: true } : {}) }
       byKey.set(key, row)
       rows.push(row)
     }
@@ -552,7 +552,9 @@ function CuttingOptimizerModule() {
               <span style={{ ...inputStyle, border: '1px solid #eee' }}>{row.width}</span>
               <span style={{ ...inputStyle, border: '1px solid #eee' }}>{row.height}</span>
               <span style={{ ...inputStyle, border: '1px solid #eee', fontWeight: 600 }}>{row.ids.length}</span>
-              {boardHasNoGrain ? (
+              {row.irregular ? (
+                <span style={{ fontSize: 13, color: '#8a5a12', fontWeight: 600 }} title={t('cuttingOptimizer.shapedHint')}>{t('cuttingOptimizer.shaped')}</span>
+              ) : boardHasNoGrain ? (
                 <span style={{ fontSize: 13, color: '#aaa' }}>{t('cuttingOptimizer.freeToRotate')}</span>
               ) : (
                 <span style={{ fontSize: 13, color: '#555' }}>{row.grain_locked ? t('cuttingOptimizer.grainLocked') : ''}</span>

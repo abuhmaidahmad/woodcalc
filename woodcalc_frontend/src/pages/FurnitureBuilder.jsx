@@ -16,7 +16,17 @@ import { parallelPartEdges } from '../features/furniture/snapping'
 import { snapPlacement, snapRotation } from '../features/furniture/placement'
 import { materialPatch, outlinePatch } from '../features/furniture/builderOps'
 import { button, card, danger, heading, primary } from '../features/furniture/ui'
+import FurnitureCutList from '../features/furniture/FurnitureCutList'
+import { customDesignPieces } from '../features/furniture/furniturePieces'
+import { useCncSettings, useFurnitureProduction } from '../features/furniture/useFurnitureProduction'
+import { designZip, downloadFile, pieceDxfFile } from '../features/furniture/designExport'
 
+const LOCK_KEYS = {
+  confirmLockPrompt: 'furnitureBuilder.confirmLockPrompt',
+  variantConfirmPrompt: 'furnitureBuilder.variantConfirmPrompt',
+  unlockPrompt: 'furnitureBuilder.unlockPrompt',
+  sendNewRevisionNotice: 'furnitureBuilder.sendNewRevisionNotice',
+}
 const barButton = { padding: '6px 12px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)', color: '#ccc', borderRadius: 6, cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap' }
 
 export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onBack, shareToken, shareBusy, shareMsg, onShare, onRevokeShare }) {
@@ -32,6 +42,26 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
   const [snap, setSnap] = useState(true)
   const [fitKey, setFitKey] = useState(0)
   const narrow = useNarrow()
+  const { trimAllowance, dxfMode } = useCncSettings()
+  const production = useFurnitureProduction({ roomId, room, t, flush: store.flush })
+  const pieces = useMemo(
+    () => customDesignPieces(null, { room_number: room?.room_number, custom_designs: store.designs }, { trimAllowance }),
+    [room?.room_number, store.designs, trimAllowance],
+  )
+  const excludedCount = useMemo(
+    () => store.designs.reduce((n, d) => n + (d.parts || []).filter((p) => p.excluded_from_bom).length, 0),
+    [store.designs],
+  )
+
+  const downloadPieceDxf = (piece) => {
+    const file = pieceDxfFile(piece, { mode: dxfMode })
+    downloadFile(file.data, file.name, 'application/dxf')
+  }
+
+  const downloadDesignDxf = (badge) => {
+    const zip = designZip(pieces.filter((p) => p.badge === badge), { mode: dxfMode })
+    downloadFile(zip.bytes, zip.name, 'application/zip')
+  }
 
   const design = store.active
   const parts = useMemo(() => design?.parts || [], [design])
@@ -111,8 +141,9 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
           {statusText && (
             <span role={store.status.error ? 'alert' : 'status'} style={{ fontSize: 12, color: store.status.error ? '#ff8a7a' : '#aaa' }}>{statusText}</span>
           )}
-          <WardrobeRoomBar roomId={roomId} lock={lock} onRoomAction={onRoomAction} onSave={() => store.flush()}
+          <WardrobeRoomBar lockKeys={LOCK_KEYS} lockedTipKey="furnitureBuilder.lockedTip" roomId={roomId} lock={lock} onRoomAction={onRoomAction} onSave={() => store.flush()}
             saving={store.status.saving} savedMsg={store.status.saved ? t('furnitureBuilder.saved') : null} canSave
+            onSend={() => production.send(pieces)} sending={production.sending} sentMsg={production.sentMsg}
             shareToken={shareToken} shareBusy={shareBusy} shareMsg={shareMsg} onShare={onShare} onRevokeShare={onRevokeShare} />
         </div>
       </div>
@@ -158,11 +189,14 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
           </aside>
 
           <main style={{ flex: '1000 1 560px', minWidth: 0 }}>
-            <div style={{ display: 'flex', gap: 8, marginBottom: 10, maxWidth: 420 }}>
+            <div style={{ marginBottom: 10, maxWidth: 460 }}>
               <Segmented value={view} onChange={setView}
-                options={[['3d', t('furnitureBuilder.view3d')], ['outline', t('furnitureBuilder.viewOutline')]]} />
+                options={[['3d', t('furnitureBuilder.view3d')], ['outline', t('furnitureBuilder.viewOutline')], ['cutlist', t('furnitureBuilder.viewCutList')]]} />
             </div>
-            {view === '3d' ? (
+            {view === 'cutlist' ? (
+              <FurnitureCutList pieces={pieces} trimAllowance={trimAllowance} excludedCount={excludedCount}
+                dxfMode={dxfMode} onPieceDxf={downloadPieceDxf} onDesignDxf={downloadDesignDxf} />
+            ) : view === '3d' ? (
               <>
                 <div style={{ height: '62vh', minHeight: 360, borderRadius: 10, overflow: 'hidden', border: '1px solid #ece5da' }}>
                   <DesignScene parts={parts} textureMap={textureMap} selectedId={selectedId} onSelect={setSelectedId}
