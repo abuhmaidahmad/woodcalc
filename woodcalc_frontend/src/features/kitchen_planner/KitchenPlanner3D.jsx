@@ -3910,6 +3910,23 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
   }
   const userQuality = useRef(storedQuality())
   const [quality, setQualityState] = useState(() => userQuality.current || defaultQuality())
+  const wrapRef = useRef(null)
+  const [fitH, setFitH] = useState(null)
+  useEffect(() => {
+    if (!active) return undefined
+    const fit = () => {
+      const el = wrapRef.current
+      if (!el) return
+      const top = el.getBoundingClientRect().top
+      if (top < 0 || top > window.innerHeight * 0.6) return
+      setFitH(Math.max(360, Math.round(window.innerHeight - top - 12)))
+    }
+    fit()
+    const t1 = setTimeout(fit, 120)
+    const t2 = setTimeout(fit, 600)
+    window.addEventListener('resize', fit)
+    return () => { clearTimeout(t1); clearTimeout(t2); window.removeEventListener('resize', fit) }
+  }, [active])
   const setQuality = useCallback((q) => {
     userQuality.current = q
     setQualityState(q)
@@ -3947,7 +3964,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
   ), [settledShadowFingerprint, cx, cz, maxX, minX, maxZ, minZ])
 
   return (
-    <div style={{width:'100%',height:'calc(100vh - 180px)',borderRadius:12,overflow:'hidden',border:'1px solid #ddd',position:'relative'}}>
+    <div ref={wrapRef} style={{width:'100%',height:fitH ? fitH + 'px' : 'calc(100vh - 180px)',borderRadius:12,overflow:'hidden',border:'1px solid #ddd',position:'relative'}}>
       {contextLost && (
         <div style={{position:'absolute',inset:0,zIndex:1,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:8,background:'#ddd9d3',textAlign:'center',padding:24,fontFamily:'Inter, sans-serif'}}>
           <div style={{fontWeight:700,color:'#1A1A1A'}}>{t('kitchenPlannerModule.view3dFailed')}</div>
