@@ -38,6 +38,7 @@ export default function OutlineEditor({ value, onChange, partEdges = [], readOnl
   const wrapRef = useRef(null)
   const [size, setSize] = useState({ width: 800, height })
   const [view, setView] = useState(null)
+  const userViewRef = useRef(false)
   const [selection, setSelection] = useState(null)
   const [snap, setSnap] = useState({ enabled: true, grid: 10 })
   const [snapMark, setSnapMark] = useState(null)
@@ -68,6 +69,15 @@ export default function OutlineEditor({ value, onChange, partEdges = [], readOnl
   }, [editor.source, size.width, size.height])
 
   useEffect(() => { if (!view) fit() }, [view, fit])
+
+  const fitRef = useRef(fit)
+  fitRef.current = fit
+  useEffect(() => { if (!userViewRef.current) fitRef.current() }, [size.width, size.height])
+
+  const refit = useCallback(() => {
+    userViewRef.current = false
+    fit()
+  }, [fit])
 
   const v = useMemo(() => view || { scale: 0.5, ox: 60, oy: height - 60 }, [view, height])
   const mm = (px) => px / v.scale
@@ -153,11 +163,13 @@ export default function OutlineEditor({ value, onChange, partEdges = [], readOnl
       const d = Math.hypot(a[0] - b[0], a[1] - b[1])
       const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]
       const z = zoomAt(g.view, g.mid, d / (g.dist || 1))
+      userViewRef.current = true
       setView({ ...z, ox: z.ox + mid[0] - g.mid[0], oy: z.oy + mid[1] - g.mid[1] })
       return
     }
     if (g.type === 'pan') {
       g.moved = g.moved || Math.hypot(p[0] - g.start[0], p[1] - g.start[1]) > 4
+      if (g.moved) userViewRef.current = true
       setView({ ...g.view, ox: g.view.ox + p[0] - g.start[0], oy: g.view.oy + p[1] - g.start[1] })
       return
     }
@@ -202,6 +214,7 @@ export default function OutlineEditor({ value, onChange, partEdges = [], readOnl
     e.preventDefault()
     const svg = svgRef.current
     if (!svg) return
+    userViewRef.current = true
     setView((cur) => zoomAt(cur || v, svgPoint(svg, e), Math.exp(-e.deltaY * 0.0015)))
   }, [v])
 
@@ -356,7 +369,7 @@ export default function OutlineEditor({ value, onChange, partEdges = [], readOnl
         </svg>
       </div>
       <OutlinePanel editor={editor} selection={sel} setSelection={setSelection} snap={snap} setSnap={setSnap}
-        onFit={fit} onAddHole={addHoleAtCenter} readOnly={readOnly} />
+        onFit={refit} onAddHole={addHoleAtCenter} readOnly={readOnly} />
     </div>
   )
 }

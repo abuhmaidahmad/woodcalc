@@ -47,7 +47,7 @@ export default function DesignScene({
       <Canvas shadows camera={{ position: [1.6, 1.2, 2.4], fov: 40, near: 0.01, far: 100 }} onPointerMissed={handleMissed}>
         <color attach="background" args={['#f4f1ec']} />
         <ambientLight intensity={0.55} />
-        <directionalLight position={[3, 5, 4]} intensity={1.1} castShadow shadow-mapSize={[2048, 2048]} />
+        <directionalLight position={[3, 5, 4]} intensity={1.1} castShadow shadow-mapSize={[2048, 2048]} shadow-bias={-0.0004} shadow-normalBias={0.02} />
         <directionalLight position={[-4, 3, -2]} intensity={0.35} />
         <Bounds fit clip observe margin={1.3}>
           <FitOnChange trigger={`${parts.length}:${fitKey}`} />

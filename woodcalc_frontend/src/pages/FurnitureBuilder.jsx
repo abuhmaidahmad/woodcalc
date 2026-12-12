@@ -11,6 +11,7 @@ import { AddPartCard, PartCard, PartsList, PlacementCard, TextField } from '../f
 import { Segmented } from '../features/furniture/OutlinePanel'
 import { boardMaterials } from '../features/furniture/designApi'
 import { useFurnitureDesign } from '../features/furniture/useFurnitureDesign'
+import { useNarrow } from '../features/furniture/useNarrow'
 import { parallelPartEdges } from '../features/furniture/snapping'
 import { snapPlacement, snapRotation } from '../features/furniture/placement'
 import { materialPatch, outlinePatch } from '../features/furniture/builderOps'
@@ -30,6 +31,7 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
   const [gizmo, setGizmo] = useState('translate')
   const [snap, setSnap] = useState(true)
   const [fitKey, setFitKey] = useState(0)
+  const narrow = useNarrow()
 
   const design = store.active
   const parts = useMemo(() => design?.parts || [], [design])
@@ -95,7 +97,7 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
 
   const statusText = store.status.error
     ? store.status.error
-    : store.status.saving ? t('furnitureBuilder.saving') : store.status.saved ? t('furnitureBuilder.saved') : ''
+    : store.status.saving ? t('furnitureBuilder.saving') : ''
 
   return (
     <div dir={language === 'ar' ? 'rtl' : 'ltr'} style={{ minHeight: '100vh', background: '#f4f1ec', fontFamily: 'Inter, sans-serif' }}>
@@ -128,7 +130,9 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
         </div>
       ) : (
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, padding: 14, alignItems: 'flex-start' }}>
-          <aside style={{ flex: '1 1 300px', maxWidth: 420, minWidth: 0 }}>
+          <aside style={narrow
+            ? { flex: '1 1 100%', order: 2, display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 10, alignItems: 'start' }
+            : { flex: '0 1 320px', minWidth: 280 }}>
             <div style={card}>
               <h4 style={heading}>{t('furnitureBuilder.design')}</h4>
               {store.designs.length > 1 && (
