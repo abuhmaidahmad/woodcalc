@@ -202,10 +202,11 @@ export function workOrderPieces(workOrder, room, { drawerSystems = [] } = {}) {
 export function groupPieces(pieces) {
   const groups = new Map();
   pieces.forEach(p => {
-    const key = [p.label, p.length, p.width, p.thickness, p.kind, p.sku || p.materialName, p.grainLocked].join('|');
+    const key = [p.label, p.length, p.width, p.thickness, p.kind, p.sku || p.materialName, p.grainLocked].join('|') + (p.irregular ? '|shaped' : '');
     if (!groups.has(key)) {
       groups.set(key, { key, label: p.label, name: p.name, length: p.length, width: p.width, thickness: p.thickness,
-        kind: p.kind, sku: p.sku, materialName: p.materialName, grainLocked: p.grainLocked, quantity: 0, ids: [] });
+        kind: p.kind, sku: p.sku, materialName: p.materialName, grainLocked: p.grainLocked, quantity: 0, ids: [],
+        ...(p.irregular ? { irregular: true } : {}) });
     }
     const g = groups.get(key);
     g.quantity += 1;

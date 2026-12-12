@@ -1,0 +1,356 @@
+{
+  "name": "Bunk bed headboard",
+  "design_name": "Bunk bed",
+  "part": {
+    "label": "Headboard",
+    "part_role": "panel",
+    "thickness": 18,
+    "grain_direction": "height",
+    "material_sku": "OAK18",
+    "material_name": "Oak 18"
+  },
+  "trim_allowance_mm": 3,
+  "source": {
+    "contour": [
+      {
+        "type": "line",
+        "to": [
+          1200,
+          0
+        ]
+      },
+      {
+        "type": "line",
+        "to": [
+          1200,
+          650
+        ]
+      },
+      {
+        "type": "arc",
+        "to": [
+          0,
+          650
+        ],
+        "center": [
+          600,
+          2090
+        ],
+        "clockwise": true
+      },
+      {
+        "type": "line",
+        "to": [
+          0,
+          0
+        ]
+      }
+    ],
+    "corner_treatments": [
+      {
+        "vertex": 0,
+        "type": "round",
+        "size": 40
+      },
+      {
+        "vertex": 1,
+        "type": "round",
+        "size": 40
+      },
+      {
+        "vertex": 2,
+        "type": "round",
+        "size": 40
+      },
+      {
+        "vertex": 3,
+        "type": "round",
+        "size": 40
+      }
+    ],
+    "holes": [
+      {
+        "type": "slot",
+        "cx": 150,
+        "cy": 500,
+        "length": 120,
+        "width": 30
+      },
+      {
+        "type": "slot",
+        "cx": 1050,
+        "cy": 500,
+        "length": 120,
+        "width": 30
+      }
+    ]
+  },
+  "outline": {
+    "version": 1,
+    "contour": [
+      {
+        "type": "arc",
+        "to": [
+          40.0,
+          0.0
+        ],
+        "center": [
+          40.0,
+          40.0
+        ],
+        "clockwise": false
+      },
+      {
+        "type": "line",
+        "to": [
+          1160.0,
+          0.0
+        ]
+      },
+      {
+        "type": "arc",
+        "to": [
+          1200.0,
+          40.0
+        ],
+        "center": [
+          1160.0,
+          40.0
+        ],
+        "clockwise": false
+      },
+      {
+        "type": "line",
+        "to": [
+          1200.0,
+          591.2
+        ]
+      },
+      {
+        "type": "arc",
+        "to": [
+          1146.0,
+          628.67
+        ],
+        "center": [
+          1160.0,
+          591.2
+        ],
+        "clockwise": false
+      },
+      {
+        "type": "arc",
+        "to": [
+          54.0,
+          628.67
+        ],
+        "center": [
+          600.0,
+          2090.0
+        ],
+        "clockwise": true
+      },
+      {
+        "type": "arc",
+        "to": [
+          0.0,
+          591.2
+        ],
+        "center": [
+          40.0,
+          591.2
+        ],
+        "clockwise": false
+      },
+      {
+        "type": "line",
+        "to": [
+          0.0,
+          40.0
+        ]
+      }
+    ],
+    "holes": [
+      [
+        {
+          "type": "arc",
+          "to": [
+            105.0,
+            515.0
+          ],
+          "center": [
+            105.0,
+            500.0
+          ],
+          "clockwise": true
+        },
+        {
+          "type": "line",
+          "to": [
+            195.0,
+            515.0
+          ]
+        },
+        {
+          "type": "arc",
+          "to": [
+            195.0,
+            485.0
+          ],
+          "center": [
+            195.0,
+            500.0
+          ],
+          "clockwise": true
+        },
+        {
+          "type": "line",
+          "to": [
+            105.0,
+            485.0
+          ]
+        }
+      ],
+      [
+        {
+          "type": "arc",
+          "to": [
+            1005.0,
+            515.0
+          ],
+          "center": [
+            1005.0,
+            500.0
+          ],
+          "clockwise": true
+        },
+        {
+          "type": "line",
+          "to": [
+            1095.0,
+            515.0
+          ]
+        },
+        {
+          "type": "arc",
+          "to": [
+            1095.0,
+            485.0
+          ],
+          "center": [
+            1095.0,
+            500.0
+          ],
+          "clockwise": true
+        },
+        {
+          "type": "line",
+          "to": [
+            1005.0,
+            485.0
+          ]
+        }
+      ]
+    ]
+  },
+  "expected": {
+    "size": {
+      "width": 1200,
+      "height": 631.2,
+      "thickness": 18
+    },
+    "geometry": {
+      "area_mm2": 674167.67,
+      "holes_area_mm2": 6813.72,
+      "perimeter_mm": 3617.95,
+      "holes_perimeter_mm": 548.5,
+      "hole_count": 2,
+      "edge_types": [
+        "arc",
+        "line",
+        "arc",
+        "line",
+        "arc",
+        "arc",
+        "arc",
+        "line"
+      ]
+    },
+    "mesh": {
+      "size_mm": [
+        1200,
+        631.2,
+        18
+      ],
+      "holes": 2
+    },
+    "cut_row": {
+      "code": "PN1",
+      "length": 637.2,
+      "width": 1206,
+      "thickness": 18,
+      "finished_width": 1200,
+      "finished_height": 631.2,
+      "irregular": true,
+      "grain_locked": true
+    },
+    "dxf": {
+      "layers": [
+        "OUTLINE",
+        "HOLES"
+      ],
+      "ext_min": [
+        3,
+        3,
+        0
+      ],
+      "ext_max": [
+        634.2,
+        1203,
+        18
+      ],
+      "entities": {
+        "OUTLINE": {
+          "LINE": 3,
+          "ARC": 5
+        },
+        "HOLES": {
+          "LINE": 4,
+          "ARC": 4
+        }
+      },
+      "arc_radii": {
+        "OUTLINE": [
+          40,
+          40,
+          40,
+          40,
+          1560
+        ],
+        "HOLES": [
+          15,
+          15,
+          15,
+          15
+        ]
+      },
+      "polyline_loops": [
+        {
+          "layer": "OUTLINE",
+          "vertices": 8,
+          "bulges": 5
+        },
+        {
+          "layer": "HOLES",
+          "vertices": 4,
+          "bulges": 2
+        },
+        {
+          "layer": "HOLES",
+          "vertices": 4,
+          "bulges": 2
+        }
+      ]
+    }
+  }
+}

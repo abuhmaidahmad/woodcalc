@@ -7,6 +7,8 @@
 import { roomPieces } from '../../rooms/roomPieces';
 import { partToDxf } from './dxf';
 import { makeZip } from './zip';
+import { pieceOutlineDxf } from '../../furniture/outlineDxf';
+import { getDxfOutlineMode } from '../../../api/companySettings';
 
 const csvCell = (v) => {
   const s = String(v ?? '');
@@ -23,7 +25,8 @@ export function partsCsv(pieces) {
   return '﻿' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 
-export function pieceDxf(p) {
+export function pieceDxf(p, { dxfMode } = {}) {
+  if (p.outline) return pieceOutlineDxf(p, { mode: dxfMode ?? getDxfOutlineMode() });
   const part = p.part || { length: p.length, width: p.width, thickness: p.thickness, visibleFace: 'TOP', machining_ops: [] };
   return partToDxf({ ...part, id: p.id });
 }
@@ -33,7 +36,7 @@ export function cncExport(workOrder, room, options = {}) {
   const pieces = roomPieces(workOrder, room, options);
   const errors = pieces.flatMap(p => p.errors.map(message => ({ id: p.id, message })));
   const files = [
-    ...pieces.map(p => ({ name: `${p.id}.dxf`, data: pieceDxf(p) })),
+    ...pieces.map(p => ({ name: `${p.id}.dxf`, data: pieceDxf(p, options) })),
     { name: 'parts.csv', data: partsCsv(pieces) },
   ];
   return { pieces, errors, files };

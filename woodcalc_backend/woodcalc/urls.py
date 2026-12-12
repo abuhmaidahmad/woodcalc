@@ -21,4 +21,5 @@ urlpatterns = [
     path('api/feedback/', include('feedback.urls')),
     path('api/platform-admin/', include('platform_admin.urls')),
     path('api/field-ops/', include('field_ops.urls')),
+    path('api/furniture/', include('furniture.urls')),
 ] + static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)

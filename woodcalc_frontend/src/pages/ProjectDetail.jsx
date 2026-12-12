@@ -31,11 +31,11 @@ const CHEQUE_STATUS_KEYS = {
 
 const ROOM_ICONS = {
   kitchen: '🍳', bathroom: '🚿', bedroom: '🛏', living: '🛋',
-  office: '💼', laundry: '👕', wardrobe: '🚪', closet: '👔', other: '📦',
+  office: '💼', laundry: '👕', wardrobe: '🚪', closet: '👔', furniture: '🪑', other: '📦',
 }
 const ROOM_TYPE_KEYS = {
   kitchen: 'projectDetail.roomKitchen', bathroom: 'projectDetail.roomBathroom', bedroom: 'projectDetail.roomBedroom',
-  living: 'projectDetail.roomLiving', office: 'projectDetail.roomOffice', laundry: 'projectDetail.roomLaundry', wardrobe: 'projectDetail.roomWardrobe', closet: 'projectDetail.roomCloset', other: 'projectDetail.roomOther',
+  living: 'projectDetail.roomLiving', office: 'projectDetail.roomOffice', laundry: 'projectDetail.roomLaundry', wardrobe: 'projectDetail.roomWardrobe', closet: 'projectDetail.roomCloset', furniture: 'projectDetail.roomFurniture', other: 'projectDetail.roomOther',
 }
 
 export default function ProjectDetail() {
@@ -61,6 +61,7 @@ export default function ProjectDetail() {
   const [showAddRoom, setShowAddRoom] = useState(false)
   const [form, setForm] = useState({ name: '', room_type: 'kitchen', notes: '' })
   const [saving, setSaving] = useState(false)
+  const [roomError, setRoomError] = useState(null)
   const [activeTab, setActiveTab] = useState('rooms')
   const [editingProjectName, setEditingProjectName] = useState(false)
   const [projectNameDraft, setProjectNameDraft] = useState('')
@@ -89,17 +90,23 @@ export default function ProjectDetail() {
   const saveRoom = async () => {
     if (!form.name.trim()) return
     setSaving(true)
+    setRoomError(null)
     try {
       const res = await authFetch(API + '/api/crm/rooms/', { method: 'POST',
         body: JSON.stringify({ ...form, project: id }),
       })
       if (res.ok) {
-        const room = await res.json()
         setForm({ name: '', room_type: 'kitchen', notes: '' })
         setShowAddRoom(false)
         fetchData()
+      } else {
+        const data = await res.json().catch(() => null)
+        const first = data && Object.values(data).flat()[0]
+        setRoomError(typeof first === 'string' ? first : t('projectDetail.roomCreateFailed'))
       }
-    } catch {}
+    } catch {
+      setRoomError(t('projectDetail.roomCreateFailed'))
+    }
     setSaving(false)
   }
 
@@ -553,7 +560,7 @@ export default function ProjectDetail() {
             <div style={{ marginBottom: 12 }}>
               <div style={{ fontSize: 11, color: '#666', marginBottom: 4, fontWeight: 500 }}>{t('projectDetail.roomType')}</div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 6 }}>
-                {[['kitchen','🍳'],['bathroom','🚿'],['bedroom','🛏'],['living','🛋'],['office','💼'],['laundry','👕'],['wardrobe','🚪'],['closet','👔'],['other','📦']].map(([type, icon]) => (
+                {[['kitchen','🍳'],['bathroom','🚿'],['bedroom','🛏'],['living','🛋'],['office','💼'],['laundry','👕'],['wardrobe','🚪'],['closet','👔'],['furniture','🪑'],['other','📦']].map(([type, icon]) => (
                   <div key={type} onClick={() => setForm(f => ({ ...f, room_type: type }))}
                     style={{ padding: '8px 4px', border: `1.5px solid ${form.room_type === type ? ACCENT : '#E0DAD4'}`, borderRadius: 7, cursor: 'pointer', textAlign: 'center', background: form.room_type === type ? ACCENT + '12' : '#FAFAFA' }}>
                     <div style={{ fontSize: 16 }}>{icon}</div>
@@ -567,8 +574,9 @@ export default function ProjectDetail() {
               <input value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))}
                 style={{ width: '100%', padding: '8px 10px', border: '1.5px solid #E0DAD4', borderRadius: 7, fontSize: 12, outline: 'none', boxSizing: 'border-box', color: DARK }} />
             </div>
+            {roomError && <div role="alert" style={{ marginTop: 12, color: '#C0392B', fontSize: 12 }}>{roomError}</div>}
             <div style={{ display: 'flex', gap: 10, marginTop: 20 }}>
-              <button onClick={() => setShowAddRoom(false)}
+              <button onClick={() => { setShowAddRoom(false); setRoomError(null) }}
                 style={{ flex: 1, padding: '10px', background: '#F7F4F0', border: '1.5px solid #E0DAD4', borderRadius: 8, cursor: 'pointer', fontSize: 13, color: '#666' }}>
                 {t('projectDetail.cancel')}
               </button>

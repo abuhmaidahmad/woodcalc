@@ -12,11 +12,11 @@ const LOCK_KEYS = {
 }
 const bar = { padding: '6px 12px', background: 'rgba(255,255,255,0.08)', border: '1px solid rgba(255,255,255,0.15)', color: '#ccc', borderRadius: 6, cursor: 'pointer', fontSize: 12, whiteSpace: 'nowrap' }
 
-export default function WardrobeRoomBar({ roomId, lock, onRoomAction, onSave, saving, savedMsg, canSave, onSend, sending, sentMsg, shareToken, shareBusy, shareMsg, onShare, onRevokeShare }) {
+export default function WardrobeRoomBar({ lockKeys = LOCK_KEYS, lockedTipKey = 'wardrobe.room.lockedTip', roomId, lock, onRoomAction, onSave, saving, savedMsg, canSave, onSend, sending, sentMsg, shareToken, shareBusy, shareMsg, onShare, onRevokeShare }) {
   const { t } = useTranslation()
   const [showHistory, setShowHistory] = useState(false)
   const st = roomLockState(lock)
-  const actions = useRoomLockActions({ roomId, lock, onRoomAction, save: onSave, keys: LOCK_KEYS })
+  const actions = useRoomLockActions({ roomId, lock, onRoomAction, save: onSave, keys: lockKeys })
   const accent = { ...bar, color: ACCENT, borderColor: ACCENT }
   return (
     <>
@@ -53,7 +53,7 @@ export default function WardrobeRoomBar({ roomId, lock, onRoomAction, onSave, sa
       )}
       {st.canSeeHistory && <button onClick={() => setShowHistory(true)} style={bar}>{t('roomHistory.open')}</button>}
       {st.locked ? (
-        <span title={t('wardrobe.room.lockedTip')} style={{ ...bar, cursor: 'default', color: lock.revisionStatus === 'approved' ? '#2AC87A' : '#888', borderColor: lock.revisionStatus === 'approved' ? '#2AC87A' : '#888' }}>
+        <span title={t(lockedTipKey)} style={{ ...bar, cursor: 'default', color: lock.revisionStatus === 'approved' ? '#2AC87A' : '#888', borderColor: lock.revisionStatus === 'approved' ? '#2AC87A' : '#888' }}>
           {t(`kitchenPlannerModule.badge_${lock.revisionStatus}`, { rev: lock.revisionNumber })}
         </span>
       ) : st.auditor ? (

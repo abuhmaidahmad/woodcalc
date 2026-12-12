@@ -66,10 +66,16 @@ class SourceRoomFieldsMixin(serializers.Serializer):
 
 
 class RoomSerializer(SourceRoomFieldsMixin, serializers.ModelSerializer):
+    custom_designs = serializers.SerializerMethodField()
+
     class Meta:
         model = Room
         fields = '__all__'
         read_only_fields = ROOM_LOCK_FIELDS
+
+    def get_custom_designs(self, obj):
+        from furniture.serializers import BomDesignSerializer
+        return BomDesignSerializer(obj.custom_designs.all(), many=True).data
 
 
 class RoomLiteSerializer(SourceRoomFieldsMixin, serializers.ModelSerializer):

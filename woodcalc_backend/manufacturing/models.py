@@ -139,6 +139,7 @@ class CuttingPart(models.Model):
     height = models.DecimalField(max_digits=8, decimal_places=2)
     quantity = models.PositiveIntegerField(default=1)
     grain_locked = models.BooleanField(default=True)
+    irregular = models.BooleanField(default=False)
     # A part loaded from a work order's room is one physical piece (quantity 1)
     # with its own ID, <WO>-R<room #>-<badge>-<code> (machining/pieces.js), so
     # the layout, labels and CNC files can all say which piece goes where.

@@ -96,6 +96,7 @@ class Room(models.Model):
         ('laundry', 'Laundry'),
         ('wardrobe', 'Wardrobe'),
         ('closet', 'Walk-in closet'),
+        ('furniture', 'Custom furniture'),
         ('other', 'Other'),
     ]
     project = models.ForeignKey(Project, on_delete=models.CASCADE, related_name='rooms')
