@@ -105,6 +105,7 @@ Acceptance:
 - SVG import: import vector artwork (logo, Islamic geometric pattern), scale it, and assign it as engraving, pocket or through-cut. Validate and simplify paths to lines and arcs, report unsupported elements.
 - Text engraving with selectable font, size and depth.
 - 3D preview of machining: render grooves and pockets by cutting geometry from the part (or a normal/height map for performance), with a Low/High quality switch.
+- V-groove tool: V angle, depth and bit name; the cut width follows from angle and depth. Groove spacing (for example 30 mm) is a first-class input for arrays, and spacing along a curve is measured along the arc.
 - DXF layers per operation: `GROOVE_<depth>`, `POCKET_<depth>`, `ENGRAVE_<depth>`, `DRILL_<diameter>`. A side table lists each layer's depth and tool diameter.
 
 Acceptance:
@@ -243,17 +244,62 @@ This module supersedes Phase 4 and should be built right after Phase 1, because 
 ### 3D
 - Real profile geometry on door edges and panel bevels, with a lower-detail version for distant doors.
 
+## Module D: Decorative surfaces (wall cladding, fluted bands, V-groove panels)
+
+Common work in this market (hotel-style bedroom walls, TV walls, closet fronts). Built on Phase 3 grooves, so it comes right after it.
+
+### Wall cladding unit (`CladdingUnit`)
+- Inputs: overall width, height, thickness, material; panel layout as repeating widths (for example 120, 60, 200 mm) or a count with equal widths; gap width and gap treatment (open shadow gap, dark insert, or V-groove on a single sheet).
+- Two build modes: separate strips (each strip is a part in the cut list) or one sheet with grooves (one part plus groove features). The user picks per unit.
+- V-groove option: groove spacing (for example 30 mm), V angle (60, 90, 120), depth, bit name; grooves run vertical, horizontal or along the curve.
+- Curve option: the unit follows an arc. The user enters arc depth (sagitta) or radius, and the other is shown. Strips are cut as shaped parts or the sheet is cut as one shaped part with grooves following the arc offset.
+- Fluted band: flutes at a set pitch and width with a rounded profile, optional LED strip channel behind (links to Module B lighting).
+- Trim: top and bottom rails, side returns, corner wrap pieces.
+
+### Rules
+- Spacing and gap inputs validated against the bit width and the sheet size; warn when a strip is narrower than the minimum workable width.
+- BOM: strips or sheet area, groove linear meters per bit, LED strip length, trim by linear meter.
+- Costing: board cost, machining time by groove length per bit, finish per area.
+
+### Output for client and shop
+- Client: 3D render with real material textures, LED glow, and a one-page PDF.
+- Shop: DXF with one layer per tool, outline cut, pocket or hole cut, and V-groove, each layer named with tool and depth, plus a side table of layer, tool and depth.
+
+Acceptance:
+- A 2400 x 2800 mm cladding unit with strips of mixed widths and 8 mm gaps exports the strips in the cut list and shows in 3D with the gaps.
+- A 1200 x 2400 mm sheet with V-grooves every 30 mm at 90 degrees and 3 mm depth exports a V-groove layer with the right line count and shows in 3D.
+- The same sheet with a 600 mm arc depth keeps equal groove spacing measured along the arc.
+
+## Module E: Kitchen and closet unit options (curved, floating, grooved)
+
+Curves, floating and grooves are options on the normal unit, not a separate tool, so price, cut list and BOM stay linked to the cabinet.
+
+- Customize this cabinet: select a standard unit in the kitchen or closet planner and open any of its panels in the outline editor. The unit keeps its link to the base cabinet type, and edited panels replace the standard ones in the cut list as shaped parts.
+- Floating (wall-hung): no plinth or legs, a hanging rail or brackets added, height from the floor set, optional LED strip underneath. BOM adds the rail and brackets.
+- Curved: arc or rounded corner on a side, end or front panel, with doors and drawer fronts following the curve. Shaped parts go to the DXF.
+- Grooved or fluted fronts and end panels: V-groove or flute array with a pitch value (for example 30 mm), exported as groove layers.
+- Presets: rounded end unit, floating vanity, fluted island side, grooved wardrobe door.
+- A closet door or front can take the same wall cladding or flute pattern.
+
+Acceptance:
+- A base unit customized with a rounded end panel and grooved drawer fronts shows in the kitchen 3D, appears in the cut list as shaped parts, and exports the DXF layers, while the unit price still updates.
+
 ## Revised build order
 
-1. Furniture Builder Phase 1: shaped panels, outline editor, DXF.
-2. Module C: door styles (five-piece, raised, Shaker), painted and solid costing.
-3. Module A: model library with appliances, chairs, decor, surface snapping.
-4. Module B: ceiling, cove lighting, downlights, pendants.
-5. Furniture Builder Phase 2: free assembly, drawers, stairs, bunk bed template.
-6. Module C continued: mouldings, glass doors, face frame, hardware.
-7. Furniture Builder Phase 3: grooves, flutes, engraving, SVG import.
-8. Furniture Builder Phases 4 and 5: remaining profiles, curved panels, splines.
-9. Blender photo-render service.
+1. Furniture Builder Phase 1: shaped panels, outline editor, DXF. (Done and merged.)
+2. Phase 3 first part: grooves, V-grooves, flute arrays, per-tool DXF layers.
+3. Module D: wall cladding and fluted bands.
+4. Module E: customize this cabinet, then floating and curved presets, inside kitchens and closets.
+5. Module C: door styles (five-piece, raised, Shaker), painted and solid costing.
+6. Module A: model library with appliances, chairs, decor, surface snapping.
+7. Module B: ceiling, cove lighting, downlights, pendants.
+8. Furniture Builder Phase 2: free assembly, drawers, stairs, bunk bed template.
+9. Phase 3 remainder: engraving, pockets, SVG import.
+10. Module C continued: mouldings, glass doors, face frame, hardware.
+11. Phases 4 and 5: remaining profiles, curved panels, splines.
+12. Blender photo-render service.
+
+The 2020 `.kit` file import is dropped from the plan: the format is closed and only item names are readable, so it would not give usable sizes or positions.
 
 ## Non-goals (for now)
 
