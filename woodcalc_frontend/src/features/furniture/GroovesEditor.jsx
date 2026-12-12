@@ -365,7 +365,7 @@ export default function GroovesEditor({ part, onChange, readOnly = false, height
 
   return (
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'stretch' }} onKeyDown={onKeyDown}>
-      <div ref={wrapRef} style={{ flex: '1000 1 480px', minWidth: 280, position: 'relative' }}>
+      <div ref={wrapRef} style={{ flex: '1000 1 480px', minWidth: 280, position: 'sticky', top: 8, alignSelf: 'flex-start' }}>
         <svg ref={svgRef} width="100%" height={height} tabIndex={0}
           style={{ display: 'block', background: '#fbfaf7', border: '1px solid #e6dfd4', borderRadius: 10, touchAction: 'none', userSelect: 'none', outline: 'none' }}
           onPointerDown={onBackgroundDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}

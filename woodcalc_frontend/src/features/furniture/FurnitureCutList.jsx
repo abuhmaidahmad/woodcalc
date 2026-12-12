@@ -42,7 +42,7 @@ export default function FurnitureCutList({ pieces, trimAllowance = 0, excludedCo
           <table style={{ width: '100%', borderCollapse: 'collapse' }} data-testid="furniture-cut-list">
             <thead>
               <tr>
-                {['colPiece', 'colPart', 'colFinished', 'colCut', 'colMaterial', 'colGrain', 'colShape', ...(onPieceDxf ? ['colDxf'] : [])].map((k) => (
+                {['colPiece', 'colPart', 'colFinished', 'colCut', 'colMaterial', 'colGrain', 'colShape', 'colGrooves', ...(onPieceDxf ? ['colDxf'] : [])].map((k) => (
                   <th key={k} style={head}>{t(`furnitureBuilder.${k}`)}</th>
                 ))}
               </tr>
@@ -60,6 +60,12 @@ export default function FurnitureCutList({ pieces, trimAllowance = 0, excludedCo
                     {p.irregular
                       ? <span style={{ color: '#8a5a12', fontWeight: 700 }}>{t('furnitureBuilder.shapedNoRotate')}</span>
                       : <span style={{ color: '#8a7d6f' }}>{t('furnitureBuilder.rectangle')}</span>}
+                  </td>
+                  <td style={{ ...cell, fontFamily: 'monospace' }} data-grooves={p.grooveCount || 0}>
+                    {p.grooveCount
+                      ? t('furnitureBuilder.grooveCell', { count: p.grooveCount, length: p.grooveLength })
+                      : <span style={{ color: '#8a7d6f' }}>{t('furnitureBuilder.noGrooves')}</span>}
+                    {p.errors?.length > 0 && <div role="alert" style={{ fontFamily: 'inherit', fontSize: 11, color: '#c0392b', whiteSpace: 'normal', maxWidth: 260 }}>{p.errors[0]}</div>}
                   </td>
                   {onPieceDxf && (
                     <td style={{ ...cell, padding: '4px 12px' }}>

@@ -121,4 +121,24 @@ describe('FurnitureCutList', () => {
     expect(html).toContain('DXF (ZIP): Bunk bed')
     expect(html).toContain('DXF outlines: one closed polyline')
   })
+
+  it('shows the groove count and total groove length per part', () => {
+    const flutes = { id: 'a1', type: 'flute_array', profile: 'v', angle: 90, depth: 3, spacing: 30, direction: 'vertical' }
+    const grooved = { ...room, custom_designs: [{ ...room.custom_designs[1], parts: [part({ id: 5, label: 'Top', width: '1000.00', height: '500.00', outline: evaluate(rectangleSource(1000, 500)).outline, grain_direction: 'none', thickness: '25.00', features: [flutes] })] }] }
+    const pieces = customDesignPieces(null, grooved)
+    expect(pieces[0]).toMatchObject({ grooveCount: 33, grooveLength: 16500, errors: [] })
+    const html = renderToString(<LanguageProvider><FurnitureCutList pieces={[...pieces, ...customDesignPieces(null, room).slice(0, 1)]} /></LanguageProvider>).replace(/<!-- -->/g, '')
+    expect(html).toContain('<th')
+    expect(html).toContain('>Grooves</th>')
+    expect(html).toContain('data-grooves="33"')
+    expect(html).toContain('33 · 16500 mm')
+    expect(html).toContain('data-grooves="0"')
+  })
+
+  it('shows a groove problem on the part row', () => {
+    const bad = { id: 'a1', type: 'flute_array', profile: 'v', angle: 90, depth: 30, spacing: 30, direction: 'vertical' }
+    const pieces = customDesignPieces(null, { ...room, custom_designs: [{ id: 10, name: 'Bunk bed', parts: [part({ features: [bad] })] }] })
+    const html = renderToString(<LanguageProvider><FurnitureCutList pieces={pieces} /></LanguageProvider>).replace(/<!-- -->/g, '')
+    expect(html).toContain('Groove array 1: depth 30 mm must be less than the part thickness 18 mm.')
+  })
 })
