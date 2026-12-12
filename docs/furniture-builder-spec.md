@@ -325,6 +325,15 @@ Goal: a "Photo render" button that returns a ray-traced image for client proposa
 
 Blender is free and open source, with no subscription, and may be used commercially when called as a separate process. Use only free-license HDRIs and textures (Poly Haven is CC0).
 
+### Chosen direction: pay-per-use serverless GPU (option 3)
+- When the user presses Photo render, the planner scene is exported and sent as a job to a serverless GPU worker running Blender in a container (for example RunPod or Modal). The worker scales to zero when idle and is billed per second only while a job runs.
+- Indicative cost: GPU rates start around 0.58 USD per hour for a 16 GB card, so a 30 to 40 second render is about one cent of GPU time, plus start-up time, so a few cents per render at most. Image storage is a few dollars a month. Prices change, so check the provider's pricing page before building.
+- Cold start: the first render after idle takes longer and start-up time is billed. Use the provider's fast-start or cached-image features, and show a "starting" status in the UI.
+- Keep the provider behind a small interface so it can be swapped (RunPod, Modal, or a CPU server) without changing the planner.
+- Cheaper than a fixed 20 to 60 USD monthly CPU server up to a few hundred renders a month; above that, compare again using measured volume.
+- Cost control: renders included per plan, extra renders charged, a daily cap per company, and a queue with status.
+- Build steps: local spike on one real kitchen (measure render time on the owner's Mac), then container with Blender and assets, scene exporter, job queue and status, storage and proposal attachment, then billing limits.
+
 ### Design
 - Scene exporter from the planner (cabinets, materials with real sizes and finishes, library models, lights, LED strips) to a Blender job.
 - Job queue with status, so renders never block web requests; finished images stored as files and attached to the proposal.
