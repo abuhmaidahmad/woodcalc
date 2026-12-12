@@ -10,6 +10,7 @@ const ROOM_TYPE_LABELS = {
   bathroom: 'kitchenPlannerModule.roomTypeBathroom',
   wardrobe: 'kitchenPlannerModule.roomTypeWardrobe',
   bedroom: 'projectDetail.roomBedroom',
+  furniture: 'projectDetail.roomFurniture',
   other: 'kitchenPlannerModule.roomTypeOther',
 }
 

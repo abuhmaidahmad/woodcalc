@@ -58,6 +58,7 @@ INSTALLED_APPS = [
     'feedback',
     'platform_admin',
     'field_ops',
+    'furniture',
 ]
 
 MIDDLEWARE = [

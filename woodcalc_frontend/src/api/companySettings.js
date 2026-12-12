@@ -60,7 +60,19 @@ export function useCompanyBranding(enabled = true) {
   return value || { logoUrl: null, profile: null };
 }
 
+let cncTrimAllowance = 0;
+export function getCncTrimAllowance() {
+  return cncTrimAllowance;
+}
+
+let dxfOutlineMode = 'lines';
+export function getDxfOutlineMode() {
+  return dxfOutlineMode;
+}
+
 function applyStandardFlags(flags) {
+  cncTrimAllowance = Number(flags.cnc_trim_allowance_mm) || 0;
+  dxfOutlineMode = flags.dxf_outline_mode === 'polyline' ? 'polyline' : 'lines';
   setCompanyBackPanel({ thickness: flags.back_panel_thickness_mm, materialCode: flags.back_panel_material_sku, construction: flags.back_construction });
   setCompanyGlass({ thickness: flags.glass_shelf_thickness_mm, materialCode: flags.glass_shelf_material_sku });
   setCompanyGlassDoor({ materialCode: flags.glass_door_material_sku });

@@ -57,7 +57,7 @@ class StockSheetSerializer(serializers.ModelSerializer):
 class CuttingPartSerializer(serializers.ModelSerializer):
     class Meta:
         model = CuttingPart
-        fields = ['id', 'label', 'width', 'height', 'quantity', 'grain_locked', 'piece_id', 'cabinet', 'edge_banding']
+        fields = ['id', 'label', 'width', 'height', 'quantity', 'grain_locked', 'irregular', 'piece_id', 'cabinet', 'edge_banding']
 
     def validate(self, attrs):
         if attrs.get('piece_id') and attrs.get('quantity', 1) != 1:
