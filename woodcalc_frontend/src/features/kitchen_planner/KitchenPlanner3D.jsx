@@ -10,6 +10,7 @@ RectAreaLightUniformsLib.init()
 import React, { useMemo, Suspense, useState, useEffect, useCallback, useContext, useRef, createContext } from 'react'
 import { COUNTERTOP_MATERIALS } from './CabinetCatalog'
 import { CT_OVERHANG_DEFAULTS, countertopOverhang, hasCountertop } from './countertopOverhang'
+import { isLShape, lShapeLeg, lShapeSide } from './lShape'
 import { sinkRenderProps } from './sinkOptions'
 import { MATERIAL_DB, lamToCt } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
@@ -1767,6 +1768,24 @@ function WorktopPhotoMaterial({ imageUrl, physW, physH, matProps, envMapIntensit
   return <primitive object={material} attach="material" dispose={null} />
 }
 
+function worktopPolyGeometry(points, T, r) {
+  const shape = new THREE.Shape(points.map(([x, z]) => new THREE.Vector2(x, -z)))
+  const geo = new THREE.ExtrudeGeometry(shape, { depth: Math.max(0.001, T - 2 * r), bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 1, curveSegments: 4 })
+  geo.rotateX(-Math.PI / 2)
+  geo.translate(0, r, 0)
+  return geo
+}
+
+function WorktopPolySlab({ points, T, radius, children }) {
+  const geometry = useMemo(() => worktopPolyGeometry(points, T, radius), [points, T, radius])
+  useEffect(() => () => geometry.dispose(), [geometry])
+  return (
+    <mesh geometry={geometry} castShadow receiveShadow>
+      {children}
+    </mesh>
+  )
+}
+
 function WorktopSlab({ w, T, d, radius, position, children }) {
   const geometry = useMemo(() => worktopSlabGeometry(w, T, d, radius), [w, T, d, radius])
   useEffect(() => () => geometry.dispose(), [geometry])
@@ -1777,7 +1796,7 @@ function WorktopSlab({ w, T, d, radius, position, children }) {
   )
 }
 
-function Countertop({ W, D, material, thickness = 0.030, sinkType = null, sinkColorHex, sinkRoughness, sinkMetalness, sinkBowlSide = 'left', textureMap = {}, overhang = CT_OVERHANG_DEFAULTS }) {
+function Countertop({ W, D, material, thickness = 0.030, sinkType = null, sinkColorHex, sinkRoughness, sinkMetalness, sinkBowlSide = 'left', textureMap = {}, overhang = CT_OVERHANG_DEFAULTS, outline = null }) {
   const mat = material || { color: '#e8e2da', roughness: 0.18, metalness: 0.02 }
   const T = thickness
   const oF = (overhang.front ?? CT_OVERHANG_DEFAULTS.front) / 1000
@@ -1807,16 +1826,22 @@ function Countertop({ W, D, material, thickness = 0.030, sinkType = null, sinkCo
     : { roughness: mat.roughness, metalness: mat.metalness, clearcoat: 0.5, clearcoatRoughness: 0.08 }
   const envInt = hasPhoto ? (isGloss ? 1.0 : 0.6) : 0.8
 
+  const matNode = imageUrl ? (
+    <WorktopPhotoMaterial imageUrl={imageUrl} physW={physW} physH={physH} matProps={ctMatProps} envMapIntensity={envInt} />
+  ) : (
+    <meshPhysicalMaterial color={mat.color} roughness={mat.roughness} metalness={mat.metalness}
+      clearcoat={0.5} clearcoatRoughness={0.08} envMapIntensity={0.8} reflectivity={0.45} />
+  )
+
   const slab = (w, d, pos, idx = 0) => (
     <WorktopSlab key={idx} w={w} T={T} d={d} radius={EDGE_RADIUS} position={pos}>
-      {imageUrl ? (
-        <WorktopPhotoMaterial imageUrl={imageUrl} physW={physW} physH={physH} matProps={ctMatProps} envMapIntensity={envInt} />
-      ) : (
-        <meshPhysicalMaterial color={mat.color} roughness={mat.roughness} metalness={mat.metalness}
-          clearcoat={0.5} clearcoatRoughness={0.08} envMapIntensity={0.8} reflectivity={0.45} />
-      )}
+      {matNode}
     </WorktopSlab>
   )
+
+  if (outline) {
+    return <WorktopPolySlab points={outline} T={T} radius={EDGE_RADIUS}>{matNode}</WorktopPolySlab>
+  }
 
   if (!sinkType) {
     return slab(totalW, totalD, [xOffset, T / 2, zOffset])
@@ -2862,6 +2887,53 @@ function liftFor3D(cab) {
   return { subtype: liftSubtype(entry), split: liftIsBiFold(entry) ? liftSplit(entry) : null }
 }
 
+function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMaterial, carcassMatProps, frontColor, frontMaterial, textureMap, doorStyle, golaColor, handlePosition, hingeSide, countertopMat, countertopThickness }) {
+  const leg = lShapeLeg(cab) / 1000
+  const sx = lShapeSide(cab) === 'right' ? -1 : 1
+  const o = countertopOverhang(cab)
+  const oF = o.front / 1000, oB = o.back / 1000, oR = o.right / 1000
+  const outline = useMemo(() => ([
+    [-W / 2, -D / 2 - oB],
+    [W / 2 + oR, -D / 2 - oB],
+    [W / 2 + oR, -D / 2 + leg + oF],
+    [-W / 2 + leg + oF, -D / 2 + leg + oF],
+    [-W / 2 + leg + oF, D / 2 + oF],
+    [-W / 2, D / 2 + oF],
+  ]), [W, D, leg, oF, oB, oR])
+  const legPts = [
+    [-W / 2 + 0.025, -D / 2 + 0.025],
+    [W / 2 - 0.025, -D / 2 + 0.025],
+    [W / 2 - 0.025, -D / 2 + leg - 0.025],
+    [-W / 2 + leg - 0.025, -D / 2 + leg - 0.025],
+    [-W / 2 + leg - 0.025, D / 2 - 0.025],
+    [-W / 2 + 0.025, D / 2 - 0.025],
+  ]
+  const doorProps = { H, doorStyle, frontColor, frontMaterial, frontMaterialCode: cab.frontMaterialCode, textureMap, numDoors: 1, handlePosition, golaColor, hingeSide }
+  return (
+    <group scale={[sx, 1, 1]}>
+      {showLegs && legPts.map(([lx, lz], i) => (
+        <mesh key={i} position={[lx, -legH / 2, lz]}>
+          <cylinderGeometry args={[0.008, 0.008, legH, 8]} />
+          <meshPhysicalMaterial color="#1a1a1a" metalness={0.85} roughness={0.15} envMapIntensity={2} />
+        </mesh>
+      ))}
+      <SmartBox args={[W, H, leg]} position={[0, H / 2, -D / 2 + leg / 2]} castShadow receiveShadow
+        color={carcassColor} materialName={carcassMaterial} matProps={carcassMatProps} envMapIntensity={0.5} />
+      <SmartBox args={[leg, H, D - leg]} position={[-W / 2 + leg / 2, H / 2, leg / 2]} castShadow receiveShadow
+        color={carcassColor} materialName={carcassMaterial} matProps={carcassMatProps} envMapIntensity={0.5} />
+      <group position={[leg / 2, H / 2, -D / 2 + leg / 2]}>
+        <CabinetDoors {...doorProps} W={W - leg} D={leg} hingeSide="right" />
+      </group>
+      <group position={[-W / 2 + leg / 2, H / 2, leg / 2]} rotation={[0, Math.PI / 2, 0]}>
+        <CabinetDoors {...doorProps} W={D - leg} D={leg} hingeSide="left" />
+      </group>
+      <group position={[0, H, 0]}>
+        <Countertop W={W} D={D} material={countertopMat} thickness={countertopThickness / 1000} textureMap={textureMap} overhang={o} outline={outline} />
+      </group>
+    </group>
+  )
+}
+
 const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThickness = 30, textureMap = {}, roomHeightMm = 2800, openMode = false, openKeys = NO_OPEN_KEYS, onToggleFront = null }) {
   const W = cab.width / 1000
   const H = cab.height / 1000
@@ -2913,6 +2985,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
   const hoodSpec = isHoodCab ? hoodCabinetSpec(cab) : null
 
   const isBlindCab = cab.subtype === 'Blind'
+  const isLCab = isLShape(cab)
   const requestedDoorCount = cab.doorCount ?? getDefaultDoorCount(cab.width)
   const numDoors = isBlindCab ? 1 : (isTall && requestedDoorCount > 1 ? Math.max(1, Math.round(requestedDoorCount / 2)) : requestedDoorCount)
   const doorStyle = cab.doorStyle || 'Handle'
@@ -2947,13 +3020,19 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
   return (
     <CabinetFrontsContext.Provider value={frontsCtx}>
     <group position={[x + W/2, (showLegs ? legH : 0) + elevation/1000, z + D/2]} rotation={[0, -rot, 0]}>
-      {showLegs && [[-W/2+0.025,-D/2+0.025],[W/2-0.025,-D/2+0.025],[-W/2+0.025,D/2-0.025],[W/2-0.025,D/2-0.025]].map(([lx,lz],i) => (
+      {showLegs && !isLCab && [[-W/2+0.025,-D/2+0.025],[W/2-0.025,-D/2+0.025],[-W/2+0.025,D/2-0.025],[W/2-0.025,D/2-0.025]].map(([lx,lz],i) => (
         <mesh key={i} position={[lx,-legH/2,lz]}>
           <cylinderGeometry args={[legR,legR,legH,8]} />
           <meshPhysicalMaterial color="#1a1a1a" metalness={0.85} roughness={0.15} envMapIntensity={2} />
         </mesh>
       ))}
-      {applianceKind === 'fridge' ? (
+      {isLCab ? (
+        <LShapeCabinet cab={cab} W={W} H={H} D={D} legH={legH} showLegs={showLegs}
+          carcassColor={carcassColor} carcassMaterial={carcassMaterial} carcassMatProps={carcassMatProps}
+          frontColor={frontColor} frontMaterial={frontMaterial} textureMap={textureMap}
+          doorStyle={doorStyle} golaColor={cab.golaColor || 'black'} handlePosition={cab.handlePosition || 'bottom'}
+          hingeSide={cab.hingeSide || 'left'} countertopMat={countertopMat} countertopThickness={countertopThickness} />
+      ) : applianceKind === 'fridge' ? (
         <FridgeAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
       ) : applianceKind === 'ovenTower' ? (
         <OvenTowerAppliance W={W} H={H} D={D} isDouble={cab.subtype === 'Double Oven'} shelves={ovenTowerShelves(cab)} baseHeight={cab.baseHeight} columns={numDoors}
@@ -3119,7 +3198,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
           <SkirtingBoard sides={cab.skirtingSides} W={W} D={D} legH={legH} skirtingMaterial={cab.skirtingMaterial} countertopMat={countertopMat} />
         </group>
       )}
-      {hasCountertop(cab) && (
+      {hasCountertop(cab) && !isLCab && (
         // isPanel is only true here for the Filler branch: a filler has no leg-lifted
         // outer group of its own (showLegs is false for accessories), so SidePanelSlab
         // lifts the slab itself by panelLift (=legH) to land on the same leg height as
@@ -3201,7 +3280,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         <LEDStripLight length={Math.max(0.05, W - 0.04)} rotation={[0, Math.PI / 2, 0]}
           position={[0, -0.01, -D / 2 + 0.030]} />
       )}
-      {!isShelf && !isPanel && !applianceKind && !isHoodCab && (
+      {!isShelf && !isPanel && !applianceKind && !isHoodCab && !isLCab && (
         <group position={[0, H/2, 0]}>
           {isGlass ? (
             <GlassDoor

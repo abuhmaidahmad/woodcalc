@@ -5,6 +5,7 @@
 import { MACHINING_CONFIG } from './machining/config';
 import { accessoriesReplaceShelves, accessoriesReplaceHinges, liftEntry, liftIsBiFold, liftSplit, biFoldHeights, pullOutEntry, pullOutMount } from './accessories';
 import { legHeightFor, cabinetBaseHeight, cabinetDrawerSizes } from './heights';
+import { isLShape, lShapeLeg } from './lShape'
 
 const T = 18; // panel thickness mm
 // Standard HDF back panel thickness (mm). The company sets its back panel on
@@ -936,6 +937,9 @@ export function calculateCabinet(config) {
   const grooveFrontD = grooved ? round2(D - backGroove.setback - backGroove.width) : null;
   const bottomD = grooved ? D : round2(D - (isWallCab ? WALL_BACK_GAP_MM + backT : BOTTOM_SETBACK_MM));
   const bottomFormula = grooved ? 'D, grooved for the back' : `(D - ${isWallCab ? WALL_BACK_GAP_MM + backT : BOTTOM_SETBACK_MM})`;
+  const lNotchNote = isLShape(config)
+    ? (() => { const leg = lShapeLeg({ width: W, depth: D, legDepth: config.legDepth }); return ` — L-SHAPE: cut as a full rectangle, then CUT OUT the front corner notch ${round2(W - leg)} × ${round2(D - leg)}mm`; })()
+    : '';
   const panels = [];
   if (boxBoardBack) {
     panels.push(...openBoxPanels(W, carcassH, D, config.openBoxMaterialSource === 'front' ? 'front' : 'carcass'));
@@ -965,7 +969,7 @@ export function calculateCabinet(config) {
     width: bottomW,
     depth: bottomD,
     thickness: T,
-    notes: `(W - 2T) × ${bottomFormula}`,
+    notes: `(W - 2T) × ${bottomFormula}${lNotchNote}`,
   });
   }
 
