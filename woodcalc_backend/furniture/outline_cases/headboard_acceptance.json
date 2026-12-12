@@ -296,8 +296,8 @@
     },
     "dxf": {
       "layers": [
-        "OUTLINE",
-        "HOLES"
+        "OUTLINE_D6_Z18",
+        "HOLES_D6_Z18"
       ],
       "ext_min": [
         3,
@@ -310,24 +310,24 @@
         18
       ],
       "entities": {
-        "OUTLINE": {
+        "OUTLINE_D6_Z18": {
           "LINE": 3,
           "ARC": 5
         },
-        "HOLES": {
+        "HOLES_D6_Z18": {
           "LINE": 4,
           "ARC": 4
         }
       },
       "arc_radii": {
-        "OUTLINE": [
+        "OUTLINE_D6_Z18": [
           40,
           40,
           40,
           40,
           1560
         ],
-        "HOLES": [
+        "HOLES_D6_Z18": [
           15,
           15,
           15,
@@ -336,17 +336,17 @@
       },
       "polyline_loops": [
         {
-          "layer": "OUTLINE",
+          "layer": "OUTLINE_D6_Z18",
           "vertices": 8,
           "bulges": 5
         },
         {
-          "layer": "HOLES",
+          "layer": "HOLES_D6_Z18",
           "vertices": 4,
           "bulges": 2
         },
         {
-          "layer": "HOLES",
+          "layer": "HOLES_D6_Z18",
           "vertices": 4,
           "bulges": 2
         }

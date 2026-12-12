@@ -7,7 +7,7 @@ import { useMaterialTextureMap } from '../features/kitchen_planner/materialTextu
 import { roomLockState } from '../features/rooms/useRoomLockActions'
 import OutlineEditor from '../features/furniture/OutlineEditor'
 import GroovesEditor from '../features/furniture/GroovesEditor'
-import CladdingEditor from '../features/furniture/CladdingEditor'
+import CladdingEditor, { CladdingBom } from '../features/furniture/CladdingEditor'
 import { CLADDING_KEY, defaultCladding, isCladding } from '../features/furniture/cladding'
 import DesignScene from '../features/furniture/DesignScene'
 import { AddPartCard, PartCard, PartsList, PlacementCard, TextField } from '../features/furniture/BuilderPanels'
@@ -231,8 +231,13 @@ export default function FurnitureBuilder({ roomId, room, lock, onRoomAction, onB
             {shownView === 'cladding' ? (
               <CladdingEditor key={design.id} design={design} materials={materials} minStrip={minStrip} readOnly={readOnly} onSave={saveCladding} />
             ) : shownView === 'cutlist' ? (
-              <FurnitureCutList pieces={pieces} trimAllowance={trimAllowance} excludedCount={excludedCount}
-                dxfMode={dxfMode} onPieceDxf={downloadPieceDxf} onDesignDxf={downloadDesignDxf} />
+              <>
+                {store.designs.filter((d) => isCladding(d) && d.cladding?.bom).map((d) => (
+                  <CladdingBom key={d.id} bom={d.cladding.bom} sheet={d.parameters?.mode === 'sheet'} title={t('furnitureCladding.bomFor', { name: d.name })} />
+                ))}
+                <FurnitureCutList pieces={pieces} trimAllowance={trimAllowance} excludedCount={excludedCount}
+                  dxfMode={dxfMode} onPieceDxf={downloadPieceDxf} onDesignDxf={downloadDesignDxf} />
+              </>
             ) : shownView === '3d' ? (
               <>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, maxWidth: 360 }} data-testid="quality-switch">

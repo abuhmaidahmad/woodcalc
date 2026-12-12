@@ -469,7 +469,7 @@
     "dxfOutlineMode": "DXF outline format",
     "dxfOutlineLines": "Lines and arcs (LINE, ARC, CIRCLE)",
     "dxfOutlinePolyline": "One closed polyline per outline (arcs as bulges)",
-    "dxfOutlineHint": "Used for shaped parts in DXF exports. Contours go on layer OUTLINE and cut-outs on layer HOLES. Choose the polyline format only if your CNC software needs it."
+    "dxfOutlineHint": "Used for shaped parts in DXF exports. Contours go on layer OUTLINE and cut-outs on layer HOLES, each followed by the cutter and the depth, for example OUTLINE_D6_Z18. Choose the polyline format only if your CNC software needs it."
   },
   "trialBanner": {
     "suspended": "Your subscription has been suspended. Contact us to restore access.",
@@ -3451,6 +3451,7 @@
     "bomGrooves": "Grooves {{bit}}, {{depth}} mm deep, {{count}} lines",
     "bomTrimTotal": "Trim total",
     "bomInserts": "Dark gap inserts",
+    "bomFor": "Materials for {{name}}",
     "size": "Size",
     "width": "Width (mm)",
     "height": "Height (mm)",

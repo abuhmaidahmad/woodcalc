@@ -165,6 +165,31 @@ export function CladdingPlan({ result }) {
   )
 }
 
+export function CladdingBom({ bom, sheet, title }) {
+  const { t } = useTranslation()
+  return (
+    <div style={card} data-testid="cladding-bom">
+      <h4 style={heading}>{title || t('furnitureCladding.bom')}</h4>
+      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+        <tbody>
+          <tr><td>{t(sheet ? 'furnitureCladding.bomSheet' : 'furnitureCladding.bomStrips', { count: bom.pieces })}</td><td style={{ textAlign: 'end', fontFamily: 'monospace' }}>{fmt(bom.area_m2)} m²</td></tr>
+          {bom.grooves.map((r) => (
+            <tr key={`${r.bit}-${r.depth}`} data-bom-bit={r.bit}>
+              <td>{t('furnitureCladding.bomGrooves', { bit: r.bit, depth: fmt(r.depth), count: r.count })}</td>
+              <td style={{ textAlign: 'end', fontFamily: 'monospace' }}>{fmt(r.length_m)} m</td>
+            </tr>
+          ))}
+          {bom.trim.map((r) => (
+            <tr key={r.label}><td>{r.label}</td><td style={{ textAlign: 'end', fontFamily: 'monospace' }}>{fmt(r.length_m)} m</td></tr>
+          ))}
+          {bom.trim.length > 0 && <tr><td style={{ fontWeight: 700 }}>{t('furnitureCladding.bomTrimTotal')}</td><td style={{ textAlign: 'end', fontFamily: 'monospace', fontWeight: 700 }}>{fmt(bom.trim_m)} m</td></tr>}
+          {bom.insert_m > 0 && <tr><td>{t('furnitureCladding.bomInserts')}</td><td style={{ textAlign: 'end', fontFamily: 'monospace' }}>{fmt(bom.insert_m)} m</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 export default function CladdingEditor({ design, materials = [], minStrip, readOnly = false, onSave }) {
   const { t, language } = useTranslation()
   const editor = useCladdingEditor(design.parameters, { materials, minStrip, onSave })
@@ -209,27 +234,7 @@ export default function CladdingEditor({ design, materials = [], minStrip, readO
             </ul>
           )}
         </div>
-        {bom && (
-          <div style={card} data-testid="cladding-bom">
-            <h4 style={heading}>{t('furnitureCladding.bom')}</h4>
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
-              <tbody>
-                <tr><td>{t(sheet ? 'furnitureCladding.bomSheet' : 'furnitureCladding.bomStrips', { count: bom.pieces })}</td><td style={{ textAlign: 'end', fontFamily: 'monospace' }}>{fmt(bom.area_m2)} m²</td></tr>
-                {bom.grooves.map((r) => (
-                  <tr key={`${r.bit}-${r.depth}`} data-bom-bit={r.bit}>
-                    <td>{t('furnitureCladding.bomGrooves', { bit: r.bit, depth: fmt(r.depth), count: r.count })}</td>
-                    <td style={{ textAlign: 'end', fontFamily: 'monospace' }}>{fmt(r.length_m)} m</td>
-                  </tr>
-                ))}
-                {bom.trim.map((r) => (
-                  <tr key={r.label}><td>{r.label}</td><td style={{ textAlign: 'end', fontFamily: 'monospace' }}>{fmt(r.length_m)} m</td></tr>
-                ))}
-                {bom.trim.length > 0 && <tr><td style={{ fontWeight: 700 }}>{t('furnitureCladding.bomTrimTotal')}</td><td style={{ textAlign: 'end', fontFamily: 'monospace', fontWeight: 700 }}>{fmt(bom.trim_m)} m</td></tr>}
-                {bom.insert_m > 0 && <tr><td>{t('furnitureCladding.bomInserts')}</td><td style={{ textAlign: 'end', fontFamily: 'monospace' }}>{fmt(bom.insert_m)} m</td></tr>}
-              </tbody>
-            </table>
-          </div>
-        )}
+        {bom && <CladdingBom bom={bom} sheet={sheet} />}
       </section>
 
       <section style={{ flex: '1 1 320px', minWidth: 0 }}>

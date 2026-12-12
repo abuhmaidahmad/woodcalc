@@ -1,10 +1,12 @@
 import { num, writeDxf } from '../kitchen_planner/machining/dxf'
 import { parseOutline } from './outline'
 import { grooveLength, partGrooves } from './features'
+import { getCncCutTool } from '../../api/companySettings'
 
 export const DXF_OUTLINE_MODES = ['lines', 'polyline']
 export const OUTLINE_LAYER = 'OUTLINE'
 export const HOLES_LAYER = 'HOLES'
+export const DEFAULT_CUT_TOOL = { diameter: 6, name: '' }
 
 const CIRCLE_TOL = 0.01
 const PROFILE_LAYER = { v: 'VGROOVE', flat: 'FLATGROOVE', round: 'ROUNDGROOVE' }
@@ -67,13 +69,35 @@ function polylineEntities(loop, layer) {
   return [['POLYLINE', layer, [66, 1], ...point([0, 0]), [70, 1]], ...vertices, ['SEQEND', layer]]
 }
 
-export function outlineEntities(outline, { mode = 'lines', map = (p) => p } = {}) {
+export function toolTag(tool = DEFAULT_CUT_TOOL) {
+  const name = String(tool?.name || '').toUpperCase().replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '')
+  return name || `D${tag(Number(tool?.diameter) || DEFAULT_CUT_TOOL.diameter)}`
+}
+
+export function cutLayers(tool, depth) {
+  const suffix = depth == null ? '' : `_${toolTag(tool)}_Z${tag(depth)}`
+  return { outline: `${OUTLINE_LAYER}${suffix}`, holes: `${HOLES_LAYER}${suffix}` }
+}
+
+export function outlineEntities(outline, { mode = 'lines', map = (p) => p, layers = cutLayers() } = {}) {
   const { contour, holes } = parseOutline(outline)
   const write = mode === 'polyline' ? polylineEntities : lineEntities
   return [
-    ...write(mapLoop(contour, map), OUTLINE_LAYER),
-    ...holes.flatMap((h) => write(mapLoop(h, map), HOLES_LAYER)),
+    ...write(mapLoop(contour, map), layers.outline),
+    ...holes.flatMap((h) => write(mapLoop(h, map), layers.holes)),
   ]
+}
+
+export function cutTable(outline, tool, depth) {
+  const { contour, holes } = parseOutline(outline)
+  const layers = cutLayers(tool, depth)
+  const diameter = Number(tool?.diameter) || DEFAULT_CUT_TOOL.diameter
+  const loopLength = (loop) => loop.reduce((s, seg) => s + seg.length, 0)
+  const row = (layer, loops) => ({
+    layer, profile: 'cut', angle: null, toolWidth: diameter, bit: tool?.name || '', depth: Number(depth), cutWidth: diameter,
+    face: 'through', count: loops.length, length: r2(loops.reduce((s, l) => s + loopLength(l), 0)),
+  })
+  return [row(layers.outline, [contour]), ...(holes.length ? [row(layers.holes, holes)] : [])]
 }
 
 export function grooveLayer(feature) {
@@ -110,10 +134,10 @@ export function grooveTable(resolved) {
 export function grooveNotes(table) {
   if (!table.length) return []
   return [
-    'GROOVE TOOLS: layer | profile | bit | depth mm | cut width mm | face | grooves | length mm',
+    'TOOLS: layer | tool | bit | depth mm | cut width mm | face | count | length mm',
     ...table.map((t) => [
       t.layer,
-      t.profile === 'v' ? `V ${num(t.angle)} deg` : `${PROFILE_NAME[t.profile]} ${num(t.toolWidth)} mm`,
+      t.profile === 'v' ? `V ${num(t.angle)} deg` : t.profile === 'cut' ? `cutter ${num(t.toolWidth)} mm` : `${PROFILE_NAME[t.profile]} ${num(t.toolWidth)} mm`,
       t.bit || '-',
       num(t.depth),
       num(t.cutWidth),
@@ -146,7 +170,7 @@ export function grooveEntities(resolved, { mode = 'lines', map = (p) => p } = {}
   })
 }
 
-export function pieceOutlineDxf(piece, { mode = 'lines', id = piece.id } = {}) {
+export function pieceOutlineDxf(piece, { mode = 'lines', id = piece.id, tool = getCncCutTool() } = {}) {
   const frame = pieceFrame(piece)
   const fw = Number(piece.finishedWidth) || 0
   const fh = Number(piece.finishedHeight) || 0
@@ -157,7 +181,7 @@ export function pieceOutlineDxf(piece, { mode = 'lines', id = piece.id } = {}) {
     comment: `WoodCalc part ${id || ''} ${piece.length} x ${piece.width} x ${piece.thickness} mm, shaped ${num(fw)} x ${num(fh)}, grain ${piece.grainDirection || 'none'}, trim ${num(t)}`,
     extMin: [t, t, 0],
     extMax: [t + ew, t + eh, piece.thickness],
-    notes: grooveNotes(grooveTable(grooves)),
-    entities: [...outlineEntities(piece.outline, { mode, map: frame.map }), ...grooveEntities(grooves, { mode, map: frame.map })],
+    notes: grooveNotes([...cutTable(piece.outline, tool, piece.thickness), ...grooveTable(grooves)]),
+    entities: [...outlineEntities(piece.outline, { mode, map: frame.map, layers: cutLayers(tool, piece.thickness) }), ...grooveEntities(grooves, { mode, map: frame.map })],
   })
 }
