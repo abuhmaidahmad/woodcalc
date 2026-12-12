@@ -201,10 +201,12 @@ class Arc:
 
     def bbox_points(self):
         pts = [self.p0, self.p1]
+        edge = RADIUS_TOL / max(self.r, RADIUS_TOL)
         for k in range(4):
             a = k * math.pi / 2
             p = (self.c[0] + self.r * math.cos(a), self.c[1] + self.r * math.sin(a))
-            if self.contains(p, tol=1e-9):
+            d = self.delta_of(p)
+            if edge < d < abs(self.sweep) - edge:
                 pts.append(p)
         return pts
 

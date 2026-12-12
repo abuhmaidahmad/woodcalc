@@ -210,9 +210,20 @@ def shifted_source(source, shift):
     }
 
 
+def check_nominal(source):
+    nominal = source.get('nominal')
+    if nominal is None:
+        return
+    if not isinstance(nominal, dict):
+        raise OutlineError('bad_value', 'nominal must be an object with width and height.')
+    for key in ('width', 'height'):
+        number(nominal, key, 'Typed size', positive=True)
+
+
 def resolve_source(source):
     if not isinstance(source, dict):
         raise OutlineError('bad_outline', 'outline_source must be an object.')
+    check_nominal(source)
     holes_raw = source.get('holes') or []
     if not isinstance(holes_raw, list):
         raise OutlineError('bad_outline', 'outline_source holes must be a list.')

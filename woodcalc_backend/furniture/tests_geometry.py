@@ -178,6 +178,16 @@ class CornerTests(SimpleTestCase):
                     resolve_source({'contour': rect, 'corner_treatments': treatments})
                 self.assertEqual(ctx.exception.code, code)
 
+    def test_typed_size_is_kept_and_checked(self):
+        rect = [{'type': 'line', 'to': [100, 0]}, {'type': 'line', 'to': [100, 50]}, {'type': 'line', 'to': [0, 50]}, {'type': 'line', 'to': [0, 0]}]
+        _, source = resolve_source({'contour': rect, 'nominal': {'width': 100, 'height': 50}})
+        self.assertEqual(source['nominal'], {'width': 100, 'height': 50})
+        for nominal in ({'width': 0, 'height': 50}, {'width': 100}, 'big'):
+            with self.subTest(nominal=nominal):
+                with self.assertRaises(OutlineError) as ctx:
+                    resolve_source({'contour': rect, 'nominal': nominal})
+                self.assertEqual(ctx.exception.code, 'bad_value')
+
     def test_straight_vertex_cannot_be_rounded(self):
         source = {'contour': [{'type': 'line', 'to': [50, 0]}, {'type': 'line', 'to': [100, 0]}, {'type': 'line', 'to': [100, 50]},
                               {'type': 'line', 'to': [0, 50]}, {'type': 'line', 'to': [0, 0]}],

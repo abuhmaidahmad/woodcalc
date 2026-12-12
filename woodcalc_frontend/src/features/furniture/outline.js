@@ -107,10 +107,12 @@ export class Arc {
   chordArea() { return cross(this.p0, this.p1) / 2 + this.r * this.r / 2 * (this.sweep - Math.sin(this.sweep)) }
   bboxPoints() {
     const pts = [this.p0, this.p1]
+    const edge = RADIUS_TOL / Math.max(this.r, RADIUS_TOL)
     for (let k = 0; k < 4; k++) {
       const a = k * Math.PI / 2
       const p = [this.c[0] + this.r * Math.cos(a), this.c[1] + this.r * Math.sin(a)]
-      if (this.contains(p, 1e-9)) pts.push(p)
+      const d = this.deltaOf(p)
+      if (d > edge && d < Math.abs(this.sweep) - edge) pts.push(p)
     }
     return pts
   }
@@ -548,8 +550,17 @@ export function shiftedSource(source, shift) {
   return { ...source, version: OUTLINE_VERSION, contour: shiftSegments(source.contour, shift), holes, corner_treatments: [...(source.corner_treatments || [])] }
 }
 
+function checkNominal(source) {
+  const { nominal } = source
+  if (nominal == null) return
+  if (typeof nominal !== 'object') throw new OutlineError('bad_value', 'nominal must be an object with width and height.')
+  number(nominal, 'width', 'Typed size', { positive: true })
+  number(nominal, 'height', 'Typed size', { positive: true })
+}
+
 export function resolveSourceLoops(source) {
   if (!source || typeof source !== 'object') throw new OutlineError('bad_outline', 'outline_source must be an object.')
+  checkNominal(source)
   const holesRaw = source.holes || []
   if (!Array.isArray(holesRaw)) throw new OutlineError('bad_outline', 'outline_source holes must be a list.')
   const base = parseLoop(source.contour, 'Outline')
@@ -562,7 +573,7 @@ export function resolveSource(source) {
   const { contour, holes } = resolveSourceLoops(source)
   const n = normalizeLoops(contour, holes)
   const outline = { version: OUTLINE_VERSION, contour: loopToJSON(n.contour), holes: n.holes.map(loopToJSON) }
-  return { outline, source: shiftedSource(source, n.shift) }
+  return { outline, source: shiftedSource(source, n.shift), shift: n.shift }
 }
 
 export function sourceFromOutline(outline) {

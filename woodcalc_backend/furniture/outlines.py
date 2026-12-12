@@ -12,4 +12,10 @@ def rectangle_contour(width, height):
 
 
 def rectangle_source(width, height):
-    return {'version': OUTLINE_VERSION, 'contour': rectangle_contour(width, height), 'holes': [], 'corner_treatments': []}
+    return {
+        'version': OUTLINE_VERSION,
+        'contour': rectangle_contour(width, height),
+        'holes': [],
+        'corner_treatments': [],
+        'nominal': {'width': float(width), 'height': float(height)},
+    }
