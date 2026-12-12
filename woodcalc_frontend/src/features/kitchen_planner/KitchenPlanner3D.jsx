@@ -3678,6 +3678,28 @@ function StaticBatch({ enabled, version, children }) {
 
 const ENV_GAINMAP = ['/env/lebombo_1k/sdr.webp', '/env/lebombo_1k/gainmap.webp', '/env/lebombo_1k/metadata.json']
 
+function EnvReadyRedraw() {
+  const scene = useThree(state => state.scene)
+  const gl = useThree(state => state.gl)
+  const invalidate = useThree(state => state.invalidate)
+  useEffect(() => {
+    let tries = 0
+    let later = null
+    const id = setInterval(() => {
+      tries++
+      if (scene.environment) {
+        clearInterval(id)
+        invalidate()
+        later = setTimeout(() => { gl.shadowMap.needsUpdate = true; invalidate() }, 300)
+      } else if (tries > 150) {
+        clearInterval(id)
+      }
+    }, 100)
+    return () => { clearInterval(id); clearTimeout(later) }
+  }, [scene, gl, invalidate])
+  return null
+}
+
 class EnvFallback extends React.Component {
   constructor(props) { super(props); this.state = { failed: false } }
   static getDerivedStateFromError() { return { failed: true } }
@@ -4081,6 +4103,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         <EnvFallback fallback={<Environment files="/lebombo_1k.hdr" intensity={0.6} />}>
           <Environment files={ENV_GAINMAP} intensity={0.6} />
         </EnvFallback>
+        <EnvReadyRedraw />
 
         <OrbitControls target={[cx,0.9,cz]} minPolarAngle={0.05} maxPolarAngle={Math.PI/1.8} minDistance={0.5} maxDistance={35} enableDamping dampingFactor={0.05} makeDefault regress />
         {effects}
