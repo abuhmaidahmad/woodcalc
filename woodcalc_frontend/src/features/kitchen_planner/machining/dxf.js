@@ -24,14 +24,12 @@ export function opLayer(op) {
 // Unit vector pointing into the part from each edge.
 const INTO = { LEFT: [1, 0], RIGHT: [-1, 0], FRONT: [0, 1], BACK: [0, -1] };
 
-function entities(part) {
+export function opEntities(ops, shift = 0) {
   const out = [];
-  const line = (layer, x1, y1, x2, y2) => out.push(['LINE', layer, [10, x1], [20, y1], [30, 0], [11, x2], [21, y2], [31, 0]]);
-  const { length: L, width: W } = part;
-  line('OUTLINE', 0, 0, L, 0); line('OUTLINE', L, 0, L, W); line('OUTLINE', L, W, 0, W); line('OUTLINE', 0, W, 0, 0);
-  part.machining_ops.forEach(op => {
+  const line = (layer, x1, y1, x2, y2) => out.push(['LINE', layer, [10, x1 + shift], [20, y1 + shift], [30, 0], [11, x2 + shift], [21, y2 + shift], [31, 0]]);
+  ops.forEach(op => {
     const layer = opLayer(op);
-    if (op.type === 'HOLE') out.push(['CIRCLE', layer, [10, op.x], [20, op.y], [30, 0], [40, op.diameter / 2]]);
+    if (op.type === 'HOLE') out.push(['CIRCLE', layer, [10, op.x + shift], [20, op.y + shift], [30, 0], [40, op.diameter / 2]]);
     else if (op.type === 'GROOVE') line(layer, op.x, op.y, op.x2, op.y2);
     else {
       const [dx, dy] = INTO[op.face];
@@ -39,6 +37,12 @@ function entities(part) {
     }
   });
   return out;
+}
+
+function entities(part) {
+  const { length: L, width: W } = part;
+  const edge = (x1, y1, x2, y2) => ['LINE', 'OUTLINE', [10, x1], [20, y1], [30, 0], [11, x2], [21, y2], [31, 0]];
+  return [edge(0, 0, L, 0), edge(L, 0, L, W), edge(L, W, 0, W), edge(0, W, 0, 0), ...opEntities(part.machining_ops)];
 }
 
 export function writeDxf({ comment, notes = [], extMin, extMax, entities: ents }) {

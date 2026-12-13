@@ -1,7 +1,7 @@
 import { computeWardrobe } from '../wardrobe/wardrobeEngine'
 import { WARDROBE_PART_CODES } from '../wardrobe/wardrobePieces'
 import { asciiIdPart } from '../kitchen_planner/machining/pieces'
-import { FACE_MAPS, faceSize } from './kitchenPanels'
+import { FACE_MAPS, faceSize } from './faceMap'
 
 const UPRIGHT = new Set(['Side', 'Partition', 'Double partition', 'Door', 'Fixed front', 'Filler', 'Sliding door', 'Sliding door panel', 'Drawer spacer', 'Desk end panel'])
 const EDITABLE = new Set(['Carcass', 'Front'])

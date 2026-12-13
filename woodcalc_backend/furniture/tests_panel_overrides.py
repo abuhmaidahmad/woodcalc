@@ -71,3 +71,10 @@ class RoomPanelOverrideApiTests(RoomLockTestBase):
         res = self.patch([dict(CABINET)])
         self.assertEqual(res.status_code, 200, res.content)
         self.assertEqual(Room.objects.get(pk=self.room.pk).planner_data, {'cabinets': [CABINET]})
+
+
+class ModuleEFixtureTests(SimpleTestCase):
+    def test_acceptance_room_is_valid_and_already_clean(self):
+        fixture = json.loads((Path(__file__).parent / 'outline_cases' / 'module_e_acceptance.json').read_text())
+        data = json.loads(json.dumps(fixture['room']['planner_data']))
+        self.assertEqual(json.loads(json.dumps(clean_planner_overrides(data))), fixture['room']['planner_data'])

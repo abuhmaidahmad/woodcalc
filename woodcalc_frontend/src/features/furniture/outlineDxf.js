@@ -1,4 +1,5 @@
-import { num, writeDxf } from '../kitchen_planner/machining/dxf'
+import { num, opEntities, writeDxf } from '../kitchen_planner/machining/dxf'
+import { faceToPart, isMirrored } from '../unitPanels/faceMap'
 import { parseOutline } from './outline'
 import { grooveLength, partGrooves } from './features'
 import { getCncCutTool } from '../../api/companySettings'
@@ -29,10 +30,10 @@ export function pieceFrame(piece) {
   return { trim: t, rotated: false, map: ([x, y]) => [x + t, y + t] }
 }
 
-function mapLoop(loop, map) {
+function mapLoop(loop, map, mirrored = false) {
   return loop.map((seg) => {
     const out = { kind: seg.kind, p0: map(seg.p0), p1: map(seg.p1) }
-    if (seg.kind === 'arc') Object.assign(out, { c: map(seg.c), r: seg.r, clockwise: seg.clockwise, sweep: seg.sweep })
+    if (seg.kind === 'arc') Object.assign(out, { c: map(seg.c), r: seg.r, clockwise: mirrored ? !seg.clockwise : seg.clockwise, sweep: mirrored ? -seg.sweep : seg.sweep })
     return out
   })
 }
@@ -79,12 +80,12 @@ export function cutLayers(tool, depth) {
   return { outline: `${OUTLINE_LAYER}${suffix}`, holes: `${HOLES_LAYER}${suffix}` }
 }
 
-export function outlineEntities(outline, { mode = 'lines', map = (p) => p, layers = cutLayers() } = {}) {
+export function outlineEntities(outline, { mode = 'lines', map = (p) => p, layers = cutLayers(), mirrored = false } = {}) {
   const { contour, holes } = parseOutline(outline)
   const write = mode === 'polyline' ? polylineEntities : lineEntities
   return [
-    ...write(mapLoop(contour, map), layers.outline),
-    ...holes.flatMap((h) => write(mapLoop(h, map), layers.holes)),
+    ...write(mapLoop(contour, map, mirrored), layers.outline),
+    ...holes.flatMap((h) => write(mapLoop(h, map, mirrored), layers.holes)),
   ]
 }
 
@@ -162,15 +163,16 @@ function openLines(segs, layer) {
   return segs.map((seg) => segmentEntity(seg, layer))
 }
 
-export function grooveEntities(resolved, { mode = 'lines', map = (p) => p } = {}) {
+export function grooveEntities(resolved, { mode = 'lines', map = (p) => p, mirrored = false } = {}) {
   const write = mode === 'polyline' ? openPolyline : openLines
   return resolved.flatMap((r) => {
     const layer = grooveLayer(r.feature)
-    return r.grooves.flatMap((g) => g.pieces.flatMap((segs) => write(mapLoop(segs, map), layer)))
+    return r.grooves.flatMap((g) => g.pieces.flatMap((segs) => write(mapLoop(segs, map, mirrored), layer)))
   })
 }
 
 export function pieceOutlineDxf(piece, { mode = 'lines', id = piece.id, tool = getCncCutTool() } = {}) {
+  if (piece.faceMap) return faceMappedDxf(piece, { mode, id, tool })
   const frame = pieceFrame(piece)
   const fw = Number(piece.finishedWidth) || 0
   const fh = Number(piece.finishedHeight) || 0
@@ -183,5 +185,29 @@ export function pieceOutlineDxf(piece, { mode = 'lines', id = piece.id, tool = g
     extMax: [t + ew, t + eh, piece.thickness],
     notes: grooveNotes([...cutTable(piece.outline, tool, piece.thickness), ...grooveTable(grooves)]),
     entities: [...outlineEntities(piece.outline, { mode, map: frame.map, layers: cutLayers(tool, piece.thickness) }), ...grooveEntities(grooves, { mode, map: frame.map })],
+  })
+}
+
+export function faceMappedDxf(piece, { mode = 'lines', id = piece.id, tool = getCncCutTool() } = {}) {
+  const { map, length, width } = piece.faceMap
+  const t = Number(piece.trim) || 0
+  const toPart = faceToPart(map, length, width)
+  const place = (p) => {
+    const [x, y] = toPart(p)
+    return [x + t, y + t]
+  }
+  const mirrored = isMirrored(map)
+  const grooves = partGrooves(piece).resolved
+  const ops = piece.part?.machining_ops || []
+  return writeDxf({
+    comment: `WoodCalc part ${id || ''} ${piece.length} x ${piece.width} x ${piece.thickness} mm, shaped ${num(length)} x ${num(width)}, drawn on the TOP face, show face ${piece.part?.visibleFace || 'TOP'}, trim ${num(t)}`,
+    extMin: [t, t, 0],
+    extMax: [t + length, t + width, piece.thickness],
+    notes: grooveNotes([...cutTable(piece.outline, tool, piece.thickness), ...grooveTable(grooves)]),
+    entities: [
+      ...outlineEntities(piece.outline, { mode, map: place, mirrored, layers: cutLayers(tool, piece.thickness) }),
+      ...grooveEntities(grooves, { mode, map: place, mirrored }),
+      ...opEntities(ops, t),
+    ],
   })
 }

@@ -2,7 +2,8 @@ import { asciiIdPart } from '../kitchen_planner/machining/pieces'
 import { validatePart } from '../kitchen_planner/machining/schema'
 import { holeClashes } from './wardrobeMachining'
 import { normalizeStandard } from './wardrobeStandard'
-import { computeDesign } from './closetEngine'
+import { computeDesign, unitLabel } from './closetEngine'
+import { wardrobeOverridePieces } from '../unitPanels/pieces'
 import { PART_NAMES_AR } from './wardrobeEngine'
 import { savedWardrobe } from './wardrobeRoom'
 
@@ -110,14 +111,15 @@ export function wardrobeRoomResult(room) {
   return { design: saved.design, std, result: computeDesign(saved.design, std) }
 }
 
-export function wardrobePieces(workOrder, room) {
+export function wardrobePieces(workOrder, room, { trimAllowance = 0 } = {}) {
   const built = wardrobeRoomResult(room)
   if (!built) return []
-  return piecesFromParts(built.result.rawParts, {
+  const pieces = piecesFromParts(built.result.rawParts, {
     woNumber: workOrder?.order_number || 'WO',
     roomNumber: room?.room_number,
     materials: room?.planner_data?.materials || {},
   })
+  return wardrobeOverridePieces(built.design, built.std, pieces, unitLabel, { trimAllowance })
 }
 
 export function workOrderItems(pieces) {

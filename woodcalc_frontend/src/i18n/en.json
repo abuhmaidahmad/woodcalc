@@ -793,7 +793,8 @@
     "hideIds": "Hide piece IDs",
     "pieces": "pieces",
     "shaped": "Shaped",
-    "shapedHint": "Cut on the CNC from its outline. Size is the bounding box."
+    "shapedHint": "Cut on the CNC from its outline. Size is the bounding box.",
+    "grooves": "{{count}} grooves, {{length}} m"
   },
   "cncExport": {
     "button": "Export CNC (DXF)",
