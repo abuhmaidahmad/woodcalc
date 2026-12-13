@@ -1,0 +1,182 @@
+import shutil
+import tempfile
+
+from django.contrib.auth import get_user_model
+from django.core.files.uploadedfile import SimpleUploadedFile
+from django.test import SimpleTestCase, TestCase, override_settings
+from rest_framework.test import APIClient
+
+from tenants.models import Company, CompanyMembership
+
+from .glb import MAX_FILE_BYTES, MAX_TRIANGLES, GlbError, inspect_glb, proportion_warnings
+from .glb_builder import box_glb
+from .models import Model3D
+
+User = get_user_model()
+
+
+class InspectGlbTests(SimpleTestCase):
+    def test_reads_triangles_and_size(self):
+        r = inspect_glb(box_glb((0.6, 0.85, 0.6)))
+        self.assertEqual(r['triangles'], 12)
+        self.assertEqual([round(v, 4) for v in r['bbox_m']], [0.6, 0.85, 0.6])
+        self.assertEqual(r['warnings'], [])
+
+    def test_applies_node_scale_and_rotation(self):
+        r = inspect_glb(box_glb((0.2, 0.4, 0.1), node={'scale': [2, 2, 2], 'rotation': [0, 0.7071068, 0, 0.7071068]}))
+        self.assertEqual([round(v, 3) for v in r['bbox_m']], [0.2, 0.8, 0.4])
+
+    def test_applies_column_major_matrix(self):
+        m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1]
+        r = inspect_glb(box_glb((0.3, 0.3, 0.3), node={'matrix': m}))
+        self.assertEqual([round(v, 4) for v in r['bbox_m']], [0.3, 0.3, 0.3])
+
+    def test_embedded_textures_pass(self):
+        self.assertEqual(inspect_glb(box_glb(texture='embedded'))['textures'], 1)
+
+    def assertRejected(self, data, code, text):
+        with self.assertRaises(GlbError) as ctx:
+            inspect_glb(data)
+        self.assertEqual(ctx.exception.code, code)
+        self.assertIn(text, ctx.exception.message)
+
+    def test_missing_textures_are_named(self):
+        self.assertRejected(box_glb(texture='external'), 'missing_textures', 'wood.png')
+
+    def test_external_buffer_rejected(self):
+        self.assertRejected(box_glb(external_buffer=True), 'missing_buffer', 'model.bin')
+
+    def test_not_a_glb(self):
+        self.assertRejected(b'{"asset": {"version": "2.0"}}', 'not_glb', 'not a GLB')
+
+    def test_truncated(self):
+        self.assertRejected(box_glb()[:-20], 'truncated', 'incomplete')
+
+    def test_too_many_triangles(self):
+        self.assertRejected(box_glb(triangle_count=MAX_TRIANGLES + 1), 'too_many_triangles', '150,000')
+
+    def test_too_large(self):
+        self.assertRejected(b'glTF' + b'\x00' * MAX_FILE_BYTES, 'too_large', '5.0 MB')
+
+    def test_warns_on_heavy_models_and_wrong_units(self):
+        r = inspect_glb(box_glb((60, 85, 60), triangle_count=60000))
+        self.assertEqual([w['code'] for w in r['warnings']], ['many_triangles', 'units'])
+
+    def test_proportions(self):
+        self.assertEqual(proportion_warnings([0.6, 0.85, 0.6], 600, 850, 600), [])
+        self.assertEqual(proportion_warnings([0.6, 0.85, 0.6], 6000, 8500, 6000), [])
+        self.assertEqual(proportion_warnings([0.6, 0.85, 0.6], 600, 850, 900)[0]['code'], 'proportions')
+
+
+class LibraryApiTestBase(TestCase):
+    def setUp(self):
+        self.media = tempfile.mkdtemp()
+        self.override = override_settings(MEDIA_ROOT=self.media)
+        self.override.enable()
+        self.company = Company.objects.create(name='A', slug='a', status=Company.Status.ACTIVE)
+        self.other = Company.objects.create(name='B', slug='b', status=Company.Status.ACTIVE)
+        self.owner = self.member(self.company, 'owner')
+        self.other_owner = self.member(self.other, 'owner')
+
+    def tearDown(self):
+        self.override.disable()
+        shutil.rmtree(self.media, ignore_errors=True)
+
+    def member(self, company, role):
+        email = f'{role}@{company.slug}.com'
+        user = User.objects.create_user(username=email, email=email, password='pass12345', user_type='manufacturer')
+        CompanyMembership.objects.create(company=company, user=user, role=role)
+        return user
+
+    def api(self, user=None):
+        client = APIClient()
+        client.force_authenticate(user or self.owner)
+        return client
+
+    def upload(self, data=None, user=None, **fields):
+        body = {
+            'name': 'Fridge 60', 'brand': 'Acme', 'category': 'appliance', 'kind': 'fridge',
+            'width_mm': 600, 'height_mm': 850, 'depth_mm': 600, 'unit_price': '420.00',
+            'licence': 'CC-BY 4.0', 'source': 'https://example.com/fridge',
+            'file': SimpleUploadedFile('fridge.glb', data if data is not None else box_glb((0.6, 0.85, 0.6)), content_type='model/gltf-binary'),
+            **fields,
+        }
+        return self.api(user).post('/api/library/models/', body, format='multipart')
+
+
+class LibraryApiTests(LibraryApiTestBase):
+    def test_upload_creates_an_item_with_its_real_size_and_price(self):
+        res = self.upload()
+        self.assertEqual(res.status_code, 201, res.content)
+        item = Model3D.objects.get(pk=res.data['id'])
+        self.assertEqual((item.width_mm, item.height_mm, item.depth_mm), (600, 850, 600))
+        self.assertEqual(str(item.unit_price), '420.00')
+        self.assertEqual((item.tenant, item.mount_type, item.in_proposal, item.triangle_count), (self.company, 'floor', True, 12))
+        self.assertEqual(res.data['checks']['warnings'], [])
+        self.assertTrue(res.data['file'].endswith('.glb'))
+
+    def test_oversized_file_is_rejected_with_a_clear_message(self):
+        res = self.upload(b'glTF' + b'\x00' * MAX_FILE_BYTES)
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('The limit is 5.0 MB', str(res.data['file'][0]))
+        self.assertFalse(Model3D.objects.exists())
+
+    def test_broken_file_is_rejected_with_a_clear_message(self):
+        res = self.upload(box_glb()[:-20])
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('incomplete or damaged', str(res.data['file'][0]))
+        res = self.upload(box_glb(texture='external'))
+        self.assertIn('wood.png', str(res.data['file'][0]))
+        self.assertFalse(Model3D.objects.exists())
+
+    def test_decor_defaults_to_surface_and_out_of_the_proposal(self):
+        res = self.upload(category='decor', kind='vase', name='Vase', width_mm=150, height_mm=300, depth_mm=150,
+                          data=box_glb((0.15, 0.3, 0.15)))
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual((res.data['mount_type'], res.data['in_proposal']), ('surface', False))
+
+    def test_kind_must_belong_to_the_category(self):
+        res = self.upload(category='decor', kind='fridge')
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('vase', str(res.data['kind']))
+
+    def test_warns_when_the_real_size_stretches_the_model(self):
+        res = self.upload(depth_mm=900)
+        self.assertEqual([w['code'] for w in res.data['checks']['warnings']], ['proportions'])
+        item_id = res.data['id']
+        res = self.api().patch(f'/api/library/models/{item_id}/', {'depth_mm': 600}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.data['checks']['warnings'], [])
+
+    def test_company_scoping_and_global_items(self):
+        mine = self.upload().data['id']
+        Model3D.objects.create(tenant=None, name='Global vase', category='decor', kind='vase', file='models3d/g.glb', width_mm=1, height_mm=1, depth_mm=1)
+        theirs = self.upload(user=self.other_owner, name='Their fridge').data['id']
+        names = [m['name'] for m in self.api().get('/api/library/models/').data]
+        self.assertEqual(sorted(names), ['Fridge 60', 'Global vase'])
+        self.assertEqual(self.api().get(f'/api/library/models/{theirs}/').status_code, 404)
+        glob = Model3D.objects.get(name='Global vase').id
+        self.assertEqual(self.api().patch(f'/api/library/models/{glob}/', {'name': 'x'}, format='json').status_code, 404)
+        self.assertEqual(self.api().patch(f'/api/library/models/{mine}/', {'unit_price': '399.50'}, format='json').data['unit_price'], '399.50')
+
+    def test_search_category_and_favorites(self):
+        fridge = self.upload().data['id']
+        self.upload(category='decor', kind='vase', name='Tall vase', brand='Studio', data=box_glb((0.15, 0.3, 0.15)), width_mm=150, height_mm=300, depth_mm=150)
+        get = lambda q: [m['name'] for m in self.api().get(f'/api/library/models/?{q}').data]
+        self.assertEqual(get('search=studio'), ['Tall vase'])
+        self.assertEqual(get('category=appliance'), ['Fridge 60'])
+        self.assertEqual(get('favorites=1'), [])
+        self.assertEqual(self.api().post(f'/api/library/models/{fridge}/favorite/').data, {'id': fridge, 'is_favorite': True})
+        self.assertEqual(get('favorites=1'), ['Fridge 60'])
+        self.assertEqual(self.api(self.member(self.company, 'admin')).get('/api/library/models/?favorites=1').data, [])
+        self.api().delete(f'/api/library/models/{fridge}/favorite/')
+        self.assertEqual(get('favorites=1'), [])
+
+    def test_delete_hides_the_item_but_keeps_the_file_for_placed_copies(self):
+        item = self.upload().data['id']
+        self.assertEqual(self.api().delete(f'/api/library/models/{item}/').status_code, 204)
+        self.assertEqual(self.api().get('/api/library/models/').data, [])
+        self.assertTrue(Model3D.objects.get(pk=item).file.storage.exists(Model3D.objects.get(pk=item).file.name))
+
+    def test_auditors_cannot_upload(self):
+        self.assertEqual(self.upload(user=self.member(self.company, 'auditor')).status_code, 403)
