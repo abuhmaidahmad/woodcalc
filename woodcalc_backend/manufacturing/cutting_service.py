@@ -178,6 +178,40 @@ def _pack_once(remaining, sheet_width, sheet_height, kerf, trim_top, trim_left, 
     return sheets, []
 
 
+def _pack_one_sheet(parts, sheet_width, sheet_height, kerf, trim_top, trim_left, trim_right, trim_bottom):
+    for sort_key in _SORT_KEYS:
+        ordered = sorted(parts, key=sort_key, reverse=True)
+        for split_rule in _SPLIT_RULES:
+            for fit_rule in _FIT_RULES:
+                sheets, unplaced = _pack_once(ordered, sheet_width, sheet_height, kerf, trim_top, trim_left,
+                                              split_rule, fit_rule, trim_right, trim_bottom)
+                if len(sheets) == 1 and not unplaced:
+                    return sheets[0]
+    return None
+
+
+def _consolidate(sheets, sheet_width, sheet_height, kerf, trim_top, trim_left, trim_right, trim_bottom):
+    def used(placements):
+        return sum(p.width * p.height for p in placements)
+
+    sheets = [list(s) for s in sheets]
+    while len(sheets) > 1:
+        victim = min(range(len(sheets)), key=lambda i: used(sheets[i]))
+        others = [list(s) for i, s in enumerate(sheets) if i != victim]
+        for placement in sorted(sheets[victim], key=lambda p: p.width * p.height, reverse=True):
+            part = placement.part
+            for idx in sorted(range(len(others)), key=lambda i: -used(others[i])):
+                trial = _pack_one_sheet([q.part for q in others[idx]] + [part], sheet_width, sheet_height,
+                                        kerf, trim_top, trim_left, trim_right, trim_bottom)
+                if trial is not None:
+                    others[idx] = trial
+                    break
+            else:
+                return sheets
+        sheets = others
+    return sheets
+
+
 def pack_parts(parts, sheet_width: Decimal, sheet_height: Decimal, kerf: Decimal,
                trim_top: Decimal = Decimal("0"), trim_left: Decimal = Decimal("0"),
                trim_right: Decimal = Decimal("0"), trim_bottom: Decimal = Decimal("0")):
@@ -230,6 +264,7 @@ def pack_parts(parts, sheet_width: Decimal, sheet_height: Decimal, kerf: Decimal
 
     sheets, unplaced = best["layout"] if best["score"] else ([], [])
     impossible.extend(unplaced)
+    sheets = _consolidate(sheets, sheet_width, sheet_height, kerf, trim_top, trim_left, trim_right, trim_bottom)
 
     sheet_area = sheet_width * sheet_height
     results = []

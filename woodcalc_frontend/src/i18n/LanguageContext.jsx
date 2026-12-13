@@ -35,6 +35,7 @@ export function LanguageProvider({ children }) {
   }
 
   const t = (key, vars) => {
+    if (typeof key !== 'string' || !key) return ''
     const value = lookup(DICTIONARIES[language], key) ?? lookup(DICTIONARIES.en, key) ?? key
     return typeof value === 'string' ? interpolate(value, vars) : value
   }

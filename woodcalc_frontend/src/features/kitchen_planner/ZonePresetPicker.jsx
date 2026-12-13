@@ -30,6 +30,7 @@ export default function ZonePresetPicker({ spec = 720, width = 600, selected, on
 
   // Only show 2-door variant for wide enough cabinets (>= 700mm), hide it otherwise
   presets = presets.filter(p => p.doorCount !== 2 || width >= 700)
+  const current = selected && typeof selected === 'object' ? selected : null
 
   return (
     <div>
@@ -40,19 +41,19 @@ export default function ZonePresetPicker({ spec = 720, width = 600, selected, on
             style={{
               display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
               padding: '4px 2px', borderRadius: 6, cursor: 'pointer',
-              border: selected?.id === p.id ? '1.5px solid #3498db' : '1.5px solid #e0e0e0',
-              background: selected?.id === p.id ? '#ebf5fb' : 'white',
+              border: current?.id === p.id ? '1.5px solid #3498db' : '1.5px solid #e0e0e0',
+              background: current?.id === p.id ? '#ebf5fb' : 'white',
             }}>
             <ZoneVisual zones={p.zones} />
             <div style={{ fontSize: 7, color: '#666', textAlign: 'center', lineHeight: 1.1 }}>{t(p.labelKey)}</div>
           </div>
         ))}
       </div>
-      {selected && (
+      {current && (
         <div style={{ marginTop: 6, fontSize: 9, color: '#666' }}>
-          {t('zonePresetPicker.selected')} <strong>{t(selected.labelKey)}</strong>
-          {' — '}{selected.zones.map(z => `${z.type === 'drawer' ? t('zonePresetPicker.drawer') : t('zonePresetPicker.door')} ${z.h}mm`).join(', ')}
-          {selected.doorCount === 2 ? t('zonePresetPicker.twoDoors') : ''}
+          {t('zonePresetPicker.selected')} <strong>{current.labelKey ? t(current.labelKey) : current.id}</strong>
+          {' — '}{(current.zones || []).map(z => `${z.type === 'drawer' ? t('zonePresetPicker.drawer') : t('zonePresetPicker.door')} ${z.h}mm`).join(', ')}
+          {current.doorCount === 2 ? t('zonePresetPicker.twoDoors') : ''}
         </div>
       )}
     </div>

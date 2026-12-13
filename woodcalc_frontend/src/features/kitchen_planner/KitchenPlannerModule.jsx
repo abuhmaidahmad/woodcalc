@@ -4,12 +4,13 @@ import { lShapeLeg } from './lShape'
 import { SINK_KINDS, SINK_FINISHES, resolveSink } from './sinkOptions'
 import { authFetch, withCompanyParam, isReadOnly, getRole } from '../../api/auth'
 import MaterialLibrary from './MaterialLibrary'
-import { calculateCabinet, zonePresetSpec, ledStripMetersFor, setRoomBackPanel, cabinetBadges, setDrawerSystemCatalog, detectCornerJoins, isShelfEligible, getDefaultDoorCount, hasSingleDoorWidth, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, isOpenBox, hasGlassShelves, shelfCountFor, maxShelvesFor, panelFace, glassShelfSpec, getEdgeBanding, panelEdgeBanding, flatPieceEdgeBanding, edgeBandingByMaterialMm, flatPieceEdgeBandingByMaterialMm, getCompanyGlassDoor, glassOrderItems, APPLIANCE_NICHE, nicheDoorHeights, isHoodCabinet, hoodCabinetSpec, isOvenMicroTower, ovenMicroTowerSpec } from './formulaEngine'
+import { calculateCabinet, zonePresetSpec, resolveZonePreset, ledStripMetersFor, setRoomBackPanel, cabinetBadges, setDrawerSystemCatalog, detectCornerJoins, isShelfEligible, getDefaultDoorCount, hasSingleDoorWidth, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, isOpenBox, hasGlassShelves, shelfCountFor, maxShelvesFor, panelFace, glassShelfSpec, getEdgeBanding, panelEdgeBanding, flatPieceEdgeBanding, edgeBandingByMaterialMm, flatPieceEdgeBandingByMaterialMm, getCompanyGlassDoor, glassOrderItems, APPLIANCE_NICHE, nicheDoorHeights, isHoodCabinet, hoodCabinetSpec, isOvenMicroTower, ovenMicroTowerSpec } from './formulaEngine'
 import { useCompanyStandards, useProductionPricing, useRoomSheetUsage } from '../../api/companySettings'
 import { useRoomLockActions } from '../rooms/useRoomLockActions'
 import LinkProjectModal from '../rooms/LinkProjectModal'
 import GlassOrderModal from './GlassOrderModal'
 import ZonePresetPicker from './ZonePresetPicker'
+import SidebarBoundary from './SidebarBoundary'
 import AccessoryPanel from './AccessoryPanel'
 import DrawingsTab from './DrawingsTab'
 import { acceptsAccessories, accessoriesReplaceShelves, accessoryBomSummary } from './accessories'
@@ -1957,7 +1958,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               placedModels={resolvedModels} onPlacedModel={onPlacedModel} />
           </div>
           <div id="onboarding-configurator-cabinets-properties" className="m-split-side" style={{ ...s.rightPanel, width: 280 }}>
-            {selModel ? (
+            <SidebarBoundary resetKey={`${selected}|${bulkCount}`} onClose={() => { clearBulk(); setSelected(null) }}>{() => (selModel ? (
               <PlacedModelPanel key={selModel.id} item={selModel} raw={placedModels.find(m => m.id === selModel.id)} ctx={placeCtx} badges={badgeNums}
                 readOnly={readOnly} onChange={updatePlacedModel} onRemove={() => onPlacedModel('delete', selModel.id)} />
             ) : bulkCount > 0 ? (
@@ -2517,7 +2518,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                       </>
                     )}
                     <div style={s.propSection}>{t('kitchenPlannerModule.interiorLayout')}</div>
-                    <ZonePresetPicker spec={zonePresetSpec(selCab)} width={selCab.width} selected={selCab.zonePreset} onChange={p => updateCab('zonePreset', p)} />
+                    <ZonePresetPicker spec={zonePresetSpec(selCab)} width={selCab.width} selected={resolveZonePreset(selCab)} onChange={p => updateCab('zonePreset', p)} />
                   </>
                 )}
                 {isCarcassCabinet(selCab) && acceptsAccessories(selCab) && (
@@ -2569,7 +2570,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               </div>
             ) : (
               <div style={s.emptyProp}><div style={{ fontSize: 28, marginBottom: 8 }}>🗄</div>{t('kitchenPlannerModule.clickCabinetToConfigure')}</div>
-            )}
+            ))}</SidebarBoundary>
           </div>
         </div>
       )}

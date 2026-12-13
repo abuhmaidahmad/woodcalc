@@ -174,6 +174,67 @@ def _fit(c, text, font, size, max_w, shape=False):
     return render(text.rstrip())
 
 
+LABEL_FONT_SIZES = (7, 6, 5, 4, 3.5)
+
+
+def _label_plan(c, entries, box_w, box_h):
+    dims_text, dims_font = next((e[1], e[2]) for e in entries if e[0] == "dims")
+    for size in LABEL_FONT_SIZES:
+        if box_h - 1 < size:
+            continue
+        if c.stringWidth(dims_text, dims_font, size) > box_w - 4:
+            continue
+        step = size * 1.2
+        rows = int((box_h - 1 - size) // step) + 1
+        keep = sorted(entries, key=lambda e: e[4])[:rows]
+        shown = [e for e in entries if e in keep]
+        return size, step, shown
+    return None
+
+
+def _draw_part_label(c, x, y, w, h, piece_id, english, arabic, dims):
+    entries = []
+    if piece_id:
+        entries.append(("id", piece_id, "Helvetica-Bold", False, 1))
+    if english:
+        entries.append(("name", english, "Helvetica", False, 2))
+    if arabic:
+        entries.append(("arabic", arabic, ARABIC_FONT, True, 3))
+    entries.append(("dims", dims, "Helvetica", False, 0))
+
+    horizontal = _label_plan(c, entries, w, h)
+    vertical = _label_plan(c, entries, h, w)
+    plan, rotated = horizontal, False
+    if vertical and (not horizontal or (len(vertical[2]), vertical[0]) > (len(horizontal[2]), horizontal[0])):
+        plan, rotated = vertical, True
+    if not plan:
+        return
+
+    size, step, shown = plan
+    box_w, box_h = (h, w) if rotated else (w, h)
+
+    if len(shown) == 1 and piece_id:
+        combined = f"{piece_id}  {dims}"
+        if c.stringWidth(combined, "Helvetica", size) <= box_w - 4:
+            shown = [("dims", combined, "Helvetica", False, 0)]
+
+    c.saveState()
+    clip = c.beginPath()
+    clip.rect(x, y, w, h)
+    c.clipPath(clip, stroke=0, fill=0)
+    if rotated:
+        c.translate(x + w, y)
+        c.rotate(90)
+    else:
+        c.translate(x, y)
+    text_y = box_h - size - 0.5
+    for _, text, font, shape, _ in shown:
+        c.setFont(font, size)
+        c.drawString(2, text_y, _fit(c, text, font, size, box_w - 4, shape))
+        text_y -= step
+    c.restoreState()
+
+
 def export_pdf(job_id) -> bytes:
     """Returns PDF bytes: one landscape page per sheet, parts drawn to scale."""
     from manufacturing.models import CuttingJob
@@ -241,22 +302,7 @@ def export_pdf(job_id) -> bytes:
             dims = f"{placement.width}x{placement.height}"
             if placement.rotated:
                 dims += " (R)"
-
-            # Piece ID, English name, Arabic name, then the size, each line
-            # drawn only while it still fits inside the part.
-            lines = [(placement.part.piece_id, "Helvetica-Bold", False)] if placement.part.piece_id else []
-            lines.append((english, "Helvetica", False))
-            if arabic:
-                lines.append((arabic, ARABIC_FONT, True))
-            lines.append((dims, "Helvetica", False))
-            text_x = x + 2
-            text_y = y + h - 9
-            for text, font, shape in lines:
-                if text_y <= y:
-                    break
-                c.setFont(font, 7)
-                c.drawString(text_x, text_y, _fit(c, text, font, 7, w - 4, shape))
-                text_y -= 8.5
+            _draw_part_label(c, x, y, w, h, placement.part.piece_id, english, arabic, dims)
 
         c.showPage()
 

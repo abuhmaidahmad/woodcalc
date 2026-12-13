@@ -135,7 +135,9 @@ export function followers(overrides, role) {
 }
 
 export function panelLabel(t, panel) {
-  if (panel.name) return `${panel.name} · ${panel.section}`
+  if (!panel) return ''
+  if (panel.name) return panel.section ? `${panel.name} · ${panel.section}` : panel.name
+  if (typeof panel.role !== 'string') return ''
   const m = panel.role.match(/^(door|drawer-front)-(\d+)$/)
   if (m) return t(m[1] === 'door' ? 'unitPanels.roleDoor' : 'unitPanels.roleDrawerFront', { n: m[2] })
   const key = { 'side-left': 'roleSideLeft', 'side-right': 'roleSideRight', bottom: 'roleBottom', top: 'roleTop', panel: 'rolePanel' }[panel.role]
