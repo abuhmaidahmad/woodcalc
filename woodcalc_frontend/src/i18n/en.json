@@ -3865,6 +3865,7 @@
     "presetNoSide": "This unit has no end panel on that side.",
     "presetNoDoor": "This unit has no doors.",
     "presetNoFloat": "This unit cannot float.",
+    "presetCutsMachining": "{{name}}: this size would cut away drilling on the panel. Try a smaller radius.",
     "presetResetHint": "To undo a preset, use Reset panel or Reset unit. Turn off Floating to remove the gap.",
     "followsNote": "Corners follow {{name}}."
   }

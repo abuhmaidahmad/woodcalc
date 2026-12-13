@@ -100,3 +100,13 @@ describe('preset list', () => {
     expect(html(true)).toBe('')
   })
 })
+
+describe('presets and drilling', () => {
+  it('refuses a radius that would cut away a hole on the side and keeps the edits as they were', () => {
+    const panels = kitchenUnitPanels(vanity)
+    const r = applyPreset('roundedEnd', { cab: vanity, panels, overrides: null, params: { side: 'right', radius: 80 } })
+    expect(r.error).toEqual({ code: 'cuts_machining', role: 'side-right' })
+    expect(r.overrides).toBeNull()
+    expect(applyPreset('roundedEnd', { cab: vanity, panels, overrides: null, params: { side: 'right', radius: 60 } }).error).toBeNull()
+  })
+})

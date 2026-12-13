@@ -1,6 +1,9 @@
 import { setCorner } from '../furniture/editorOps'
 import { canFloat, setFloating, VANITY_FLOAT_HEIGHT } from '../kitchen_planner/floating'
 import { applyFollow, editPanel, isRectContour, plainSource, setPanelOverride, withPanelOverrides } from './editing'
+import { opsOutsideShape } from './pieces'
+import { machiningConfig } from './kitchenPanels'
+import { buildMachining } from '../kitchen_planner/machining/index'
 
 export const FLUTE_ID = 'preset-flute'
 export const VGROOVE_ID = 'preset-vgroove'
@@ -20,6 +23,29 @@ export const PRESETS = {
 const num = (v) => Number(v)
 const positive = (v) => Number.isFinite(num(v)) && num(v) > 0
 const fail = (code, role = null) => ({ overrides: null, roles: [], error: { code, role } })
+
+export function machiningClash(panels, overrides, roles) {
+  for (const role of roles) {
+    const panel = panels.find((p) => p.role === role)
+    const ov = overrides?.[role]
+    if (!panel?.part || !ov?.outline) continue
+    if (opsOutsideShape(panel.part, { map: panel.map, length: panel.length, width: panel.width }, ov.outline).length) return { code: 'cuts_machining', role }
+  }
+  return null
+}
+
+function checked(result) {
+  if (result.error) return result
+  const clash = machiningClash(result.panels, result.overrides, result.roles)
+  if (clash) return { overrides: null, roles: [], error: clash }
+  return { overrides: result.overrides, roles: result.roles, error: null }
+}
+
+export function drilledPanels(cab, panels) {
+  let built
+  try { built = buildMachining(machiningConfig(cab)) } catch { return panels }
+  return panels.map((p) => ({ ...p, part: built.parts.find((x) => x.id === p.role) || p.part }))
+}
 
 function sidePanel(panels, side) {
   return panels.find((p) => p.role === SIDE_ROLE[side]) || null
@@ -47,7 +73,7 @@ export function roundedEnd(panels, overrides, { side, radius }) {
   const next = setPanelOverride(overrides, panel.role, r.override)
   const follow = applyFollow(panels, next, panel.role)
   if (follow.errors.length) return { overrides: null, roles: [], error: { code: 'invalid', role: follow.errors[0].role, message: follow.errors[0].message } }
-  return { overrides: follow.overrides, roles: [panel.role, ...follow.roles], error: null }
+  return checked({ panels, overrides: follow.overrides, roles: [panel.role, ...follow.roles], error: null })
 }
 
 function withFeature(panel, prev, feature) {
@@ -69,7 +95,7 @@ export function flutedSide(panels, overrides, { side, pitch, width, depth }) {
   if (![pitch, width, depth].every(positive)) return fail('bad_value')
   const r = withFeature(panel, overrides?.[panel.role], fluteFeature({ pitch, width, depth }))
   if (r.error) return { overrides: null, roles: [], error: { code: 'invalid', role: panel.role, message: r.error.message } }
-  return { overrides: setPanelOverride(overrides, panel.role, r.override), roles: [panel.role], error: null }
+  return checked({ panels, overrides: setPanelOverride(overrides, panel.role, r.override), roles: [panel.role], error: null })
 }
 
 export function groovedDoors(panels, overrides, { pitch, depth }) {
@@ -84,7 +110,7 @@ export function groovedDoors(panels, overrides, { pitch, depth }) {
     next = setPanelOverride(next, door.role, r.override)
     roles.push(door.role)
   }
-  return { overrides: next, roles, error: null }
+  return checked({ panels, overrides: next, roles, error: null })
 }
 
 export function floatingVanity(cab, panels, { side, radius, height }) {
@@ -96,8 +122,9 @@ export function floatingVanity(cab, panels, { side, radius, height }) {
   return { cab: next, roles: r.roles, error: null }
 }
 
-export function applyPreset(id, { cab = null, panels, overrides, params }) {
+export function applyPreset(id, { cab = null, panels: given, overrides, params }) {
   const p = { ...PRESETS[id]?.defaults, ...params }
+  const panels = cab && PRESETS[id]?.scope === 'kitchen' ? drilledPanels(cab, given) : given
   if (id === 'roundedEnd') return roundedEnd(panels, overrides, p)
   if (id === 'flutedIslandSide') return flutedSide(panels, overrides, p)
   if (id === 'groovedDoor') return groovedDoors(panels, overrides, p)

@@ -6,7 +6,7 @@ import { PRESETS, SIDES } from './presets'
 
 const NAME = { roundedEnd: 'presetRoundedEnd', floatingVanity: 'presetFloatingVanity', flutedIslandSide: 'presetFlutedIslandSide', groovedDoor: 'presetGroovedDoor' }
 const FIELD = { radius: 'fieldRadius', height: 'fieldHeight', pitch: 'fieldPitch', width: 'fieldWidth', depth: 'fieldDepth' }
-const ERROR = { bad_value: 'presetBadValue', no_side: 'presetNoSide', no_door: 'presetNoDoor', no_float: 'presetNoFloat' }
+const ERROR = { bad_value: 'presetBadValue', no_side: 'presetNoSide', no_door: 'presetNoDoor', no_float: 'presetNoFloat', cuts_machining: 'presetCutsMachining' }
 const note = { fontSize: 12, color: '#7a6d5f', marginBottom: 6 }
 const errorBox = { fontSize: 12, color: '#c0392b', background: '#fdecea', border: '1px solid #f3b8b2', borderRadius: 8, padding: '6px 8px', marginBottom: 6 }
 const doneBox = { fontSize: 12, color: '#8a4b0f', background: '#fff4e5', border: '1px solid #f3d2a2', borderRadius: 8, padding: '6px 8px', marginBottom: 6 }
@@ -56,7 +56,8 @@ export default function PresetList({ presets, panels, onApply, readOnly }) {
     const r = onApply(open, values)
     if (r.error) {
       setDone(null)
-      setError(r.error.message || t(`unitPanels.${ERROR[r.error.code] || 'presetBadValue'}`))
+      const panel = panels.find((p) => p.role === r.error.role)
+      setError(r.error.message || t(`unitPanels.${ERROR[r.error.code] || 'presetBadValue'}`, { name: panel ? panelLabel(t, panel) : '' }))
       return
     }
     setError(null)
