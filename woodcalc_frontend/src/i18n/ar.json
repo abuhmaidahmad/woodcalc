@@ -3801,5 +3801,14 @@
     "unlockPrompt": "لماذا تفتح قفل تصميم الأثاث المؤكد هذا؟",
     "sendNewRevisionNotice": "أرسل قائمة القص الجديدة إلى الورشة.",
     "lockedTip": "تصميم الأثاث هذا مؤكد ومقفل. اطلب تعديلًا لتحريره كمراجعة جديدة."
+  },
+  "unitPanels": {
+    "cncSection": "تشغيل CNC (الألواح المعدّلة)",
+    "cncRateHour": "سعر ساعة CNC",
+    "cncCutFeed": "سرعة قص المخطط",
+    "cncGrooveFeed": "سرعة حفر المجاري",
+    "priceShapedArea": "ألواح معدّلة ({{count}}): المساحة المشكّلة",
+    "priceMachining": "CNC: {{cut}} م مخطط، {{groove}} م مجاري",
+    "minutes": "دقيقة"
   }
 }

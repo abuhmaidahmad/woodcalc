@@ -3790,5 +3790,14 @@
     "unlockPrompt": "Why are you unlocking this confirmed furniture design?",
     "sendNewRevisionNotice": "Send the new cut list to the workshop.",
     "lockedTip": "This furniture design is confirmed and locked. Request a change to edit it as a new revision."
+  },
+  "unitPanels": {
+    "cncSection": "CNC machining (edited panels)",
+    "cncRateHour": "CNC rate per hour",
+    "cncCutFeed": "Outline cutting speed",
+    "cncGrooveFeed": "Groove cutting speed",
+    "priceShapedArea": "Edited panels ({{count}}): shaped area",
+    "priceMachining": "CNC: {{cut}} m outline, {{groove}} m grooves",
+    "minutes": "min"
   }
 }

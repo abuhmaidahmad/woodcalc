@@ -225,6 +225,15 @@ class ProductionPricingSettingsTests(FieldRoleSetup):
         self.assertEqual(saved['category_multipliers'], {'tall': 1.5})
         self.assertEqual(res.json()['production_pricing']['waste_pct'], 12.0)
 
+    def test_saves_cnc_machining_rates(self):
+        api = as_user(self.owner)
+        res = api.patch('/api/tenants/settings/', {'production_pricing': {
+            'cnc_rate_hour': '45', 'cnc_cut_feed_m_min': 4, 'cnc_groove_feed_m_min': 2.5}}, format='json')
+        self.assertEqual(res.status_code, 200, res.content)
+        saved = CompanySettings.objects.get(company=self.company).flags['production_pricing']
+        self.assertEqual(saved, {'cnc_rate_hour': 45.0, 'cnc_cut_feed_m_min': 4.0, 'cnc_groove_feed_m_min': 2.5})
+        self.assertEqual(api.patch('/api/tenants/settings/', {'production_pricing': {'cnc_rate_hour': -1}}, format='json').status_code, 400)
+
     def test_rejects_negative_or_non_numeric_values(self):
         api = as_user(self.owner)
         for bad in ({'assembly_cab': -1}, {'waste_pct': 'lots'}, {'waste_pct': 150},
