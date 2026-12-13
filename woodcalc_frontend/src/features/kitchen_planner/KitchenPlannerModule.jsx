@@ -38,6 +38,7 @@ import OnboardingTour from '../../components/OnboardingTour'
 import configuratorSteps from '../../onboardingSteps/configurator'
 import { roomSkirtingHeight, cabinetHeightStamp, roomHeightStandard, wallResizeElevation } from './heights'
 import { syncCabinets, unitOverrideState } from '../unitPanels/sync'
+import FloatingCard from './FloatingCard'
 import CustomizePanel, { CustomizedBadge } from '../unitPanels/CustomizePanel'
 import { withPanelOverrides } from '../unitPanels/editing'
 import { isCustomizable, kitchenUnitPanels } from '../unitPanels/kitchenPanels'
@@ -2318,6 +2319,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     </div>
                   </div>
                 )}
+                <FloatingCard cab={selCab} readOnly={readOnly}
+                  onChange={next => setCabinets(p => p.map(c => (c.id === selCab.id ? next : c)))} />
                 {['base', 'vanity', 'corner', 'tall', 'wall'].includes(selCab.category) && (
                   <div style={{ marginBottom: 10, display: 'flex', flexDirection: 'column', gap: 6 }}>
                     <div
