@@ -16,6 +16,7 @@ import { ACCENT, DARK, FIELDSET, card, label, input, btn, ghost } from '../featu
 import WardrobePriceTab from '../features/wardrobe/WardrobePriceTab'
 import ClosetEditor from '../features/wardrobe/ClosetEditor'
 import { computeDesign, defaultCloset, withUnits } from '../features/wardrobe/closetEngine'
+import { syncWardrobeDesign } from '../features/unitPanels/sync'
 import { useInventoryMaterials } from '../features/wardrobe/useInventoryMaterials'
 import { usePricing } from '../features/wardrobe/useWardrobePricing'
 import { savedWardrobe, buildWardrobePlannerData, contractRows, isWardrobeRoom, materialSnapshot, DEFAULT_FRONT_COLOR } from '../features/wardrobe/wardrobeRoom'
@@ -91,6 +92,10 @@ export default function WardrobeBuilder({ roomId = null, room = null, lock = nul
   const pickedNames = useMemo(() => materialSnapshot(picked), [picked])
   const lockSt = roomLockState(lock)
   const readOnly = !!roomId && lockSt.readOnly
+  useEffect(() => {
+    if (readOnly) return
+    setDesign((prev) => syncWardrobeDesign(prev, std))
+  }, [design, std, readOnly])
   const [localStd, setLocalStd] = useState(loadStandard)
   const stdDiffers = !!roomId && stdFrozen && JSON.stringify({ ...localStd, ...slidingStd(companySliding) }) !== JSON.stringify(baseStd)
 

@@ -37,6 +37,7 @@ import { applyProjectDefaults, backfillOverrideFlags } from './projectDefaultsAp
 import OnboardingTour from '../../components/OnboardingTour'
 import configuratorSteps from '../../onboardingSteps/configurator'
 import { roomSkirtingHeight, cabinetHeightStamp, roomHeightStandard, wallResizeElevation } from './heights'
+import { syncCabinets } from '../unitPanels/sync'
 
 // Numeric dimension input that keeps its own local text while typing.
 // A plain controlled <input value={number}> fights the user: clearing the
@@ -824,6 +825,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
       setProposalSettings: editable(setProposalSettingsState),
     }
   }, [])
+  useEffect(() => { setCabinets(prev => syncCabinets(prev)) }, [cabinets, setCabinets])
   const textureMap = useMaterialTextureMap(publicCompanySlug)
   // Company back panel + glass standards (Settings page) -- the cut list helpers
   // read them from formulaEngine; listing them in memo deps recomputes once loaded.
