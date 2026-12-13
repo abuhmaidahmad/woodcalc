@@ -296,6 +296,7 @@ function PerCabinetCutList({ cabinets, calculateCabinet, ACCENT, DARK }) {
                     <span style={{ fontSize: 11, color: '#666' }}>{t('kitchenPlannerModule.confirmats')} <strong>{result.hardware.confirmats}</strong></span>
                     <span style={{ fontSize: 11, color: '#666' }}>{t('kitchenPlannerModule.dowels')} <strong>{result.hardware.dowels}</strong></span>
                     <span style={{ fontSize: 11, color: '#666' }}>{t('kitchenPlannerModule.legs')} <strong>{result.hardware.legs}</strong></span>
+                    {result.hardware.hanging_brackets > 0 && <span style={{ fontSize: 11, color: '#666' }} data-hanging="1">{t('kitchenPlannerModule.hangingHardware', { rail: result.hardware.hanging_rail_m, brackets: result.hardware.hanging_brackets })}</span>}
                     <span style={{ fontSize: 11, color: '#666' }}>{t('kitchenPlannerModule.hinges')} <strong>{result.doors.reduce((s,d)=>s+d.hinges,0)}</strong></span>
                     {result.hardware.handles > 0 && <span style={{ fontSize: 11, color: '#666' }}>{t('kitchenPlannerModule.handles')} <strong>{result.hardware.handles}</strong></span>}
                     {result.hardware.tip_on > 0 && <span style={{ fontSize: 11, color: '#666' }}>{t('kitchenPlannerModule.tipOn')} <strong>{result.hardware.tip_on}</strong></span>}
@@ -668,7 +669,7 @@ function MasterCutList({ cabinets, calculateCabinet, ACCENT, DARK }) {
 // every front material the cabinets use, so two fronts and one carcass give
 // three amounts.
 function aggregateBOM(cabinets) {
-  const totals = { sheet18: 0, hdf8: 0, hinges: 0, legs: 0, confirmats: 0, dowels: 0, backScrews: 0, handles: 0, cabinetHangers: 0, ventGrilles: 0 }
+  const totals = { sheet18: 0, hdf8: 0, hinges: 0, legs: 0, confirmats: 0, dowels: 0, backScrews: 0, handles: 0, cabinetHangers: 0, ventGrilles: 0, hangingRailM: 0, hangingBrackets: 0 }
   const edgeByMaterial = {}
   const addEdge = (byMat) => Object.entries(byMat).forEach(([mat, mm]) => { edgeByMaterial[mat] = (edgeByMaterial[mat] || 0) + mm / 1000 })
   cabinets.forEach(cab => {
@@ -689,6 +690,8 @@ function aggregateBOM(cabinets) {
       totals.backScrews += r.hardware.back_screws
       totals.handles    += r.hardware.handles
       totals.cabinetHangers += (r.hardware.cabinet_hangers || 0)
+      totals.hangingRailM += (r.hardware.hanging_rail_m || 0)
+      totals.hangingBrackets += (r.hardware.hanging_brackets || 0)
       totals.ventGrilles += (r.hardware.vent_grilles || 0)
     } catch {}
   })
@@ -2560,6 +2563,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                   [t('kitchenPlannerModule.bomDowels'), bom.dowels+' '+t('kitchenPlannerModule.unitPcs'), '#F39C12'], [t('kitchenPlannerModule.bomBackScrews'), bom.backScrews+' '+t('kitchenPlannerModule.unitPcs'), '#95A5A6'],
                   [t('kitchenPlannerModule.bomHandles'), bom.handles+' '+t('kitchenPlannerModule.unitPcs'), DARK],
                   [t('kitchenPlannerModule.bomCabinetHangers'), bom.cabinetHangers+' '+t('kitchenPlannerModule.unitPcs'), '#3498DB'],
+                  ...(bom.hangingBrackets > 0 ? [[t('kitchenPlannerModule.bomHangingRail'), bom.hangingRailM+' '+t('kitchenPlannerModule.unitM'), '#2C6E91'], [t('kitchenPlannerModule.bomHangingBrackets'), bom.hangingBrackets+' '+t('kitchenPlannerModule.unitPcs'), '#2C6E91']] : []),
                   ...(bom.ventGrilles > 0 ? [[t('kitchenPlannerModule.bomVentGrilles'), bom.ventGrilles+' '+t('kitchenPlannerModule.unitPcs'), '#34495E']] : []),
                   [t('kitchenPlannerModule.bomBacksplash'), parseFloat(backsplashLm.toFixed(2))+' '+t('kitchenPlannerModule.unitM'), '#8B5E3C'],
                 ].map(([label, val, color]) => (

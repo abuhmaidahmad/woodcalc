@@ -24,6 +24,8 @@ const DEFAULT_PRICES = {
   edge_banding_m:    0.25,  // per meter
   hinge_pc:          1.20,  // Blum hinge per piece
   leg_pc:            0.80,  // adjustable leg per piece
+  hanging_rail_m:    6.00,
+  hanging_bracket_pc: 2.50,
   confirmat_pc:      0.10,  // per piece
   dowel_pc:          0.05,  // per piece
   back_screw_pc:     0.05,  // per piece
@@ -355,18 +357,26 @@ function priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t, wasteD
   const grilleCost   = parseFloat(((h.vent_grilles || 0) * grillePrice).toFixed(3))
   // LED strip lighting (interior, under-cabinet, under-shelf), priced per meter.
   // Rooms saved before LEDs had a price carry no led_strip_m: use the default.
+  const railPrice = prices.hanging_rail_m ?? DEFAULT_PRICES.hanging_rail_m
+  const bracketPrice = prices.hanging_bracket_pc ?? DEFAULT_PRICES.hanging_bracket_pc
+  const railCost = parseFloat(((h.hanging_rail_m || 0) * railPrice).toFixed(3))
+  const bracketCost = parseFloat(((h.hanging_brackets || 0) * bracketPrice).toFixed(3))
   const ledM = ledStripMetersFor(cab)
   const ledPrice = prices.led_strip_m ?? DEFAULT_PRICES.led_strip_m
   const ledCost = parseFloat((ledM * ledPrice).toFixed(3))
   // Accessories (lift-ups, corner fittings, pull-outs) priced per set from the
   // snapshot taken when they were added to the cabinet.
   const acc = accessoryCost(cab, { materialsMap })
-  const hardwareCost = hingeCost + legCost + confirmCost + dowelCost + screwCost + handleCost + softCost + grilleCost + ledCost + acc.total
+  const hardwareCost = hingeCost + legCost + confirmCost + dowelCost + screwCost + handleCost + softCost + grilleCost + ledCost + railCost + bracketCost + acc.total
 
   breakdown.push({ label: t('proposalTab.breakdownHinges'),      qty: (h.hinges || 0)     + ' ' + t('proposalTab.unitPcs'), unit: prices.hinge_pc,     cost: hingeCost })
   breakdown.push({ label: t('proposalTab.breakdownLegs'),        qty: (h.legs || 0)       + ' ' + t('proposalTab.unitPcs'), unit: prices.leg_pc,       cost: legCost })
   breakdown.push({ label: t('proposalTab.breakdownConfirmats'),  qty: (h.confirmats || 0) + ' ' + t('proposalTab.unitPcs'), unit: prices.confirmat_pc, cost: confirmCost })
   breakdown.push({ label: t('proposalTab.breakdownHandles'),     qty: (h.handles || 0)    + ' ' + t('proposalTab.unitPcs'), unit: prices.handle_pc,    cost: handleCost })
+  if (h.hanging_brackets) {
+    breakdown.push({ label: t('proposalTab.breakdownHangingRail'), qty: (h.hanging_rail_m || 0).toFixed(2) + ' ' + t('proposalTab.unitM'), unit: railPrice, cost: railCost })
+    breakdown.push({ label: t('proposalTab.breakdownHangingBrackets'), qty: h.hanging_brackets + ' ' + t('proposalTab.unitPcs'), unit: bracketPrice, cost: bracketCost })
+  }
   if (ledM > 0) breakdown.push({ label: t('proposalTab.breakdownLedStrip'), qty: ledM.toFixed(2) + ' ' + t('proposalTab.unitM'), unit: ledPrice, cost: ledCost })
   if (h.vent_grilles) breakdown.push({ label: t('proposalTab.breakdownVentGrilles'), qty: h.vent_grilles + ' ' + t('proposalTab.unitPcs'), unit: grillePrice, cost: grilleCost })
   acc.rows.forEach(r => breakdown.push({
@@ -703,6 +713,8 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
           <SectionTitle>{t('proposalTab.hardwarePerPc')}</SectionTitle>
           <PriceRow label={t('proposalTab.blumHinge')}          value={prices.hinge_pc}       onChange={v => updatePrice('hinge_pc', v)} />
           <PriceRow label={t('proposalTab.adjustableLeg')}      value={prices.leg_pc}         onChange={v => updatePrice('leg_pc', v)} />
+          <PriceRow label={t('proposalTab.hangingRailM')} value={prices.hanging_rail_m ?? DEFAULT_PRICES.hanging_rail_m} onChange={v => updatePrice('hanging_rail_m', v)} />
+          <PriceRow label={t('proposalTab.hangingBracketPc')} value={prices.hanging_bracket_pc ?? DEFAULT_PRICES.hanging_bracket_pc} onChange={v => updatePrice('hanging_bracket_pc', v)} />
           <PriceRow label={t('proposalTab.confirmat')}          value={prices.confirmat_pc}   onChange={v => updatePrice('confirmat_pc', v)} />
           <PriceRow label={t('proposalTab.dowel')}              value={prices.dowel_pc}       onChange={v => updatePrice('dowel_pc', v)} />
           <PriceRow label={t('proposalTab.handle')}             value={prices.handle_pc}      onChange={v => updatePrice('handle_pc', v)} />
