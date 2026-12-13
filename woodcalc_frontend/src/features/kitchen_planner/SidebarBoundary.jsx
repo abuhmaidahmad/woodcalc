@@ -25,8 +25,12 @@ function Content({ render }) {
 export default class SidebarBoundary extends React.Component {
   constructor(props) {
     super(props)
-    this.state = { error: null }
+    this.state = { error: null, resetKey: props.resetKey }
     this.retry = () => this.setState({ error: null })
+  }
+
+  static getDerivedStateFromProps(props, state) {
+    return props.resetKey === state.resetKey ? null : { error: null, resetKey: props.resetKey }
   }
 
   static getDerivedStateFromError(error) {
@@ -35,10 +39,6 @@ export default class SidebarBoundary extends React.Component {
 
   componentDidCatch(error, info) {
     console.error('Planner sidebar failed to render', error, info?.componentStack)
-  }
-
-  componentDidUpdate(prev) {
-    if (this.state.error && prev.resetKey !== this.props.resetKey) this.setState({ error: null })
   }
 
   render() {
