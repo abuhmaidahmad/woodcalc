@@ -4,6 +4,7 @@ import { renderToString } from 'react-dom/server'
 import { LanguageProvider } from '../../i18n/LanguageContext'
 import CustomizePanel, { CustomizedBadge } from './CustomizePanel'
 import UnitCustomize from './UnitCustomize'
+import PresetList from './PresetList'
 import { kitchenUnitPanels } from './kitchenPanels'
 import { editPanel, panelLabel, plainSource } from './editing'
 import { setCorner } from '../furniture/editorOps'
@@ -54,5 +55,38 @@ describe('Customize this cabinet', () => {
     expect(names).toContain('Drawer front 1')
     expect(panelLabel(t, { role: 'S1/D1', name: 'Door', section: 'S1' })).toBe('Door · S1')
     expect(Object.keys(ar.unitPanels).sort()).toEqual(Object.keys(en.unitPanels).sort())
+  })
+})
+
+describe('Customize panel with missing fields', () => {
+  const cab = { id: 2, category: 'base', subtype: 'Drawers', label: 'Drawers 750', width: 750, height: 720, depth: 580 }
+  const panels = kitchenUnitPanels(cab)
+
+  it('names a panel without a role or section without throwing', () => {
+    const t = (k) => k
+    expect(panelLabel(t, undefined)).toBe('')
+    expect(panelLabel(t, {})).toBe('')
+    expect(panelLabel(t, { role: null })).toBe('')
+    expect(panelLabel(t, { name: 'Door' })).toBe('Door')
+  })
+
+  it('renders when panels, presets or issues hold incomplete entries', () => {
+    const broken = [...panels, undefined, { role: 'door-9' }, { size: { width: 1, height: 1 } }]
+    const issues = [{ role: 'gone', code: 'no_fit' }, { code: 'missing' }]
+    const out = html(<CustomizePanel unitTitle={undefined} panels={broken} overrides={undefined} issues={issues} presets={['roundedEnd', 'noSuchPreset', undefined]} unit={cab} onChange={() => {}} onUnitChange={() => {}} />)
+    expect(out).toContain('data-customize-panel="1"')
+    expect(out).toContain('data-override-issue="no_fit"')
+  })
+
+  it('lists only presets it knows', () => {
+    const out = html(<PresetList presets={['roundedEnd', 'noSuchPreset', undefined]} panels={panels} onApply={() => ({})} />)
+    expect(out).toContain('data-preset="roundedEnd"')
+    expect(out).not.toContain('noSuchPreset')
+    expect(out).not.toContain('unitPanels.')
+    expect(html(<PresetList presets={['noSuchPreset']} panels={undefined} onApply={() => ({})} />)).toBe('')
+  })
+
+  it('renders nothing for a unit with no panels at all', () => {
+    expect(html(<CustomizePanel unitTitle="x" panels={undefined} overrides={null} onChange={() => {}} />)).toBe('')
   })
 })

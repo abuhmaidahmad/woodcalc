@@ -45,11 +45,12 @@ function PresetForm({ id, onApply, onCancel }) {
   )
 }
 
-export default function PresetList({ presets, panels, onApply, readOnly }) {
+export default function PresetList({ presets: ids = [], panels = [], onApply, readOnly }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(null)
   const [error, setError] = useState(null)
   const [done, setDone] = useState(null)
+  const presets = ids.filter((id) => PRESETS[id] && NAME[id])
   if (readOnly || !presets.length) return null
 
   const apply = (values) => {
@@ -61,7 +62,7 @@ export default function PresetList({ presets, panels, onApply, readOnly }) {
       return
     }
     setError(null)
-    setDone(t('unitPanels.presetApplied', { names: r.roles.map((role) => panelLabel(t, panels.find((p) => p.role === role) || { role })).join(', ') }))
+    setDone(t('unitPanels.presetApplied', { names: (r.roles || []).map((role) => panelLabel(t, panels.find((p) => p.role === role) || { role })).join(', ') }))
     setOpen(null)
   }
 
