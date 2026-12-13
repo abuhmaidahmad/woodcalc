@@ -1,0 +1,648 @@
+{
+  "description": "Module E part 2 acceptance: a base unit floating at 150 mm from the floor; a vanity built with the Floating vanity preset (300 mm, right end rounded at 60 mm, fronts following, LED strip on); an island base with the Fluted island side preset on its left end (round flutes 14 mm wide, 5 mm deep, 40 mm pitch). The plain room is the same three units as they come from the catalogue.",
+  "room": {
+    "room_number": 1,
+    "planner_data": {
+      "cabinets": [
+        {
+          "id": 201,
+          "category": "base",
+          "subtype": "Drawers",
+          "label": "Base 600",
+          "width": 600,
+          "height": 720,
+          "depth": 560,
+          "skirtingSides": [
+            "front"
+          ],
+          "carcassMaterialCode": "CARC18",
+          "frontMaterialCode": "OAK18",
+          "carcassMaterialName": "White 18",
+          "frontMaterialName": "Oak 18",
+          "baseHeight": 720,
+          "floating": true,
+          "elevation": 150
+        },
+        {
+          "id": 202,
+          "category": "base",
+          "subtype": "Drawers",
+          "label": "Vanity 800",
+          "width": 800,
+          "height": 720,
+          "depth": 480,
+          "drawers": 2,
+          "skirtingSides": [
+            "front"
+          ],
+          "carcassMaterialCode": "CARC18",
+          "frontMaterialCode": "OAK18",
+          "carcassMaterialName": "White 18",
+          "frontMaterialName": "Oak 18",
+          "baseHeight": 720,
+          "floating": true,
+          "elevation": 300,
+          "ledStripUnder": true,
+          "panelOverrides": {
+            "side-right": {
+              "version": 1,
+              "size": {
+                "width": 480,
+                "height": 720
+              },
+              "thickness": 18,
+              "source": {
+                "version": 1,
+                "contour": [
+                  {
+                    "type": "line",
+                    "to": [
+                      480,
+                      0
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      480,
+                      720
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      720
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      0
+                    ]
+                  }
+                ],
+                "holes": [],
+                "corner_treatments": [
+                  {
+                    "vertex": 0,
+                    "type": "round",
+                    "size": 60
+                  },
+                  {
+                    "vertex": 3,
+                    "type": "round",
+                    "size": 60
+                  }
+                ],
+                "nominal": {
+                  "width": 480,
+                  "height": 720
+                }
+              },
+              "outline": {
+                "version": 1,
+                "contour": [
+                  {
+                    "type": "arc",
+                    "to": [
+                      60,
+                      0
+                    ],
+                    "center": [
+                      60,
+                      60
+                    ],
+                    "clockwise": false
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      480,
+                      0
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      480,
+                      720
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      60,
+                      720
+                    ]
+                  },
+                  {
+                    "type": "arc",
+                    "to": [
+                      0,
+                      660
+                    ],
+                    "center": [
+                      60,
+                      660
+                    ],
+                    "clockwise": false
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      60
+                    ]
+                  }
+                ],
+                "holes": []
+              },
+              "features": []
+            },
+            "drawer-front-1": {
+              "version": 1,
+              "size": {
+                "width": 797,
+                "height": 177
+              },
+              "thickness": 18,
+              "source": {
+                "version": 1,
+                "contour": [
+                  {
+                    "type": "line",
+                    "to": [
+                      797,
+                      0
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      797,
+                      177
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      177
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      0
+                    ]
+                  }
+                ],
+                "holes": [],
+                "corner_treatments": [
+                  {
+                    "vertex": 2,
+                    "type": "round",
+                    "size": 60
+                  }
+                ],
+                "nominal": {
+                  "width": 797,
+                  "height": 177
+                }
+              },
+              "outline": {
+                "version": 1,
+                "contour": [
+                  {
+                    "type": "line",
+                    "to": [
+                      797,
+                      0
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      797,
+                      117
+                    ]
+                  },
+                  {
+                    "type": "arc",
+                    "to": [
+                      737,
+                      177
+                    ],
+                    "center": [
+                      737,
+                      117
+                    ],
+                    "clockwise": false
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      177
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      0
+                    ]
+                  }
+                ],
+                "holes": []
+              },
+              "features": [],
+              "follows": "side-right"
+            },
+            "drawer-front-4": {
+              "version": 1,
+              "size": {
+                "width": 797,
+                "height": 177
+              },
+              "thickness": 18,
+              "source": {
+                "version": 1,
+                "contour": [
+                  {
+                    "type": "line",
+                    "to": [
+                      797,
+                      0
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      797,
+                      177
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      177
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      0
+                    ]
+                  }
+                ],
+                "holes": [],
+                "corner_treatments": [
+                  {
+                    "vertex": 1,
+                    "type": "round",
+                    "size": 60
+                  }
+                ],
+                "nominal": {
+                  "width": 797,
+                  "height": 177
+                }
+              },
+              "outline": {
+                "version": 1,
+                "contour": [
+                  {
+                    "type": "line",
+                    "to": [
+                      737,
+                      0
+                    ]
+                  },
+                  {
+                    "type": "arc",
+                    "to": [
+                      797,
+                      60
+                    ],
+                    "center": [
+                      737,
+                      60
+                    ],
+                    "clockwise": false
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      797,
+                      177
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      177
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      0
+                    ]
+                  }
+                ],
+                "holes": []
+              },
+              "features": [],
+              "follows": "side-right"
+            }
+          }
+        },
+        {
+          "id": 203,
+          "category": "base",
+          "subtype": "Base",
+          "label": "Island 1200",
+          "width": 1200,
+          "height": 720,
+          "depth": 900,
+          "doors": 2,
+          "skirtingSides": [
+            "front"
+          ],
+          "carcassMaterialCode": "CARC18",
+          "frontMaterialCode": "OAK18",
+          "carcassMaterialName": "White 18",
+          "frontMaterialName": "Oak 18",
+          "baseHeight": 720,
+          "panelOverrides": {
+            "side-left": {
+              "version": 1,
+              "size": {
+                "width": 900,
+                "height": 720
+              },
+              "thickness": 18,
+              "source": {
+                "version": 1,
+                "contour": [
+                  {
+                    "type": "line",
+                    "to": [
+                      900,
+                      0
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      900,
+                      720
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      720
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      0
+                    ]
+                  }
+                ],
+                "holes": [],
+                "corner_treatments": [],
+                "nominal": {
+                  "width": 900,
+                  "height": 720
+                }
+              },
+              "outline": {
+                "version": 1,
+                "contour": [
+                  {
+                    "type": "line",
+                    "to": [
+                      900,
+                      0
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      900,
+                      720
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      720
+                    ]
+                  },
+                  {
+                    "type": "line",
+                    "to": [
+                      0,
+                      0
+                    ]
+                  }
+                ],
+                "holes": []
+              },
+              "features": [
+                {
+                  "id": "preset-flute",
+                  "type": "flute_array",
+                  "face": "front",
+                  "depth": 5,
+                  "bit": "",
+                  "profile": "round",
+                  "width": 14,
+                  "spacing": 40,
+                  "count": null,
+                  "direction": "vertical",
+                  "offset": null,
+                  "spacing_along": "straight",
+                  "edge": null
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  },
+  "plain": {
+    "room_number": 1,
+    "planner_data": {
+      "cabinets": [
+        {
+          "id": 201,
+          "category": "base",
+          "subtype": "Drawers",
+          "label": "Base 600",
+          "width": 600,
+          "height": 720,
+          "depth": 560,
+          "skirtingSides": [
+            "front"
+          ],
+          "carcassMaterialCode": "CARC18",
+          "frontMaterialCode": "OAK18",
+          "carcassMaterialName": "White 18",
+          "frontMaterialName": "Oak 18",
+          "baseHeight": 720
+        },
+        {
+          "id": 202,
+          "category": "base",
+          "subtype": "Drawers",
+          "label": "Vanity 800",
+          "width": 800,
+          "height": 720,
+          "depth": 480,
+          "drawers": 2,
+          "skirtingSides": [
+            "front"
+          ],
+          "carcassMaterialCode": "CARC18",
+          "frontMaterialCode": "OAK18",
+          "carcassMaterialName": "White 18",
+          "frontMaterialName": "Oak 18",
+          "baseHeight": 720
+        },
+        {
+          "id": 203,
+          "category": "base",
+          "subtype": "Base",
+          "label": "Island 1200",
+          "width": 1200,
+          "height": 720,
+          "depth": 900,
+          "doors": 2,
+          "skirtingSides": [
+            "front"
+          ],
+          "carcassMaterialCode": "CARC18",
+          "frontMaterialCode": "OAK18",
+          "carcassMaterialName": "White 18",
+          "frontMaterialName": "Oak 18",
+          "baseHeight": 720
+        }
+      ]
+    }
+  },
+  "expect": {
+    "floating": {
+      "id": 201,
+      "elevation": 150,
+      "hanging_rail_m": 0.6,
+      "hanging_brackets": 2
+    },
+    "vanity": {
+      "id": 202,
+      "elevation": 300,
+      "shapedCodes": [
+        "SR",
+        "DF1",
+        "DF4"
+      ],
+      "arcs": {
+        "SR": 2,
+        "DF1": 1,
+        "DF4": 1
+      }
+    },
+    "island": {
+      "id": 203,
+      "code": "SL",
+      "pitch": 40,
+      "grooves": 23,
+      "layer": "ROUNDGROOVE_14_5"
+    },
+    "cutLayer": "OUTLINE_D6_Z18",
+    "resize": [
+      {
+        "id": 202,
+        "change": {
+          "width": 450
+        },
+        "kept": [
+          "drawer-front-1",
+          "drawer-front-4",
+          "side-right"
+        ],
+        "warned": []
+      },
+      {
+        "id": 202,
+        "change": {
+          "height": 870
+        },
+        "kept": [
+          "drawer-front-1",
+          "drawer-front-4",
+          "side-right"
+        ],
+        "warned": []
+      },
+      {
+        "id": 202,
+        "change": {
+          "depth": 50
+        },
+        "kept": [
+          "drawer-front-1",
+          "drawer-front-4"
+        ],
+        "warned": [
+          "side-right"
+        ]
+      },
+      {
+        "id": 203,
+        "change": {
+          "width": 450
+        },
+        "kept": [
+          "side-left"
+        ],
+        "warned": []
+      },
+      {
+        "id": 203,
+        "change": {
+          "height": 870
+        },
+        "kept": [
+          "side-left"
+        ],
+        "warned": []
+      },
+      {
+        "id": 203,
+        "change": {
+          "depth": 50
+        },
+        "kept": [
+          "side-left"
+        ],
+        "warned": []
+      }
+    ]
+  }
+}

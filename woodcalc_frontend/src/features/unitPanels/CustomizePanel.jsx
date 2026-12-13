@@ -5,6 +5,8 @@ import GroovesEditor from '../furniture/GroovesEditor'
 import { ACCENT, TOUCH, button, card, danger, heading, primary } from '../furniture/ui'
 import { applyFollow, canFollow, editPanel, followers, panelLabel, panelSource, plainOutline, refreshFollowers, setPanelOverride } from './editing'
 import { hasOverrides } from './panelOverrides'
+import PresetList from './PresetList'
+import { applyPreset } from './presets'
 
 const badge = { display: 'inline-block', padding: '2px 8px', borderRadius: 10, background: '#fbefd9', color: '#8a5a12', fontSize: 11, fontWeight: 700 }
 const warn = { fontSize: 12, color: '#8a4b0f', background: '#fff4e5', border: '1px solid #f3d2a2', borderRadius: 8, padding: '6px 8px', marginBottom: 6 }
@@ -120,12 +122,19 @@ function PanelEditor({ unitTitle, panel, panels, overrides, onChange, onClose, r
   )
 }
 
-export default function CustomizePanel({ unitTitle, panels, overrides, issues = [], onChange, readOnly = false }) {
+export default function CustomizePanel({ unitTitle, panels, overrides, issues = [], onChange, readOnly = false, presets = [], unit = null, onUnitChange = null }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [role, setRole] = useState(null)
   const panel = role ? panels.find((p) => p.role === role) : null
   const count = Object.keys(overrides || {}).length
+  const runPreset = (id, params) => {
+    const r = applyPreset(id, { cab: unit, panels, overrides, params })
+    if (r.error) return r
+    if (r.cab) onUnitChange?.(r.cab)
+    else onChange(r.overrides)
+    return r
+  }
 
   if (!panels.length) return null
   return (
@@ -147,7 +156,8 @@ export default function CustomizePanel({ unitTitle, panels, overrides, issues = 
       ))}
       {open && (
         <div style={{ marginTop: 8 }}>
-          <div style={{ fontSize: 12, color: '#7a6d5f', marginBottom: 6 }}>{t('unitPanels.customizeHint')}</div>
+          <PresetList presets={presets.filter((id) => id !== 'floatingVanity' || onUnitChange)} panels={panels} onApply={runPreset} readOnly={readOnly} />
+          <div style={{ fontSize: 12, color: '#7a6d5f', margin: '8px 0 6px' }}>{t('unitPanels.customizeHint')}</div>
           <div style={{ display: 'grid', gap: 6 }}>
             {panels.map((p) => {
               const edited = !!overrides?.[p.role]

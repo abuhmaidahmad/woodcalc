@@ -78,3 +78,32 @@ class ModuleEFixtureTests(SimpleTestCase):
         fixture = json.loads((Path(__file__).parent / 'outline_cases' / 'module_e_acceptance.json').read_text())
         data = json.loads(json.dumps(fixture['room']['planner_data']))
         self.assertEqual(json.loads(json.dumps(clean_planner_overrides(data))), fixture['room']['planner_data'])
+
+
+class ModuleE2FixtureTests(SimpleTestCase):
+    def setUp(self):
+        self.fixture = json.loads((Path(__file__).parent / 'outline_cases' / 'module_e2_acceptance.json').read_text())
+
+    def test_preset_room_is_valid_and_already_clean(self):
+        for key in ('room', 'plain'):
+            with self.subTest(key):
+                data = json.loads(json.dumps(self.fixture[key]['planner_data']))
+                self.assertEqual(json.loads(json.dumps(clean_planner_overrides(data))), self.fixture[key]['planner_data'])
+
+    def test_job_snapshot_keeps_floating_and_leaves_standing_units_alone(self):
+        from types import SimpleNamespace
+
+        from field_ops.snapshot import HARDWARE_KEYS, build_design_snapshot
+
+        def snap(key):
+            room = SimpleNamespace(id=1, name='Kitchen', room_type='kitchen', revision_number=1, planner_data=self.fixture[key]['planner_data'])
+            return {c['id']: c for c in build_design_snapshot(room)['cabinets']}
+
+        now, plain = snap('room'), snap('plain')
+        self.assertEqual((now[201]['floating'], now[201]['elevation']), (True, 150))
+        self.assertEqual((now[202]['floating'], now[202]['elevation'], now[202]['ledStripUnder']), (True, 300, True))
+        for cab in plain.values():
+            self.assertNotIn('floating', cab)
+            self.assertNotIn('elevation', cab)
+        self.assertEqual(now[203], plain[203])
+        self.assertIn('hanging_brackets', HARDWARE_KEYS)
