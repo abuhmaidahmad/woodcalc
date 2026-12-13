@@ -37,7 +37,10 @@ import { applyProjectDefaults, backfillOverrideFlags } from './projectDefaultsAp
 import OnboardingTour from '../../components/OnboardingTour'
 import configuratorSteps from '../../onboardingSteps/configurator'
 import { roomSkirtingHeight, cabinetHeightStamp, roomHeightStandard, wallResizeElevation } from './heights'
-import { syncCabinets } from '../unitPanels/sync'
+import { syncCabinets, unitOverrideState } from '../unitPanels/sync'
+import CustomizePanel, { CustomizedBadge } from '../unitPanels/CustomizePanel'
+import { withPanelOverrides } from '../unitPanels/editing'
+import { isCustomizable, kitchenUnitPanels } from '../unitPanels/kitchenPanels'
 
 // Numeric dimension input that keeps its own local text while typing.
 // A plain controlled <input value={number}> fights the user: clearing the
@@ -1958,6 +1961,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                       {cabinetBadges(cabinets).get(selCab.id)}
                     </span>
                     {selCab.label}
+                    <CustomizedBadge unit={selCab} />
                   </div>
                   <button onClick={() => { setCabinets(p => p.filter(c => c.id !== selected)); setSelected(null) }}
                     style={{ padding: '4px 8px', background: '#FEF2F2', color: '#E74C3C', border: '1.5px solid #FECACA', borderRadius: 6, cursor: 'pointer', fontSize: 11, fontWeight: 600 }}>
@@ -1978,6 +1982,14 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   </div>
 )}
 
+                {isCustomizable(selCab) && (() => {
+                  const unitPanels = kitchenUnitPanels(selCab)
+                  return (
+                    <CustomizePanel unitTitle={selCab.label} panels={unitPanels} overrides={selCab.panelOverrides || null}
+                      issues={unitOverrideState(selCab, unitPanels).issues} readOnly={readOnly}
+                      onChange={next => setCabinets(p => p.map(c => (c.id === selCab.id ? withPanelOverrides(c, next) : c)))} />
+                  )
+                })()}
                 {['Sink', 'Single Sink', 'Double Sink'].includes(selCab.subtype) && (
                   <>
                     <div style={s.propSection}>{t('kitchenPlannerModule.sink')}</div>
