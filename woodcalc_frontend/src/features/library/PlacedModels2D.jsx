@@ -2,6 +2,7 @@ import React from 'react'
 import { itemSize, mountOf } from './placement'
 
 const ACCENT = '#C8902A'
+const upsideDown = (deg) => { const d = (((Number(deg) || 0) % 360) + 360) % 360; return d > 90 && d < 270 }
 const STROKE = { floor: '#4a5568', wall: '#2b6cb0', surface: '#2f855a' }
 
 export default function PlacedModels2D({ items, scale, selectedId, onMouseDown }) {
@@ -18,7 +19,7 @@ export default function PlacedModels2D({ items, scale, selectedId, onMouseDown }
               fill={color + '22'} stroke={sel ? ACCENT : color} strokeWidth={sel ? 2.5 : 1.2}
               strokeDasharray={mountOf(it) === 'wall' ? '5,3' : undefined} />
             <line x1={(-w / 2) * scale} y1={(d / 2) * scale} x2={(w / 2) * scale} y2={(d / 2) * scale} stroke={sel ? ACCENT : color} strokeWidth={2.5} />
-            <text x={0} y={3} textAnchor="middle" fontSize={9} fill={color} fontFamily="Inter,sans-serif" fontWeight={700}
+            <text x={0} y={3} textAnchor="middle" transform={upsideDown(it.rotation) ? 'rotate(180)' : undefined} fontSize={9} fill={color} fontFamily="Inter,sans-serif" fontWeight={700}
               style={{ userSelect: 'none', pointerEvents: 'none' }}>{it.snapshot?.name || ''}</text>
           </g>
         )
