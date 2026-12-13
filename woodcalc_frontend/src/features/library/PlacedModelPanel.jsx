@@ -12,6 +12,7 @@ function NumberField({ value, onCommit, field, disabled }) {
   const [text, setText] = useState(String(value))
   useEffect(() => { setText(String(value)) }, [value])
   const commit = () => {
+    if (text === String(value)) return
     if (text !== '' && Number.isFinite(+text)) onCommit(+text)
     else setText(String(value))
   }

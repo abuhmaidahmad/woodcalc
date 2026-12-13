@@ -1958,7 +1958,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
           </div>
           <div id="onboarding-configurator-cabinets-properties" className="m-split-side" style={{ ...s.rightPanel, width: 280 }}>
             {selModel ? (
-              <PlacedModelPanel item={selModel} raw={placedModels.find(m => m.id === selModel.id)} ctx={placeCtx} badges={badgeNums}
+              <PlacedModelPanel key={selModel.id} item={selModel} raw={placedModels.find(m => m.id === selModel.id)} ctx={placeCtx} badges={badgeNums}
                 readOnly={readOnly} onChange={updatePlacedModel} onRemove={() => onPlacedModel('delete', selModel.id)} />
             ) : bulkCount > 0 ? (
               <div>
