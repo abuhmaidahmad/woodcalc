@@ -1129,6 +1129,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     setPlacedModels(p => [...p, item])
     setSelected(item.id); setSelectedType('model')
   }
+  const selectModel = useCallback((id) => { setSelected(id); setSelectedType('model') }, [])
   const updatePlacedModel = (next) => setPlacedModels(p => p.map(m => (m.id === next.id ? next : m)))
   const onPlacedModel = useCallback((action, id, a, b) => {
     setPlacedModels(p => {
@@ -1139,11 +1140,12 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
         if (action === 'rotate') return rotateBy(m, a, ctx.cabinets)
         const cur = resolvePlacements([m], ctx.cabinets, countertopThickness)[0]
         if (action === 'nudge' && !cur.attach) return { ...m, x: cur.x + a, y: cur.y + b }
-        return placeAt(cur, action === 'nudge' ? { x: cur.x + a, y: cur.y + b } : a, ctx)
+        return placeAt(cur, action === 'nudge' ? { x: cur.x + a, y: cur.y + b } : a, action === 'move' && b != null ? { ...ctx, heightMm: b } : ctx)
       })
     })
     if (action === 'delete') { setSelected(null); setSelectedType(null) }
   }, [setPlacedModels, walls, countertopThickness])
+  const moveModel3D = useCallback((id, p, heightMm) => onPlacedModel('move', id, p, heightMm), [onPlacedModel])
   const bom    = aggregateBOM(cabinets)
 
   const backsplashLm = backsplashSegments.reduce((s, seg) => {
@@ -2742,16 +2744,29 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
           real nonzero size, so the Canvas keeps reconciling prop updates even
           while it's not the active tab. */}
       <div style={tab === '3d'
-        ? { flex: 1, display: 'flex', flexDirection: 'column' }
+        ? { flex: 1, display: 'flex', flexDirection: 'column', position: 'relative' }
         : { position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', visibility: 'hidden', pointerEvents: 'none', zIndex: -1 }
       }>
         <ErrorBoundary fallback={<div style={s.emptyState}><div style={{ fontSize: 48, marginBottom: 12 }}>⚠️</div><div style={{ fontWeight: 600, color: DARK }}>{t('kitchenPlannerModule.view3dFailed')}</div><div style={{ fontSize: 12, marginTop: 4 }}>{t('kitchenPlannerModule.view3dFailedHint')}</div></div>}>
           {mount3d && (
             <Suspense fallback={null}>
-              <KitchenPlanner3D cabinets={cabinets} room={room} walls={walls} stairs={stairs} elements={elements} floorTile={floorTile} countertopId={countertopMat?.id} countertopMat={countertopMat} countertopThickness={countertopThickness} backsplashSegments={backsplashSegments} backsplashHeight={backsplashHeight} backsplashThickness={backsplashThickness} companySlug={publicCompanySlug} active={tab === '3d'} />
+              <KitchenPlanner3D cabinets={cabinets} room={room} walls={walls} stairs={stairs} elements={elements} floorTile={floorTile} countertopId={countertopMat?.id} countertopMat={countertopMat} countertopThickness={countertopThickness} backsplashSegments={backsplashSegments} backsplashHeight={backsplashHeight} backsplashThickness={backsplashThickness} companySlug={publicCompanySlug} active={tab === '3d'}
+                placedModels={resolvedModels} selectedModelId={selectedType === 'model' ? selected : null}
+                onSelectModel={selectModel} onMoveModel={readOnly ? null : moveModel3D} />
             </Suspense>
           )}
         </ErrorBoundary>
+        {tab === '3d' && selModel && !readOnly && (
+          <div data-model-bar style={{ position: 'absolute', bottom: 16, left: '50%', transform: 'translateX(-50%)', zIndex: 3, display: 'flex', gap: 8, alignItems: 'center', background: 'rgba(255,255,255,0.95)', border: '1px solid #ddd', borderRadius: 10, padding: 6 }}>
+            <span style={{ fontSize: 13, fontWeight: 700, padding: '0 6px' }}>{selModel.snapshot?.name}</span>
+            {[-15, 15].map(d => (
+              <button key={d} type="button" data-rotate-3d={d} onClick={() => onPlacedModel('rotate', selModel.id, d)}
+                style={{ minWidth: 44, minHeight: 44, borderRadius: 8, border: '1px solid #ddd6cc', background: '#fff', fontWeight: 600, cursor: 'pointer' }}>{d > 0 ? '+15°' : '-15°'}</button>
+            ))}
+            <button type="button" data-remove-3d onClick={() => onPlacedModel('delete', selModel.id)}
+              style={{ minHeight: 44, padding: '0 12px', borderRadius: 8, border: '1px solid #e8b4ae', background: '#fff', color: '#b3261e', fontWeight: 600, cursor: 'pointer' }}>{t('modelLibrary.remove')}</button>
+          </div>
+        )}
         {!cabinets.length && tab === '3d' && <div style={s.emptyState}><div style={{ fontSize: 48, marginBottom: 12 }}>🎮</div><div style={{ fontWeight: 600, color: DARK }}>{t('kitchenPlannerModule.addCabinetsFirst')}</div></div>}
       </div>
 

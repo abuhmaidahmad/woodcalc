@@ -211,11 +211,15 @@ export function snapWall(item, p, { walls = [], reach = 600 } = {}) {
   return { ...item, x: best.x, y: best.y, z, rotation: best.rotation, attach: null, snapped: 'wall' }
 }
 
+export const MOUNT_PLACERS = {
+  floor: (item, p, ctx) => snapFloor(item, p, ctx),
+  wall: (item, p, ctx) => snapWall(item, p, ctx),
+  surface: (item, p, ctx) => attachToSurface(item, ctx.cabinets || [], p, ctx),
+}
+
 export function placeAt(item, p, ctx = {}) {
-  const mount = mountOf(item)
-  if (mount === 'surface') return attachToSurface(item, ctx.cabinets || [], p, ctx)
-  if (mount === 'wall') return snapWall(item, p, ctx)
-  return snapFloor(item, p, ctx)
+  const placer = MOUNT_PLACERS[mountOf(item)] || MOUNT_PLACERS.floor
+  return placer(item, p, ctx)
 }
 
 export function newPlacedModel(model, p, ctx = {}) {
