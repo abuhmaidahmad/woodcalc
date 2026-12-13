@@ -5,7 +5,11 @@ next piece.
 
 Each label carries the piece ID as text and as a Code128 barcode, the cabinet,
 the part name (English and Arabic), the cut size, the material and the edge
-banding. Pages are label-sized (100 x 50 mm by default) for a roll label printer.
+banding. The banding is drawn as a frame round the label, one strip per edge:
+an outlined strip with the band's name is banded in the panel's own material, a
+solid black strip is banded in another material (the front colour on a carcass
+edge, say), and an edge with no strip is left bare ("No Surface"). Pages are
+label-sized (100 x 50 mm by default) for a roll label printer.
 """
 
 import io
@@ -39,13 +43,69 @@ def edge_banding_text(eb):
     return ' · '.join(f"{'+'.join(sides)} {band}" for band, sides in by_band.items()) or 'None'
 
 
+EDGE_FRAME_MARGIN_MM = 1.5
+EDGE_STRIP_MM = 4.5
+
+
+def edge_kind(band, material):
+    """'none' for a bare edge, 'same' when the band is the panel's own material,
+    'other' for any different band."""
+    if not band or str(band).strip().lower() in ('none', ''):
+        return 'none'
+    names = {str(n).strip().lower() for n in (getattr(material, 'sku', ''), getattr(material, 'name', '')) if n}
+    return 'same' if str(band).strip().lower() in names else 'other'
+
+
+def _edge_strip(c, kind, edge, band, x, y, strip_w, strip_h, vertical):
+    cx, cy = x + strip_w / 2, y + strip_h / 2
+    length = (strip_h if vertical else strip_w) - 6
+    thickness = strip_h if not vertical else strip_w
+    c.saveState()
+    c.translate(cx, cy)
+    if vertical:
+        c.rotate(90)
+    if kind == 'none':
+        c.setFillColorRGB(0.45, 0.45, 0.45)
+        c.setFont('Helvetica', 5.5)
+        c.drawCentredString(0, -2, _fit(c, f'{edge} · No Surface', 'Helvetica', 5.5, length))
+    else:
+        long_side = strip_h if vertical else strip_w
+        c.setLineWidth(1)
+        if kind == 'other':
+            c.setFillColorRGB(0, 0, 0)
+            c.rect(-long_side / 2, -thickness / 2, long_side, thickness, stroke=0, fill=1)
+            c.setFillColorRGB(1, 1, 1)
+        else:
+            c.setStrokeColorRGB(0, 0, 0)
+            c.rect(-long_side / 2, -thickness / 2, long_side, thickness, stroke=1, fill=0)
+            c.setFillColorRGB(0, 0, 0)
+        c.setFont('Helvetica-Bold', 6.5)
+        c.drawCentredString(0, -2.3, _fit(c, f'{edge} · {band}', 'Helvetica-Bold', 6.5, length))
+    c.restoreState()
+
+
+def draw_edge_frame(c, w, h, edge_banding, material):
+    m = EDGE_FRAME_MARGIN_MM * mm
+    t = EDGE_STRIP_MM * mm
+    eb = edge_banding or {}
+    strips = (
+        ('T', m + t, h - m - t, w - 2 * (m + t), t, False),
+        ('B', m + t, m, w - 2 * (m + t), t, False),
+        ('L', m, m + t, t, h - 2 * (m + t), True),
+        ('R', w - m - t, m + t, t, h - 2 * (m + t), True),
+    )
+    for edge, x, y, sw, sh, vertical in strips:
+        band = eb.get(edge)
+        _edge_strip(c, edge_kind(band, material), edge, band, x, y, sw, sh, vertical)
+
+
 def _num(d):
     return f'{float(d):g}'
 
 
 def export_labels(jobs, size_mm=LABEL_SIZE_MM) -> bytes:
     w, h = size_mm[0] * mm, size_mm[1] * mm
-    pad = 3 * mm
+    pad = (EDGE_FRAME_MARGIN_MM + EDGE_STRIP_MM + 2) * mm
     buffer = io.BytesIO()
     c = canvas.Canvas(buffer, pagesize=(w, h))
     c.setTitle('Part labels')
@@ -53,6 +113,7 @@ def export_labels(jobs, size_mm=LABEL_SIZE_MM) -> bytes:
     sheets_per_job = {job.id: len(job.layouts.all()) for job in jobs}
     for job, layout, placement in placements:
         part = placement.part
+        draw_edge_frame(c, w, h, part.edge_banding, job.material)
         inner = w - 2 * pad
         y = h - pad - 10
 
@@ -87,8 +148,6 @@ def export_labels(jobs, size_mm=LABEL_SIZE_MM) -> bytes:
         c.drawRightString(w - pad, y, f'Sheet {layout.sheet_index}/{sheets_per_job[job.id]}')
         y -= 9
         c.drawString(pad, y, _fit(c, f'Material: {job.material.sku} {job.material.name}'.strip(), 'Helvetica', 7.5, inner))
-        y -= 9
-        c.drawString(pad, y, _fit(c, f'Edge: {edge_banding_text(part.edge_banding)}', 'Helvetica', 7.5, inner))
         c.showPage()
     if not placements:
         c.setFont('Helvetica', 9)

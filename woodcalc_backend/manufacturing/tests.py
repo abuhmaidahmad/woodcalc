@@ -353,6 +353,17 @@ class CuttingJobXlsxExportTests(TestCase):
         self.assertEqual(edge_banding_text({'T': 'Oak', 'B': 'None', 'L': 'White', 'R': 'Oak'}), 'T+R Oak · L White')
         self.assertEqual(edge_banding_text({}), 'None')
 
+    def test_label_edges_are_bare_same_material_or_other_band(self):
+        from types import SimpleNamespace
+        from .labels import edge_kind
+        mat = SimpleNamespace(sku='M0005', name='Dark Grey')
+        self.assertEqual(edge_kind('None', mat), 'none')
+        self.assertEqual(edge_kind(None, mat), 'none')
+        self.assertEqual(edge_kind('', mat), 'none')
+        self.assertEqual(edge_kind('M0005', mat), 'same')
+        self.assertEqual(edge_kind('dark grey', mat), 'same')
+        self.assertEqual(edge_kind('Oak Front', mat), 'other')
+
     def test_labels_need_jobs(self):
         self.assertEqual(self.client.get('/api/manufacturing/cutting-jobs/export-labels/?ids=999').status_code, 404)
         self.assertEqual(self.client.get('/api/manufacturing/cutting-jobs/export-labels/?ids=x').status_code, 400)
