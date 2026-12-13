@@ -103,7 +103,7 @@ export function totalsFrom(materialSubtotal, labourPct, marginPct) {
   return { labourAmount, costSubtotal, marginAmount, afterMargin, vatAmount, grandTotal }
 }
 
-export function priceWardrobe(result, std, { picked = {}, labourPct = std.labourPct, marginPct = std.marginPct } = {}) {
+export function priceWardrobe(result, std, { picked = {}, labourPct = std.labourPct, marginPct = std.marginPct, machining = null } = {}) {
   const boards = boardLines(result, std, picked)
   const edgeMeters = result.edgeBanding.reduce((a, e) => a + e.meters, 0)
   const edge = { meters: Math.round(edgeMeters * 10) / 10, unit: num(std.priceEdgeM), cost: money(edgeMeters * num(std.priceEdgeM)) }
@@ -112,8 +112,10 @@ export function priceWardrobe(result, std, { picked = {}, labourPct = std.labour
   const hardwareCost = hardware.reduce((a, h) => a + h.cost, 0)
   const bought = boughtLines(result.bought || [])
   const boughtCost = bought.reduce((a, b) => a + b.cost, 0)
-  const materialSubtotal = boardsCost + edge.cost + hardwareCost + boughtCost
+  const machiningCost = machining ? money(machining.cost) : 0
+  const materialSubtotal = boardsCost + edge.cost + hardwareCost + boughtCost + machiningCost
   return {
+    ...(machining ? { machining: { ...machining, cost: machiningCost } } : {}),
     boards,
     edge,
     hardware,

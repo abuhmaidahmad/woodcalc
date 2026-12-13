@@ -22,6 +22,9 @@ export const DEFAULT_PRODUCTION_PRICING = {
   assembly_cab: 7,
   category_multipliers: { base: 1, wall: 1, tall: 1, drawer: 1 },
   overhead_pct: 0,
+  cnc_rate_hour: 30,
+  cnc_cut_feed_m_min: 5,
+  cnc_groove_feed_m_min: 3,
 }
 
 // A material with no board size set is assumed to be a standard board -- the
@@ -51,6 +54,9 @@ export function normalizeProductionPricing(raw) {
     assembly_cab: num(r.assembly_cab, d.assembly_cab),
     category_multipliers,
     overhead_pct: num(r.overhead_pct, d.overhead_pct),
+    cnc_rate_hour: num(r.cnc_rate_hour, d.cnc_rate_hour),
+    cnc_cut_feed_m_min: num(r.cnc_cut_feed_m_min, d.cnc_cut_feed_m_min) || d.cnc_cut_feed_m_min,
+    cnc_groove_feed_m_min: num(r.cnc_groove_feed_m_min, d.cnc_groove_feed_m_min) || d.cnc_groove_feed_m_min,
   }
 }
 

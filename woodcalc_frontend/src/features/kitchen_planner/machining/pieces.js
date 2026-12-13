@@ -19,6 +19,7 @@ import {
 } from '../formulaEngine';
 import { bilingualPartName } from '../partNamesAr';
 import { buildMachining } from './index';
+import { kitchenOverridePieces } from '../../unitPanels/pieces';
 
 // Part code for each machining part id (parts.js); anything else is its id upper-cased.
 const PART_CODES = {
@@ -178,7 +179,7 @@ export function metalSidedBack(cab, result, n, drawerSystems) {
 // room: { room_number, planner_data, construction_settings }. Only the cabinets
 // the work order was sent with are included (all of the room's when it lists none).
 // drawerSystems: the company's drawer system catalog (metal-sided backs).
-export function workOrderPieces(workOrder, room, { drawerSystems = [] } = {}) {
+export function workOrderPieces(workOrder, room, { drawerSystems = [], trimAllowance = 0 } = {}) {
   const all = room?.planner_data?.cabinets || [];
   const sent = new Set(workOrder?.sent_cabinet_ids || []);
   const cabinets = sent.size ? all.filter(c => sent.has(c.id)) : all;
@@ -192,8 +193,9 @@ export function workOrderPieces(workOrder, room, { drawerSystems = [] } = {}) {
   const constructionSettings = room?.construction_settings || null;
   return withRoomBackPanel(constructionSettings, () => cabinets.flatMap(cab => {
     const badge = badges.get(cab.id);
-    return cabinetPieces(cab, badge, (code) => pieceId(workOrder?.order_number || 'WO', room?.room_number, badge, code),
+    const pieces = cabinetPieces(cab, badge, (code) => pieceId(workOrder?.order_number || 'WO', room?.room_number, badge, code),
       { constructionSettings, kitchenCarcassSku, drawerSystems });
+    return cab.panelOverrides ? kitchenOverridePieces(cab, pieces, { trimAllowance }) : pieces;
   }));
 }
 
@@ -202,11 +204,13 @@ export function workOrderPieces(workOrder, room, { drawerSystems = [] } = {}) {
 export function groupPieces(pieces) {
   const groups = new Map();
   pieces.forEach(p => {
-    const key = [p.label, p.length, p.width, p.thickness, p.kind, p.sku || p.materialName, p.grainLocked].join('|') + (p.irregular ? '|shaped' : '');
+    const grooved = p.grooveCount > 0;
+    const key = [p.label, p.length, p.width, p.thickness, p.kind, p.sku || p.materialName, p.grainLocked].join('|') + (p.irregular ? '|shaped' : '')
+      + (grooved ? `|g${p.grooveCount}|${p.grooveLength}` : '');
     if (!groups.has(key)) {
       groups.set(key, { key, label: p.label, name: p.name, length: p.length, width: p.width, thickness: p.thickness,
         kind: p.kind, sku: p.sku, materialName: p.materialName, grainLocked: p.grainLocked, quantity: 0, ids: [],
-        ...(p.irregular ? { irregular: true } : {}) });
+        ...(p.irregular ? { irregular: true } : {}), ...(grooved ? { grooveCount: p.grooveCount, grooveLength: p.grooveLength } : {}) });
     }
     const g = groups.get(key);
     g.quantity += 1;

@@ -22,6 +22,8 @@ import { unitName } from './wardrobeRoom'
 import AccessoriesCard from './AccessoriesCard'
 import SlidingDoorsCard from './SlidingDoorsCard'
 import { DESK_SIDES } from './deskEngine'
+import UnitCustomize from '../unitPanels/UnitCustomize'
+import { withPanelOverrides } from '../unitPanels/editing'
 
 const Closet3D = lazy(() => import('./Closet3D'))
 const ROTATIONS = [0, 90, 180, 270]
@@ -313,6 +315,11 @@ export default function ClosetEditor({ design, setDesign, result, std, readOnly,
           {unit?.kind === 'wardrobe' && out && (
             <SectionEditor design={out.design} setDesign={(fn) => setUnit((u) => ({ ...u, design: fn(u.design) }))} result={out.result} std={std}
               selected={section} setSelected={setSection} title={name(unit)} />
+          )}
+
+          {unit?.kind === 'wardrobe' && (
+            <UnitCustomize unit={unit} std={std} title={name(unit)} readOnly={readOnly}
+              onChange={(panelOverrides) => setUnit((u) => withPanelOverrides(u, panelOverrides))} />
           )}
 
           {unit?.kind === 'island' && (

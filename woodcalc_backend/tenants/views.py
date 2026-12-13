@@ -77,7 +77,8 @@ SETTINGS_ADMIN_ROLES = (CompanyMembership.Role.OWNER, CompanyMembership.Role.ADM
 # per cabinet category, and an overhead % before margin. The frontend's
 # productionPricing.js holds the defaults used for anything not saved here.
 ASSEMBLY_CATEGORIES = ('base', 'wall', 'tall', 'drawer')
-PRODUCTION_PRICING_NUMBERS = ('fallback_rate_m2', 'waste_pct', 'assembly_cab', 'overhead_pct')
+PRODUCTION_PRICING_NUMBERS = ('fallback_rate_m2', 'waste_pct', 'assembly_cab', 'overhead_pct',
+                              'cnc_rate_hour', 'cnc_cut_feed_m_min', 'cnc_groove_feed_m_min')
 
 
 def _non_negative(value, field):

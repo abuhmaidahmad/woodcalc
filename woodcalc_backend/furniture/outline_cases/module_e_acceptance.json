@@ -1,0 +1,718 @@
+{
+ "description": "Module E acceptance: a base unit customised with a rounded end panel (its right side, 60 mm rounds on the front corners) and V-grooved drawer fronts at 30 mm, plus a stand-alone end panel with a 300 mm radius.",
+ "room": {
+  "room_number": 1,
+  "planner_data": {
+   "cabinets": [
+    {
+     "id": 101,
+     "category": "base",
+     "subtype": "Drawers",
+     "label": "Base 600",
+     "width": 600,
+     "height": 720,
+     "depth": 560,
+     "baseHeight": 720,
+     "carcassMaterialCode": "CARC18",
+     "frontMaterialCode": "OAK18",
+     "carcassMaterialName": "White 18",
+     "frontMaterialName": "Oak 18",
+     "panelOverrides": {
+      "side-right": {
+       "version": 1,
+       "size": {
+        "width": 560,
+        "height": 720
+       },
+       "thickness": 18,
+       "source": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           560,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           560,
+           720
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           720
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": [],
+        "corner_treatments": [
+         {
+          "vertex": 0,
+          "type": "round",
+          "size": 60
+         },
+         {
+          "vertex": 3,
+          "type": "round",
+          "size": 60
+         }
+        ]
+       },
+       "outline": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "arc",
+          "to": [
+           60,
+           0
+          ],
+          "center": [
+           60,
+           60
+          ],
+          "clockwise": false
+         },
+         {
+          "type": "line",
+          "to": [
+           560,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           560,
+           720
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           60,
+           720
+          ]
+         },
+         {
+          "type": "arc",
+          "to": [
+           0,
+           660
+          ],
+          "center": [
+           60,
+           660
+          ],
+          "clockwise": false
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           60
+          ]
+         }
+        ],
+        "holes": []
+       },
+       "features": []
+      },
+      "drawer-front-1": {
+       "version": 1,
+       "size": {
+        "width": 597,
+        "height": 177
+       },
+       "thickness": 18,
+       "source": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           597,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           597,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": [],
+        "corner_treatments": []
+       },
+       "outline": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           597,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           597,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": []
+       },
+       "features": [
+        {
+         "id": "vg30",
+         "type": "flute_array",
+         "face": "front",
+         "depth": 3,
+         "bit": "V90",
+         "profile": "v",
+         "angle": 90,
+         "spacing": 30,
+         "count": null,
+         "direction": "vertical",
+         "offset": null,
+         "spacing_along": "straight",
+         "edge": null
+        }
+       ]
+      },
+      "drawer-front-2": {
+       "version": 1,
+       "size": {
+        "width": 597,
+        "height": 177
+       },
+       "thickness": 18,
+       "source": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           597,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           597,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": [],
+        "corner_treatments": []
+       },
+       "outline": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           597,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           597,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": []
+       },
+       "features": [
+        {
+         "id": "vg30",
+         "type": "flute_array",
+         "face": "front",
+         "depth": 3,
+         "bit": "V90",
+         "profile": "v",
+         "angle": 90,
+         "spacing": 30,
+         "count": null,
+         "direction": "vertical",
+         "offset": null,
+         "spacing_along": "straight",
+         "edge": null
+        }
+       ]
+      },
+      "drawer-front-3": {
+       "version": 1,
+       "size": {
+        "width": 597,
+        "height": 177
+       },
+       "thickness": 18,
+       "source": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           597,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           597,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": [],
+        "corner_treatments": []
+       },
+       "outline": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           597,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           597,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": []
+       },
+       "features": [
+        {
+         "id": "vg30",
+         "type": "flute_array",
+         "face": "front",
+         "depth": 3,
+         "bit": "V90",
+         "profile": "v",
+         "angle": 90,
+         "spacing": 30,
+         "count": null,
+         "direction": "vertical",
+         "offset": null,
+         "spacing_along": "straight",
+         "edge": null
+        }
+       ]
+      },
+      "drawer-front-4": {
+       "version": 1,
+       "size": {
+        "width": 597,
+        "height": 177
+       },
+       "thickness": 18,
+       "source": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           597,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           597,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": [],
+        "corner_treatments": []
+       },
+       "outline": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           597,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           597,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           177
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": []
+       },
+       "features": [
+        {
+         "id": "vg30",
+         "type": "flute_array",
+         "face": "front",
+         "depth": 3,
+         "bit": "V90",
+         "profile": "v",
+         "angle": 90,
+         "spacing": 30,
+         "count": null,
+         "direction": "vertical",
+         "offset": null,
+         "spacing_along": "straight",
+         "edge": null
+        }
+       ]
+      }
+     }
+    },
+    {
+     "id": 102,
+     "category": "accessories",
+     "subtype": "Side Panel",
+     "label": "End panel",
+     "width": 18,
+     "height": 720,
+     "depth": 581,
+     "frontMaterialCode": "OAK18",
+     "frontMaterialName": "Oak 18",
+     "x": 600,
+     "panelOverrides": {
+      "panel": {
+       "version": 1,
+       "size": {
+        "width": 581,
+        "height": 720
+       },
+       "thickness": 18,
+       "source": {
+        "version": 1,
+        "holes": [],
+        "corner_treatments": [],
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           581,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           581,
+           720
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           300,
+           720
+          ]
+         },
+         {
+          "type": "arc",
+          "to": [
+           0,
+           420
+          ],
+          "center": [
+           300,
+           420
+          ],
+          "clockwise": false
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ]
+       },
+       "outline": {
+        "version": 1,
+        "contour": [
+         {
+          "type": "line",
+          "to": [
+           581,
+           0
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           581,
+           720
+          ]
+         },
+         {
+          "type": "line",
+          "to": [
+           300,
+           720
+          ]
+         },
+         {
+          "type": "arc",
+          "to": [
+           0,
+           420
+          ],
+          "center": [
+           300,
+           420
+          ],
+          "clockwise": false
+         },
+         {
+          "type": "line",
+          "to": [
+           0,
+           0
+          ]
+         }
+        ],
+        "holes": []
+       },
+       "features": []
+      }
+     }
+    }
+   ]
+  }
+ },
+ "plain": {
+  "room_number": 1,
+  "planner_data": {
+   "cabinets": [
+    {
+     "id": 101,
+     "category": "base",
+     "subtype": "Drawers",
+     "label": "Base 600",
+     "width": 600,
+     "height": 720,
+     "depth": 560,
+     "baseHeight": 720,
+     "carcassMaterialCode": "CARC18",
+     "frontMaterialCode": "OAK18",
+     "carcassMaterialName": "White 18",
+     "frontMaterialName": "Oak 18"
+    },
+    {
+     "id": 102,
+     "category": "accessories",
+     "subtype": "Side Panel",
+     "label": "End panel",
+     "width": 18,
+     "height": 720,
+     "depth": 581,
+     "frontMaterialCode": "OAK18",
+     "frontMaterialName": "Oak 18",
+     "x": 600
+    }
+   ]
+  }
+ },
+ "expect": {
+  "shapedCodes": [
+   "SR",
+   "DF1",
+   "DF2",
+   "DF3",
+   "DF4"
+  ],
+  "endPanelCode": "SP",
+  "vgrooveLayer": "VGROOVE_90_3",
+  "cutLayer": "OUTLINE_D6_Z18",
+  "resize": [
+   {
+    "change": {
+     "width": 450
+    },
+    "kept": [
+     "side-right",
+     "drawer-front-1",
+     "drawer-front-2",
+     "drawer-front-3",
+     "drawer-front-4"
+    ],
+    "warned": []
+   },
+   {
+    "change": {
+     "height": 870
+    },
+    "kept": [
+     "side-right",
+     "drawer-front-1",
+     "drawer-front-2",
+     "drawer-front-3",
+     "drawer-front-4"
+    ],
+    "warned": []
+   },
+   {
+    "change": {
+     "depth": 50
+    },
+    "kept": [
+     "drawer-front-1",
+     "drawer-front-2",
+     "drawer-front-3",
+     "drawer-front-4"
+    ],
+    "warned": [
+     "side-right"
+    ]
+   }
+  ]
+ }
+}

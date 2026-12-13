@@ -3,6 +3,7 @@ import { countertopRunMm } from './countertopOverhang'
 import { calculateCabinet, cabinetBadges, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, panelFace, edgeBandingByMaterialMm, flatPieceEdgeBanding, glassShelfSpec, ledStripMetersFor, getCompanyGlassDoor, resolveDrawerMaterials } from './formulaEngine'
 import { useCompanyStandards, useProductionPricing, useCompanyBranding } from '../../api/companySettings'
 import { ASSEMBLY_CATEGORIES, normalizeProductionPricing, cuttingCost, assemblyCost, assemblyCategory, wastePctFor } from './productionPricing'
+import { kitchenEdits, withEditedPanels } from '../unitPanels/pricing'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { accessoryCost } from './accessories'
 
@@ -456,7 +457,15 @@ export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 
   const prices = { ...DEFAULT_PRICES, ...(savedPrices || {}) }
   const productionPricing = normalizeProductionPricing(production)
   const badgeNums = cabinetBadges(cabinets)
-  const baseCabinets = cabinets.map(cab => ({ ...cab, num: badgeNums.get(cab.id), pricing: priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t, productionPricing.waste_pct) }))
+  const baseCabinets = cabinets.map(cab => {
+    const pricing = priceCabinet(cab, prices, materialsMap, drawerSystemsCatalog, t, productionPricing.waste_pct)
+    if (!cab.panelOverrides) return { ...cab, num: badgeNums.get(cab.id), pricing }
+    const rateFor = (face) => {
+      const code = face === 'front' ? cab.frontMaterialCode : cab.carcassMaterialCode
+      return { rate: materialPricePerM2(code, materialsMap, prices, cab.material), wastePct: wastePctFor(code, materialsMap, productionPricing.waste_pct) }
+    }
+    return { ...cab, num: badgeNums.get(cab.id), pricing: withEditedPanels(pricing, kitchenEdits(cab), { rateFor, production: productionPricing, t }) }
+  })
 
   const cutting  = cuttingCost(cutAreasByMaterial(baseCabinets, materialsMap, t), materialsMap, productionPricing, sheetUsage)
   const assembly = assemblyCost(baseCabinets.filter(c => c.pricing.assembled), productionPricing)
@@ -749,6 +758,10 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
           ))}
           <SectionTitle>{t('proposalTab.overheadSection')}</SectionTitle>
           <PriceRow label={t('proposalTab.overheadPercentLabel')} value={production.overhead_pct} onChange={v => updateProduction({ overhead_pct: v })} unit="%" />
+          <SectionTitle>{t('unitPanels.cncSection')}</SectionTitle>
+          <PriceRow label={t('unitPanels.cncRateHour')} value={production.cnc_rate_hour} onChange={v => updateProduction({ cnc_rate_hour: v })} unit="JD/h" />
+          <PriceRow label={t('unitPanels.cncCutFeed')} value={production.cnc_cut_feed_m_min} onChange={v => updateProduction({ cnc_cut_feed_m_min: v })} unit="m/min" />
+          <PriceRow label={t('unitPanels.cncGrooveFeed')} value={production.cnc_groove_feed_m_min} onChange={v => updateProduction({ cnc_groove_feed_m_min: v })} unit="m/min" />
         </>}
 
         <button onClick={() => window.open('/catalog', '_blank')}

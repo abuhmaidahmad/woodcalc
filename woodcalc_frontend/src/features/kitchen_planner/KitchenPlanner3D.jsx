@@ -70,6 +70,8 @@ import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { legHeightFor, cabinetBaseHeight } from './heights'
 import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBatch'
+import ShapedPanel3D from '../unitPanels/ShapedPanel3D'
+import { ShapedPanelsContext, kitchenOrient, kitchenShapes } from '../unitPanels/shaped3d'
 
 const ALL_CT_MATS = [
   ...COUNTERTOP_MATERIALS,
@@ -205,6 +207,7 @@ function StandardBox({ args, position, castShadow, receiveShadow, color, matProp
 function SidePanelSlab({ W, H, D, cab, frontColor, frontMaterial, textureMap, lift }) {
   const matProps = getMaterialProps(frontMaterial)
   const texEntry = cab.frontMaterialCode ? textureMap[cab.frontMaterialCode] : null
+  const shapes = useContext(ShapedPanelsContext)
   // A Filler's visible broad face is its front (W x H, same orientation as a door front,
   // which renders with no rotation and a width-based repeat) -- unlike Side Panel/Panel,
   // whose W is just an 18mm thickness and whose visible broad face is actually the D x H
@@ -228,6 +231,15 @@ function SidePanelSlab({ W, H, D, cab, frontColor, frontMaterial, textureMap, li
       <GolaProfile W={W} D={D} golaHex={golaHex} golaColor={golaColor} />
     </group>
   )
+  if (shapes?.panel) {
+    return (
+      <>
+        <ShapedPanel3D override={shapes.panel} orient="sideRight" args={[W, slabH, D]} position={[0, slabH / 2 + lift, 0]}
+          color={frontColor} matProps={matProps} texEntry={texEntry} envMapIntensity={1.0} />
+        {golaCap}
+      </>
+    )
+  }
   if (texEntry) {
     const physW = (texEntry.texture_physical_width_mm || 600) / 1000
     const physH = (texEntry.texture_physical_height_mm || 600) / 1000
@@ -264,6 +276,7 @@ function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount
   const shelfD = D - backInset - T - 0.01
   const shelfZ = backInset / 2 - 0.005
   const common = { color, materialName, matProps, envMapIntensity: 0.5, castShadow: true, receiveShadow: true }
+  const shapes = useContext(ShapedPanelsContext)
   // Gola base cabinets drop the separate top cap and instead notch both side
   // panels' top band back from the front edge (the same milled recess
   // GolaCarcass's own sides use), so the aluminum L-profile channel the glass
@@ -273,7 +286,8 @@ function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount
   // A catalog material's real look is its photo texture -- its `color` is only
   // the fallback hex -- so when one is given, panels render textured like door
   // fronts do instead of a flat (fallback) color.
-  const panel = (args, position) => {
+  const panel = (args, position, role = null) => {
+    if (role && shapes?.[role]) return <ShapedPanel3D override={shapes[role]} orient={kitchenOrient(role)} args={args} position={position} color={color} matProps={matProps} texEntry={texEntry} envMapIntensity={0.5} />
     if (!texEntry) return <SmartBox args={args} position={position} {...common} />
     const physW = (texEntry.texture_physical_width_mm || 600) / 1000
     const physH = (texEntry.texture_physical_height_mm || 600) / 1000
@@ -330,13 +344,15 @@ function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount
     const sideEdgeH = sideH - GOLA_L_NOTCH_H
     return (
       <>
-        {panel([W, T, D], [0, T / 2, 0])}
+        {panel([W, T, D], [0, T / 2, 0], 'bottom')}
         {band(W, T, 0, T / 2)}
         {band(T, sideEdgeH, -W / 2 + T / 2, T + sideEdgeH / 2)}
         {band(T, sideEdgeH, W / 2 - T / 2, T + sideEdgeH / 2)}
         <group position={[0, T, 0]}>
-          <NotchedSidePanel H={sideH} D={D} T={T} x={-W / 2 + T} notches={notches} color={color} matProps={matProps} texEntry={texEntry} />
-          <NotchedSidePanel H={sideH} D={D} T={T} x={W / 2} notches={notches} color={color} matProps={matProps} texEntry={texEntry} />
+          {shapes?.['side-left'] ? panel([T, sideH, D], [-W / 2 + T / 2, sideH / 2, 0], 'side-left')
+            : <NotchedSidePanel H={sideH} D={D} T={T} x={-W / 2 + T} notches={notches} color={color} matProps={matProps} texEntry={texEntry} />}
+          {shapes?.['side-right'] ? panel([T, sideH, D], [W / 2 - T / 2, sideH / 2, 0], 'side-right')
+            : <NotchedSidePanel H={sideH} D={D} T={T} x={W / 2} notches={notches} color={color} matProps={matProps} texEntry={texEntry} />}
         </group>
         {!openFront && panel([W - T * 2, sideH, T], [0, T + sideH / 2, -D / 2 + backInset + T / 2])}
         {shelves}
@@ -345,21 +361,21 @@ function HollowGlassCarcass({ W, H, D, color, materialName, matProps, shelfCount
   }
   return (
     <>
-      {panel([W, T, D], [0, T / 2, 0])}
+      {panel([W, T, D], [0, T / 2, 0], 'bottom')}
       {band(W, T, 0, T / 2)}
       {topRails ? (<>
         {panel([W - T * 2, T, 0.1], [0, H - T / 2, D / 2 - 0.05])}
         {panel([W - T * 2, T, 0.1], [0, H - T / 2, -D / 2 + 0.05])}
         {band(W - T * 2, T, 0, H - T / 2)}
       </>) : (<>
-        {panel([W, T, D], [0, H - T / 2, 0])}
+        {panel([W, T, D], [0, H - T / 2, 0], 'top')}
         {band(W, T, 0, H - T / 2)}
       </>)}
       {band(T, H - T * (topRails ? 1 : 2), -W / 2 + T / 2, (H + (topRails ? T : 0)) / 2)}
       {band(T, H - T * (topRails ? 1 : 2), W / 2 - T / 2, (H + (topRails ? T : 0)) / 2)}
       {/* With rails the sides run up to the top, the rails sitting between them. */}
-      {panel([T, H - T * (topRails ? 1 : 2), D], [-W / 2 + T / 2, (H + (topRails ? T : 0)) / 2, 0])}
-      {panel([T, H - T * (topRails ? 1 : 2), D], [W / 2 - T / 2, (H + (topRails ? T : 0)) / 2, 0])}
+      {panel([T, H - T * (topRails ? 1 : 2), D], [-W / 2 + T / 2, (H + (topRails ? T : 0)) / 2, 0], 'side-left')}
+      {panel([T, H - T * (topRails ? 1 : 2), D], [W / 2 - T / 2, (H + (topRails ? T : 0)) / 2, 0], 'side-right')}
       {!openFront && panel([W - T * 2, H - T * 2, T], [0, H / 2, -D / 2 + backInset + T / 2])}
       {shelves}
     </>
@@ -460,7 +476,7 @@ function OpeningFront({ frontKey, hinge, doorW, frontZ, slide, renderInside, ope
   )
 }
 
-function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null, noBacking = false, renderInside = null, cutlery = false, wasteBin = false, cabW = null, openAngle = DOOR_OPEN_ANGLE }) {
+function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, matProps, doorStyle, golaHex, golaColor, handlePosition, isWallCabinet, drawerIndex = 0, hideHandle = false, frontKey = null, hinge = null, noBacking = false, renderInside = null, cutlery = false, wasteBin = false, cabW = null, openAngle = DOOR_OPEN_ANGLE, shapeRole = null }) {
   const GAP = 0.002
   const PROUD = 0.020
   const DOOR_T = 0.019
@@ -481,6 +497,8 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
   const offV  = drawerIndex * rV
 
   const { enabled: openMode, openKeys, carcassColor, edgeColor, drawerBoxColor } = useContext(CabinetFrontsContext)
+  const shapes = useContext(ShapedPanelsContext)
+  const shape = shapeRole ? shapes?.[shapeRole] || null : null
   const isOpen = openMode && frontKey != null && openKeys.includes(frontKey)
   const canOpen = frontKey != null && hinge != null
   // A drawer front pulls a plain box out with it (12mm sides, back and bottom).
@@ -536,7 +554,10 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
   ) : null
 
   const front = (<>
-      {texEntry ? (
+      {shape ? (
+        <ShapedPanel3D override={shape} orient="front" args={[panelW, panelH, DOOR_T]} position={[0, 0, frontZ - DOOR_T / 2]}
+          color={frontColor} matProps={matProps} texEntry={texEntry} envMapIntensity={1.2} />
+      ) : texEntry ? (
         <PhotoTexturedBox
           args={[panelW, panelH, DOOR_T]}
           position={[0, 0, frontZ - DOOR_T / 2]}
@@ -586,7 +607,7 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
 
   return (
     <group position={[x, y, 0]}>
-      {!isOpen && !noBacking && (
+      {!isOpen && !noBacking && !shape && (
         <mesh position={[0, 0, D / 2 + 0.001]}>
           <boxGeometry args={[panelW + GAP * 2 + 0.002, panelH + GAP * 2 + 0.002, 0.002]} />
           <meshStandardMaterial color={edgeColor || carcassColor} roughness={0.8} />
@@ -1208,6 +1229,7 @@ function NotchedSidePanel({ H, D, T = 0.018, x, notches = [], color, matProps = 
 // so the L/C profiles sit inside a real milled shadow gap.
 function GolaCarcass({ W, H, D, color, matProps = {}, isDrawers, baseHeight, zones, isTall, isSink }) {
   const T = 0.018
+  const shapes = useContext(ShapedPanelsContext)
   const baseH = cabinetBaseHeight({ baseHeight }) / 1000
   // Tall units: no top notch — a C-notch at base-cabinet-top level keeps the
   // horizontal Gola line continuous around the kitchen (Richelieu art.1004).
@@ -1241,8 +1263,10 @@ function GolaCarcass({ W, H, D, color, matProps = {}, isDrawers, baseHeight, zon
   }
   return (
     <group>
-      <NotchedSidePanel H={H} D={D} T={T} x={-W / 2 + T} notches={notches} color={color} matProps={matProps} />
-      <NotchedSidePanel H={H} D={D} T={T} x={W / 2} notches={notches} color={color} matProps={matProps} />
+      {shapes?.['side-left'] ? <ShapedPanel3D override={shapes['side-left']} orient="sideLeft" args={[T, H, D]} position={[-W / 2 + T / 2, H / 2, 0]} color={color} matProps={matProps} envMapIntensity={0.5} />
+        : <NotchedSidePanel H={H} D={D} T={T} x={-W / 2 + T} notches={notches} color={color} matProps={matProps} />}
+      {shapes?.['side-right'] ? <ShapedPanel3D override={shapes['side-right']} orient="sideRight" args={[T, H, D]} position={[W / 2 - T / 2, H / 2, 0]} color={color} matProps={matProps} envMapIntensity={0.5} />
+        : <NotchedSidePanel H={H} D={D} T={T} x={W / 2} notches={notches} color={color} matProps={matProps} />}
       {lowerH > 0.0001 && (
         <mesh position={[0, lowerH / 2, -GOLA_NOTCH_DEPTH / 2]} castShadow receiveShadow>
           <boxGeometry args={[W - 2 * T + 0.001, lowerH, D - GOLA_NOTCH_DEPTH]} />
@@ -1358,12 +1382,14 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
     const positions = isGolaDrawers ? golaLayout.positions : computeSimpleZoneLayout(H, zoneList)
     if (isGolaDrawers) golaLayout.channels.forEach((c) => drawerChannels.push(c))
     let drawerIdx = 0
+    let zoneDoorIdx = 0
     // The cutlery tray goes in the top drawer, the waste bin in the bottom one.
     const lastDrawerIdx = positions.filter(p => p.type !== 'door').length - 1
     positions.forEach((p, i) => {
       if (p.type === 'door') {
         const dw = W / zoneDoorCount
         for (let k = 0; k < zoneDoorCount; k++) {
+          zoneDoorIdx++
           doors.push(
             <DoorPanel key={`zd-${i}-${k}`}
               x={-W / 2 + dw * k + dw / 2} y={p.yCenter} D={D}
@@ -1374,6 +1400,7 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
               handlePosition={handlePosition}
               isWallCabinet={isWallCabinet}
               frontKey={`zd-${i}-${k}`} hinge={doorHinge(k, zoneDoorCount, hingeSide)}
+              shapeRole={keyPrefix ? null : `door-${zoneDoorIdx}`}
             />
           )
         }
@@ -1389,6 +1416,7 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
             isWallCabinet={isWallCabinet}
             drawerIndex={drawerIdx}
             frontKey={`zd-${i}`} hinge="drawer"
+            shapeRole={keyPrefix ? null : `drawer-front-${drawerIdx + 1}`}
             cutlery={!!inserts?.cutlery && drawerIdx === 0}
             wasteBin={!!inserts?.wasteBin && drawerIdx === lastDrawerIdx && !(inserts?.cutlery && drawerIdx === 0)}
           />
@@ -1491,6 +1519,7 @@ function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMate
           cabW={W}
           // A blind door hinges on the stile beside the blind panel.
           hinge={isBlind ? (blindSide === 'left' ? 'left' : 'right') : doorHinge(i, numDoors, hingeSide)}
+          shapeRole={keyPrefix ? null : `door-${i + 1}`}
         />
       )
     }
@@ -3116,9 +3145,11 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
   // An opened cabinet shows its real panels (sides, bottom, top or rails, back,
   // shelves) instead of the solid block every closed cabinet is drawn as.
   const showInterior = openMode && openKeys.length > 0
+  const shapes = useMemo(() => kitchenShapes(cab), [cab])
   const isSinkCabinet = cab.subtype === 'Sink' || cab.subtype === 'Single Sink' || cab.subtype === 'Double Sink'
 
   return (
+    <ShapedPanelsContext.Provider value={shapes}>
     <CabinetFrontsContext.Provider value={frontsCtx}>
     <group position={[x + W/2, (showLegs ? legH : 0) + elevation/1000, z + D/2]} rotation={[0, -rot, 0]}>
       {showLegs && !isLCab && [[-W/2+0.025,-D/2+0.025],[W/2-0.025,-D/2+0.025],[-W/2+0.025,D/2-0.025],[W/2-0.025,D/2-0.025]].map(([lx,lz],i) => (
@@ -3246,6 +3277,20 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         // full-height door overhangs it as the finger pull (formulaEngine.js isWallGola).
         const golaWallLift = isWall && doorStyle === 'Gola' ? GOLA_CH : 0
         const carcassH = H - sinkDropH - golaWallLift
+        if (shapes?.['side-left'] || shapes?.['side-right']) {
+          const T = 0.018
+          const l = shapes['side-left'] ? T : 0
+          const r = shapes['side-right'] ? T : 0
+          const y = golaWallLift + carcassH / 2
+          return (
+            <>
+              <SmartBox args={[W - l - r, carcassH, D]} position={[(l - r) / 2, y, 0]} castShadow receiveShadow
+                color={carcassColor} materialName={carcassMaterial} matProps={carcassMatProps} envMapIntensity={0.5} />
+              {l > 0 && <ShapedPanel3D override={shapes['side-left']} orient="sideLeft" args={[T, carcassH, D]} position={[-W / 2 + T / 2, y, 0]} color={carcassColor} matProps={carcassMatProps} envMapIntensity={0.5} />}
+              {r > 0 && <ShapedPanel3D override={shapes['side-right']} orient="sideRight" args={[T, carcassH, D]} position={[W / 2 - T / 2, y, 0]} color={carcassColor} matProps={carcassMatProps} envMapIntensity={0.5} />}
+            </>
+          )
+        }
         return (
           <SmartBox
             args={[W, carcassH, D]}
@@ -3425,6 +3470,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
       )}
     </group>
     </CabinetFrontsContext.Provider>
+    </ShapedPanelsContext.Provider>
   )
 })
 

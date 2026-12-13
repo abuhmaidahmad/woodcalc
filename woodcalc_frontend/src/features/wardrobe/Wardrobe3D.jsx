@@ -3,6 +3,9 @@ import { Canvas, useFrame } from '@react-three/fiber'
 import { OrbitControls, ContactShadows } from '@react-three/drei'
 import { PhotoTexturedBox, LAMINATE_PROPS } from '../kitchen_planner/photoTextures'
 import { grainRepeat } from './wardrobeMaterials'
+import ShapedPanel3D from '../unitPanels/ShapedPanel3D'
+import { closetShapes } from '../unitPanels/shaped3d'
+import { closetPanelsFromRaw } from '../unitPanels/closetPanels'
 
 export const S = 0.001
 
@@ -31,6 +34,23 @@ export function Box({ w, h, d, position, finish, color, roughness = 0.75 }) {
   )
 }
 
+function finishTexture(finish) {
+  return finish?.imageUrl ? { texture_image: finish.imageUrl, texture_physical_width_mm: finish.physW, texture_physical_height_mm: finish.physH } : null
+}
+
+function ShapedBox({ shape, g, position, finish, color, roughness = 0.75 }) {
+  return (
+    <ShapedPanel3D override={shape.override} orient={shape.orient} args={[g.w * S, g.h * S, g.d * S]} position={position}
+      color={finish?.hex || color} matProps={{ roughness }} texEntry={finishTexture(finish)} />
+  )
+}
+
+export function useUnitShapes(unit, rawParts, geometry) {
+  return useMemo(() => (unit?.panelOverrides ? closetShapes(unit, closetPanelsFromRaw(rawParts || []), geometry) : null), [unit, rawParts, geometry])
+}
+
+const centre = (g) => [(g.x + g.w / 2) * S, (g.y + g.h / 2) * S, (g.z + g.d / 2) * S]
+
 export function Panel({ g, color, finish, roughness = 0.75 }) {
   return <Box w={g.w} h={g.h} d={g.d} position={[(g.x + g.w / 2) * S, (g.y + g.h / 2) * S, (g.z + g.d / 2) * S]} finish={finish} color={color} roughness={roughness} />
 }
@@ -54,7 +74,7 @@ function Handle({ x, y, z, len = 160 }) {
   )
 }
 
-function HingedDoor({ g, finish, open }) {
+function HingedDoor({ g, finish, open, shape = null }) {
   const ref = useRef()
   const sign = g.hinge === 'left' ? -1 : 1
   useFrame(() => {
@@ -68,7 +88,8 @@ function HingedDoor({ g, finish, open }) {
   const handleY = g.loft ? g.y + 70 : g.y + Math.min(g.h * 0.5, 1050)
   return (
     <group ref={ref} position={[pivotX * S, 0, g.z * S]}>
-      <Box w={g.w} h={g.h} d={g.d} position={[cx * S, (g.y + g.h / 2) * S, (g.d / 2) * S]} finish={finish} roughness={0.45} />
+      {shape ? <ShapedBox shape={shape} g={g} position={[cx * S, (g.y + g.h / 2) * S, (g.d / 2) * S]} finish={finish} roughness={0.45} />
+        : <Box w={g.w} h={g.h} d={g.d} position={[cx * S, (g.y + g.h / 2) * S, (g.d / 2) * S]} finish={finish} roughness={0.45} />}
       <Handle x={handleX} y={handleY} z={g.d + 12} len={g.loft ? 96 : 192} />
     </group>
   )
@@ -127,15 +148,25 @@ export function Mirror({ g }) {
   )
 }
 
-export function RunGeometry({ geometry, look, doorMode }) {
+export function RunGeometry({ geometry, look, doorMode, shapes = null }) {
   const open = doorMode === 'open'
   const showDoors = doorMode !== 'hidden'
-  const items = useMemo(() => geometry.map((g, i) => ({ ...g, key: `${g.kind}-${i}` })), [geometry])
+  const items = useMemo(() => geometry.map((g, i) => ({ ...g, key: `${g.kind}-${i}`, index: i })), [geometry])
   return (
     <>
       {items.map((g) => {
+        const shape = shapes?.get(g.index) || null
         if (g.kind === 'rail') return <Rail key={g.key} g={g} />
-        if (g.kind === 'door') return showDoors ? <HingedDoor key={g.key} g={g} finish={look.front} open={open} /> : null
+        if (g.kind === 'door') return showDoors ? <HingedDoor key={g.key} g={g} finish={look.front} open={open} shape={shape} /> : null
+        if (shape && g.kind === 'drawerFront') {
+          return (
+            <group key={g.key}>
+              <ShapedBox shape={shape} g={g} position={centre(g)} finish={look.front} roughness={0.45} />
+              <Handle x={g.x + g.w / 2} y={g.y + g.h - 40} z={g.z + g.d + 8} len={12} />
+            </group>
+          )
+        }
+        if (shape) return <ShapedBox key={g.key} shape={shape} g={g} position={centre(g)} finish={look.carcass} />
         if (g.kind === 'slidingDoor') return showDoors ? <SlidingDoor key={g.key} g={g} finish={look.front} open={open} /> : null
         if (g.kind === 'fixedFront') return showDoors ? <Panel key={g.key} g={g} finish={look.front} roughness={0.45} /> : null
         if (g.kind === 'drawerFront') {
@@ -157,9 +188,10 @@ export function RunGeometry({ geometry, look, doorMode }) {
 function Scene({ result, design, look, doorMode }) {
   const cw = result.summary.carcassW || 0
   const D = Number(design.depth) || 600
+  const shapes = useUnitShapes(design, result.rawParts, result.geometry)
   return (
     <group position={[(-cw / 2) * S, 0, (-D / 2) * S]}>
-      <RunGeometry geometry={result.geometry} look={look} doorMode={doorMode} />
+      <RunGeometry geometry={result.geometry} look={look} doorMode={doorMode} shapes={shapes} />
     </group>
   )
 }

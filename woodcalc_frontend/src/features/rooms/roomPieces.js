@@ -6,11 +6,11 @@ import { getCncTrimAllowance } from '../../api/companySettings'
 
 function basePieces(workOrder, room, options) {
   if (room?.room_type === 'furniture') return []
-  if (isWardrobeRoom(room)) return wardrobePieces(workOrder, room)
+  if (isWardrobeRoom(room)) return wardrobePieces(workOrder, room, { trimAllowance: options.trimAllowance })
   return workOrderPieces(workOrder, room, options)
 }
 
 export function roomPieces(workOrder, room, options = {}) {
   const trimAllowance = options.trimAllowance ?? getCncTrimAllowance()
-  return [...basePieces(workOrder, room, options), ...customDesignPieces(workOrder, room, { trimAllowance })]
+  return [...basePieces(workOrder, room, { ...options, trimAllowance }), ...customDesignPieces(workOrder, room, { trimAllowance })]
 }
