@@ -40,6 +40,7 @@ import { roomSkirtingHeight, cabinetHeightStamp, roomHeightStandard, wallResizeE
 import { syncCabinets, unitOverrideState } from '../unitPanels/sync'
 import FloatingCard from './FloatingCard'
 import CustomizePanel, { CustomizedBadge } from '../unitPanels/CustomizePanel'
+import { availablePresets } from '../unitPanels/presets'
 import { withPanelOverrides } from '../unitPanels/editing'
 import { isCustomizable, kitchenUnitPanels } from '../unitPanels/kitchenPanels'
 
@@ -1991,6 +1992,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                   return (
                     <CustomizePanel unitTitle={selCab.label} panels={unitPanels} overrides={selCab.panelOverrides || null}
                       issues={unitOverrideState(selCab, unitPanels).issues} readOnly={readOnly}
+                      presets={availablePresets(unitPanels, { cab: selCab })} unit={selCab}
+                      onUnitChange={next => setCabinets(p => p.map(c => (c.id === selCab.id ? next : c)))}
                       onChange={next => setCabinets(p => p.map(c => (c.id === selCab.id ? withPanelOverrides(c, next) : c)))} />
                   )
                 })()}

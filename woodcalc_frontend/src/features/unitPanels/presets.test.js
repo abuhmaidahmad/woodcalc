@@ -84,3 +84,19 @@ describe('unit presets', () => {
     expect(applyPreset('floatingVanity', { cab: { ...vanity, category: 'wall' }, panels, overrides: null, params: {} }).error.code).toBe('no_float')
   })
 })
+
+describe('preset list', () => {
+  it('shows one button per preset, large enough to tap, and nothing when read only', async () => {
+    const React = (await import('react')).default
+    const { renderToString } = await import('react-dom/server')
+    const { LanguageProvider } = await import('../../i18n/LanguageContext')
+    const PresetList = (await import('./PresetList')).default
+    const panels = kitchenUnitPanels(vanity)
+    const presets = availablePresets(panels, { cab: vanity })
+    const html = (readOnly) => renderToString(React.createElement(LanguageProvider, null, React.createElement(PresetList, { presets, panels, onApply: () => ({}), readOnly })))
+    const out = html(false)
+    presets.forEach((id) => expect(out).toContain(`data-preset="${id}"`))
+    expect(out).toContain('min-height:44px')
+    expect(html(true)).toBe('')
+  })
+})
