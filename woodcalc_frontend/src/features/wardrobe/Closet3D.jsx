@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { OrbitControls, ContactShadows } from '@react-three/drei'
-import { RunGeometry, Panel, S } from './Wardrobe3D'
+import { RunGeometry, Panel, S, useUnitShapes } from './Wardrobe3D'
 import { Wall3D, WindowElement, DoorElement, OtherElement } from '../kitchen_planner/roomShell3D'
 import { computeWallBodies, PLANNER_SCALE } from '../kitchen_planner/wallGeometry'
 import { closetRoom } from './closetRoom'
@@ -14,6 +14,15 @@ function Placed({ origin, angle, children }) {
     <group position={[origin[0] * S, 0, origin[1] * S]} rotation={[0, angle, 0]}>
       {children}
     </group>
+  )
+}
+
+function WardrobeUnit3D({ u, look, doorMode }) {
+  const shapes = useUnitShapes(u.unit, u.result.rawParts, u.result.geometry)
+  return (
+    <Placed origin={u.frame.origin} angle={u.frame.angle}>
+      <RunGeometry geometry={u.result.geometry} look={look} doorMode={doorMode} shapes={shapes} />
+    </Placed>
   )
 }
 
@@ -66,9 +75,7 @@ export default function Closet3D({ result, closet, std, look, doorMode, showWall
               </Placed>
             </React.Fragment>
           ) : (
-            <Placed key={u.id} origin={u.frame.origin} angle={u.frame.angle}>
-              <RunGeometry geometry={u.result.geometry} look={look} doorMode={doorMode} />
-            </Placed>
+            <WardrobeUnit3D key={u.id} u={u} look={look} doorMode={doorMode} />
           )))}
         </group>
         <mesh rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
