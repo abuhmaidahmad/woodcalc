@@ -3,6 +3,7 @@ import { BLIND_PANEL_WIDTH, isCarcassCabinet, cabinetBadges } from './formulaEng
 import { hasAccessoryMisfit } from './accessories'
 import { cabTextLayout, layoutPlan, needsFlip, isDarkFill, labelColors, BADGE_R } from './badgeLayout'
 import { useTranslation } from '../../i18n/LanguageContext'
+import PlacedModels2D from '../library/PlacedModels2D'
 import { countertopOutline, hasCountertop } from './countertopOverhang'
 import { isLShape, lShapeLeg, lShapeSide, lShapeOutline } from './lShape'
 import {
@@ -748,6 +749,7 @@ export default function RoomCanvas({
   renderCabinet = null,
   hideBadges = false,
   bulkIds = EMPTY_BULK_IDS, onToggleBulk,
+  placedModels = EMPTY_LIST, onPlacedModel = null,
 }) {
   const { t } = useTranslation()
   // Stale bulk-selected ids (e.g. a cabinet deleted after being shift-selected)
@@ -888,6 +890,24 @@ export default function RoomCanvas({
     const svgP = pt.matrixTransform(inverse)
     return { x: svgP.x, y: svgP.y }
   }, [])
+
+  const startPlacedModelDrag = useCallback((e, id) => {
+    e.stopPropagation()
+    if (e.button !== 0) return
+    setSelected(id); setSelectedType('model')
+    if (readOnly || !onPlacedModel) return
+    const it = placedModels.find(m => m.id === id)
+    if (!it) return
+    const p0 = getSVGPos(e)
+    const off = { x: p0.x / scale - it.x, y: p0.y / scale - it.y }
+    const move = ev => {
+      const p = getSVGPos(ev)
+      onPlacedModel('move', id, { x: p.x / scale - off.x, y: p.y / scale - off.y })
+    }
+    const up = () => { window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up) }
+    window.addEventListener('mousemove', move)
+    window.addEventListener('mouseup', up)
+  }, [getSVGPos, onPlacedModel, placedModels, readOnly, scale, setSelected, setSelectedType])
 
   // Zoom toward a point in screen coords
   const zoomAt = useCallback((screenX, screenY, factor) => {
@@ -1160,6 +1180,7 @@ export default function RoomCanvas({
           setBacksplashSegments(p => p.filter(s => s.cabinetId !== selected))
         }
         else if (selectedType === 'element') setElements(p => p.filter(el => el.id !== selected))
+        else if (selectedType === 'model') onPlacedModel?.('delete', selected)
         else if (selectedType === 'backsplash') setBacksplashSegments(p => p.filter(s => s.id !== selected))
         else if (selectedType === 'stair') pushHistory(walls, stairs.filter(s => s.id !== selected))
         setSelected(null); setSelectedType(null)
@@ -1192,6 +1213,7 @@ export default function RoomCanvas({
         if (selectedType === 'cabinet') setCabinets(p => p.map(c => c.id === selected ? { ...c, rotation: ((c.rotation || 0) + 90) % 360 } : c))
         else if (selectedType === 'element') setElements(p => p.map(el => el.id === selected ? { ...el, rotation: ((el.rotation || 0) + 90) % 360 } : el))
         else if (selectedType === 'stair') setStairs(p => p.map(s => s.id === selected ? { ...s, rotation: ((s.rotation || 0) + 90) % 360 } : s))
+        else if (selectedType === 'model') onPlacedModel?.('rotate', selected, 90)
       }
       if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key) && selected != null) {
         e.preventDefault()
@@ -1201,11 +1223,12 @@ export default function RoomCanvas({
         if (selectedType === 'cabinet') setCabinets(p => p.map(c => c.id === selected ? { ...c, x: c.x + dx, y: c.y + dy } : c))
         else if (selectedType === 'element') setElements(p => p.map(el => el.id === selected ? { ...el, x: el.x + dx, y: el.y + dy } : el))
         else if (selectedType === 'stair') setStairs(p => p.map(s => s.id === selected ? { ...s, x: s.x + dx, y: s.y + dy } : s))
+        else if (selectedType === 'model') onPlacedModel?.('nudge', selected, dx, dy)
       }
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [mode, selected, selectedType, selectedWall, walls, stairs, pushHistory, undo, onUndo, setCabinets, setElements, setBacksplashSegments, setStairs])
+  }, [mode, selected, selectedType, selectedWall, walls, stairs, pushHistory, undo, onUndo, setCabinets, setElements, setBacksplashSegments, setStairs, onPlacedModel])
 
   const handleCanvasClick = useCallback((e) => {
     if (isPanningRef.current) return
@@ -2052,6 +2075,10 @@ export default function RoomCanvas({
               onMouseDown={handleCabinetMouseDown}
             />
           ))}
+          {placedModels.length > 0 && (
+            <PlacedModels2D items={placedModels} scale={scale} selectedId={selectedType === 'model' ? selected : null}
+              onMouseDown={startPlacedModelDrag} />
+          )}
           {ctOutlinePath && (
             <path d={ctOutlinePath} fill="none" stroke="#334155" strokeWidth={1.25}
               strokeDasharray="7,4" strokeLinecap="butt" style={{ pointerEvents: 'none' }} />

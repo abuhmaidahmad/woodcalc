@@ -43,6 +43,9 @@ import CustomizePanel, { CustomizedBadge } from '../unitPanels/CustomizePanel'
 import { availablePresets } from '../unitPanels/presets'
 import { withPanelOverrides } from '../unitPanels/editing'
 import { isCustomizable, kitchenUnitPanels } from '../unitPanels/kitchenPanels'
+import LibraryPicker from '../library/LibraryPicker'
+import PlacedModelPanel from '../library/PlacedModelPanel'
+import { newPlacedModel, placeAt, resolvePlacements, rotateBy } from '../library/placement'
 
 // Numeric dimension input that keeps its own local text while typing.
 // A plain controlled <input value={number}> fights the user: clearing the
@@ -739,6 +742,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   const [cabinets, setCabinetsState]               = useState([])
   const badgeNums = useMemo(() => cabinetBadges(cabinets), [cabinets])
   const [elements, setElementsState]               = useState([])
+  const [placedModels, setPlacedModelsState]       = useState([])
   const [selected, setSelected]               = useState(null)
   const [selectedType, setSelectedType]       = useState(null)
   const [bulkIds, setBulkIds]                 = useState(() => new Set())
@@ -812,13 +816,14 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   const lockedRef = useRef(locked)
   lockedRef.current = locked
   const {
-    setProjectName, setCabinets, setElements, setRoom, setWallThickness, setWalls, setStairs, setBacksplashSegments, setBacksplashHeight, setBacksplashThickness, setBaseHeight, setProjectDefaults, setCountertopMat, setCountertopThickness, setProposalSettings,
+    setProjectName, setCabinets, setElements, setPlacedModels, setRoom, setWallThickness, setWalls, setStairs, setBacksplashSegments, setBacksplashHeight, setBacksplashThickness, setBaseHeight, setProjectDefaults, setCountertopMat, setCountertopThickness, setProposalSettings,
   } = useMemo(() => {
     const editable = setter => (...args) => { if (!lockedRef.current) setter(...args) }
     return {
       setProjectName: editable(setProjectNameState),
       setCabinets: editable(setCabinetsState),
       setElements: editable(setElementsState),
+      setPlacedModels: editable(setPlacedModelsState),
       setRoom: editable(setRoomState),
       setWallThickness: editable(setWallThicknessState),
       setWalls: editable(setWallsState),
@@ -897,11 +902,12 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
 
   const designSnapshot = {
     cabinets, elements, room, wallThickness, walls, stairs, backsplashSegments, backsplashHeight, backsplashThickness,
-    baseHeight, projectDefaults, countertopMat, countertopThickness,
+    baseHeight, projectDefaults, countertopMat, countertopThickness, placedModels,
   }
   const applyDesignSnapshot = snap => {
     setCabinetsState(snap.cabinets)
     setElementsState(snap.elements)
+    setPlacedModelsState(snap.placedModels || [])
     setRoomState(snap.room)
     setWallThicknessState(snap.wallThickness)
     setWallsState(snap.walls)
@@ -913,7 +919,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     setProjectDefaultsState(snap.projectDefaults)
     setCountertopMatState(snap.countertopMat)
     setCountertopThicknessState(snap.countertopThickness)
-    const pool = { cabinet: snap.cabinets, element: snap.elements, backsplash: snap.backsplashSegments, stair: snap.stairs }[selectedType]
+    const pool = { cabinet: snap.cabinets, element: snap.elements, backsplash: snap.backsplashSegments, stair: snap.stairs, model: snap.placedModels || [] }[selectedType]
     if (pool && !pool.some(x => x.id === selected)) { setSelected(null); setSelectedType(null) }
     setBulkIds(prev => {
       if (!prev.size) return prev
@@ -949,6 +955,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
       if (initialData.backsplashHeight) setBacksplashHeightState(initialData.backsplashHeight)
       if (initialData.backsplashThickness) setBacksplashThicknessState(initialData.backsplashThickness)
       if (initialData.elements) setElementsState(initialData.elements)
+      if (initialData.placedModels) setPlacedModelsState(initialData.placedModels)
       if (initialData.cabinets) setCabinetsState(backfillOverrideFlags(initialData.cabinets.map(syncLabelToWidth), initialData.projectDefaults))
       if (initialData.baseHeight) setBaseHeightState(initialData.baseHeight)
       if (initialData.projectDefaults) setProjectDefaultsState(initialData.projectDefaults)
@@ -1114,6 +1121,29 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
 
   const selCab = cabinets.find(c => c.id === selected && selectedType === 'cabinet')
   const selEl  = elements.find(e => e.id === selected && selectedType === 'element')
+  const placeCtx = useMemo(() => ({ cabinets, walls, countertopThickness }), [cabinets, walls, countertopThickness])
+  const resolvedModels = useMemo(() => resolvePlacements(placedModels, cabinets, countertopThickness), [placedModels, cabinets, countertopThickness])
+  const selModel = resolvedModels.find(m => m.id === selected && selectedType === 'model')
+  const addPlacedModel = (model) => {
+    const item = newPlacedModel(model, getRoomDropPoint(walls), placeCtx)
+    setPlacedModels(p => [...p, item])
+    setSelected(item.id); setSelectedType('model')
+  }
+  const updatePlacedModel = (next) => setPlacedModels(p => p.map(m => (m.id === next.id ? next : m)))
+  const onPlacedModel = useCallback((action, id, a, b) => {
+    setPlacedModels(p => {
+      const ctx = { cabinets: cabinetsRef.current, walls, countertopThickness }
+      if (action === 'delete') return p.filter(m => m.id !== id)
+      return p.map(m => {
+        if (m.id !== id) return m
+        if (action === 'rotate') return rotateBy(m, a, ctx.cabinets)
+        const cur = resolvePlacements([m], ctx.cabinets, countertopThickness)[0]
+        if (action === 'nudge' && !cur.attach) return { ...m, x: cur.x + a, y: cur.y + b }
+        return placeAt(cur, action === 'nudge' ? { x: cur.x + a, y: cur.y + b } : a, ctx)
+      })
+    })
+    if (action === 'delete') { setSelected(null); setSelectedType(null) }
+  }, [setPlacedModels, walls, countertopThickness])
   const bom    = aggregateBOM(cabinets)
 
   const backsplashLm = backsplashSegments.reduce((s, seg) => {
@@ -1141,7 +1171,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     production: productionPricing, sheetUsage,
   }).grandTotal, [cabinets, proposalSettings, textureMap, availableDrawerSystems, countertopMat, backsplashLm, backsplashHeight, skirtingByMaterial, skirtingHeight, t, companyStandards, constructionKey, productionPricing, sheetUsage])
 
-  const buildPlannerData = () => ({ room, walls, stairs, wallThickness, elements, cabinets, projectName, baseHeight, projectDefaults: projectDefaults ? { ...projectDefaults } : null, grandTotal, countertopMat, countertopThickness, backsplashSegments, backsplashHeight, backsplashThickness, proposalSettings })
+  const buildPlannerData = () => ({ room, walls, stairs, wallThickness, elements, cabinets, projectName, baseHeight, projectDefaults: projectDefaults ? { ...projectDefaults } : null, grandTotal, countertopMat, countertopThickness, backsplashSegments, backsplashHeight, backsplashThickness, proposalSettings, ...(placedModels.length ? { placedModels } : {}) })
 
   const saveProject = async () => {
     let ok = false
@@ -1882,9 +1912,17 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                     fontSize: 10, fontWeight: 700, cursor: 'pointer' }}>
                   {t('designerAgent.aiTab')}
                 </button>
+                <button onClick={() => setLeftPanelMode('library')} data-models-tab
+                  style={{ flex: 1, padding: '8px 4px', border: 'none', borderBottom: `2px solid ${leftPanelMode === 'library' ? ACCENT : 'transparent'}`,
+                    background: leftPanelMode === 'library' ? ACCENT + '10' : 'transparent', color: leftPanelMode === 'library' ? ACCENT : '#888',
+                    fontSize: 10, fontWeight: 700, cursor: 'pointer', minHeight: 44 }}>
+                  {t('modelLibrary.modelsTab')}
+                </button>
               </div>
             )}
-            {leftPanelMode === 'designerAgent' && baseHeight && projectDefaults && !readOnly ? (
+            {leftPanelMode === 'library' && baseHeight && projectDefaults && !readOnly ? (
+              <LibraryPicker onAdd={addPlacedModel} />
+            ) : leftPanelMode === 'designerAgent' && baseHeight && projectDefaults && !readOnly ? (
               <div style={{ flex: 1, overflow: 'hidden' }}>
                 <DesignerAgentChat onAddCabinet={addCabinet} companySlug={publicCompanySlug} baseHeight={baseHeight} projectDefaults={projectDefaults} />
               </div>
@@ -1912,10 +1950,14 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               hideToolbar={false}
               hideBacksplashTool={true}
               hideWallsElements={true}
-              bulkIds={bulkIds} onToggleBulk={toggleBulk} />
+              bulkIds={bulkIds} onToggleBulk={toggleBulk}
+              placedModels={resolvedModels} onPlacedModel={onPlacedModel} />
           </div>
           <div id="onboarding-configurator-cabinets-properties" className="m-split-side" style={{ ...s.rightPanel, width: 280 }}>
-            {bulkCount > 0 ? (
+            {selModel ? (
+              <PlacedModelPanel item={selModel} raw={placedModels.find(m => m.id === selModel.id)} ctx={placeCtx} badges={badgeNums}
+                readOnly={readOnly} onChange={updatePlacedModel} onRemove={() => onPlacedModel('delete', selModel.id)} />
+            ) : bulkCount > 0 ? (
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                   <div style={s.propTitle}>{t('kitchenPlannerModule.bulkColorTitle', { count: bulkCount })}</div>
