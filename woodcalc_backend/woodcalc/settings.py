@@ -59,6 +59,7 @@ INSTALLED_APPS = [
     'platform_admin',
     'field_ops',
     'furniture',
+    'library',
 ]
 
 MIDDLEWARE = [

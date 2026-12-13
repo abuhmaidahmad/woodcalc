@@ -107,6 +107,7 @@ function getCards(userType, navigate, isVerified, t) {
         { icon: 'design', title: t('dashboard.mfgWardrobeTitle'), description: t('dashboard.mfgWardrobeDesc'), cta: t('dashboard.mfgWardrobeCta'), ctaAction: () => navigate('/wardrobe-builder'), accent: '#C8902A' },
         { icon: 'clients', title: t('dashboard.mfgLeadsTitle'), description: t('dashboard.mfgLeadsDesc'), cta: t('dashboard.mfgLeadsCta'), ctaAction: () => navigate('/leads'), accent: '#2A6ACC' },
         { icon: 'materials', title: t('dashboard.mfgCatalogTitle'), description: t('dashboard.mfgCatalogDesc'), cta: t('dashboard.mfgCatalogCta'), ctaAction: () => navigate('/catalog'), accent: '#C8902A' },
+        { icon: 'design', title: t('dashboard.mfgLibraryTitle'), description: t('dashboard.mfgLibraryDesc'), cta: t('dashboard.mfgLibraryCta'), ctaAction: () => navigate('/library'), accent: '#2AC87A' },
         { icon: 'suppliers', title: t('dashboard.mfgSuppliersTitle'), description: t('dashboard.mfgSuppliersDesc'), cta: t('dashboard.mfgSuppliersCta'), ctaAction: () => navigate('/suppliers'), accent: '#8A2AC8' },
         { icon: 'orders', title: t('dashboard.mfgPurchaseOrdersTitle'), description: t('dashboard.mfgPurchaseOrdersDesc'), cta: t('dashboard.mfgPurchaseOrdersCta'), ctaAction: () => navigate('/purchase-orders'), accent: '#8A2AC8' },
         { icon: 'materials', title: t('dashboard.mfgMaterialsStockTitle'), description: t('dashboard.mfgMaterialsStockDesc'), cta: t('dashboard.mfgMaterialsStockCta'), ctaAction: () => navigate('/materials'), accent: '#8A2AC8' },

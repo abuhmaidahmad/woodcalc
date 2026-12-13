@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
+import { proposalItemLines, itemsSubtotal as sumItemLines } from '../library/pricing'
 import { countertopRunMm } from './countertopOverhang'
 import { calculateCabinet, cabinetBadges, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, panelFace, edgeBandingByMaterialMm, flatPieceEdgeBanding, glassShelfSpec, ledStripMetersFor, getCompanyGlassDoor, resolveDrawerMaterials } from './formulaEngine'
 import { useCompanyStandards, useProductionPricing, useCompanyBranding } from '../../api/companySettings'
@@ -9,6 +10,7 @@ import { accessoryCost } from './accessories'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
+const NO_PLACED = []
 
 // ─── Default price list (JD) ───────────────────────────────────────────────
 export const DEFAULT_PRICES = {
@@ -462,7 +464,7 @@ function allocateProductionServices(pricedCabinets, cutting, productionPricing, 
 // prices: the proposal's own material/hardware price overrides (saved with the
 // room). production: the company's cutting/assembly/overhead settings.
 // sheetUsage: actual sheets from the room's optimized cutting jobs, if any.
-export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 30, extras = [], materialsMap = {}, drawerSystemsCatalog = [], countertopMat, backsplashLm = 0, backsplashHeight = 0, skirting = {}, skirtingHeight = 0, production, sheetUsage = [], discount = null, t }) {
+export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 30, extras = [], materialsMap = {}, drawerSystemsCatalog = [], countertopMat, backsplashLm = 0, backsplashHeight = 0, skirting = {}, skirtingHeight = 0, production, sheetUsage = [], discount = null, placedItems = [], t }) {
   // Older saved proposals may lack newer price keys -- fill them from the defaults.
   const prices = { ...DEFAULT_PRICES, ...(savedPrices || {}) }
   const productionPricing = normalizeProductionPricing(production)
@@ -510,7 +512,9 @@ export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 
 
   const cabinetsSubtotal = pricedCabinets.reduce((s, c) => s + c.pricing.total, 0)
   const extrasSubtotal   = extras.reduce((s, e) => s + (e.qty * e.unitPrice), 0)
-  const costSubtotal     = cabinetsSubtotal + unallocatedCutting + extrasSubtotal + backsplashCost + countertopCost + skirtingCost
+  const itemLines        = proposalItemLines(placedItems)
+  const itemsSubtotal    = sumItemLines(itemLines)
+  const costSubtotal     = cabinetsSubtotal + unallocatedCutting + extrasSubtotal + itemsSubtotal + backsplashCost + countertopCost + skirtingCost
   const overheadPct      = productionPricing.overhead_pct
   const overheadAmount   = costSubtotal * (overheadPct / 100)
   const marginBase       = costSubtotal + overheadAmount
@@ -526,7 +530,7 @@ export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 
     pricedCabinets, backsplashM2, backsplashPricePerM2, backsplashCost,
     countertopLm, countertopPricePerLm, countertopCost, cutting, assembly, unallocatedCutting,
     skirtingLm, skirtingElbows, skirtingCost,
-    cabinetsSubtotal, extrasSubtotal, costSubtotal, overheadPct, overheadAmount,
+    cabinetsSubtotal, extrasSubtotal, itemLines, itemsSubtotal, costSubtotal, overheadPct, overheadAmount,
     marginAmount, afterMargin, discountType, discountValue, discountAmount, afterDiscount, vatAmount, grandTotal,
   }
 }
@@ -605,7 +609,7 @@ function ExtraItem({ item, onChange, onDelete }) {
 }
 
 // ─── Main component ────────────────────────────────────────────────────────
-export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}, drawerSystemsCatalog = [], backsplashLm = 0, backsplashHeight = 0, skirting = {}, skirtingHeight = 0, projectName, initialSettings = null, onSettingsChange, sheetUsage = [], clientInfo = null }) {
+export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}, drawerSystemsCatalog = [], backsplashLm = 0, backsplashHeight = 0, skirting = {}, skirtingHeight = 0, projectName, initialSettings = null, onSettingsChange, sheetUsage = [], clientInfo = null, placedItems = NO_PLACED }) {
   const { t, language } = useTranslation()
   const dir = language === 'ar' ? 'rtl' : 'ltr'
   const locale = language === 'ar' ? 'ar' : 'en-GB'
@@ -665,12 +669,12 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
     pricedCabinets, backsplashM2, backsplashPricePerM2, backsplashCost,
     countertopLm, countertopPricePerLm, countertopCost,
     skirtingLm, skirtingCost,
-    cutting, assembly, unallocatedCutting, cabinetsSubtotal, extrasSubtotal, costSubtotal, overheadPct, overheadAmount,
+    cutting, assembly, unallocatedCutting, cabinetsSubtotal, extrasSubtotal, itemLines, itemsSubtotal, costSubtotal, overheadPct, overheadAmount,
     marginAmount, afterMargin, discountType, discountValue, discountAmount, afterDiscount, vatAmount, grandTotal,
   } = useMemo(() => computeProposalTotals({
     cabinets, prices, margin, extras, materialsMap, drawerSystemsCatalog, countertopMat, backsplashLm, backsplashHeight, skirting, skirtingHeight, t,
-    production: productionRaw, sheetUsage, discount,
-  }), [cabinets, prices, margin, extras, materialsMap, drawerSystemsCatalog, countertopMat, backsplashLm, backsplashHeight, skirting, skirtingHeight, t, companyStandards, productionRaw, sheetUsage, discount])
+    production: productionRaw, sheetUsage, discount, placedItems,
+  }), [cabinets, prices, margin, extras, materialsMap, drawerSystemsCatalog, countertopMat, backsplashLm, backsplashHeight, skirting, skirtingHeight, t, companyStandards, productionRaw, sheetUsage, discount, placedItems])
   const discountLabel = discountType === 'percent' ? t('proposalTab.discountPercent', { pct: discountValue }) : t('proposalTab.discount')
   const grandTotalUSD    = grandTotal / usdRate
 
@@ -969,6 +973,24 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
             </div>
           )}
 
+          {itemLines.length > 0 && (
+            <div data-proposal-items style={{ background: '#fff', borderRadius: 12, padding: 16,
+              boxShadow: '0 1px 4px rgba(0,0,0,0.06)', marginBottom: 16 }}>
+              <div style={{ fontWeight: 700, fontSize: 13, color: DARK, marginBottom: 12,
+                display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>{t('proposalTab.placedItems')}</span>
+                <span style={{ color: ACCENT }}>{fmtC(itemsSubtotal)}</span>
+              </div>
+              {itemLines.map(l => (
+                <div key={l.key} data-proposal-item={l.modelId ?? l.name} style={{ display: 'flex', gap: 8, padding: '6px 0', borderBottom: '1px solid #F7F4F0', fontSize: 12 }}>
+                  <span style={{ flex: 1 }}>{[l.brand, l.name].filter(Boolean).join(' ')}<span style={{ color: '#999', fontSize: 10 }}> {l.size} mm</span></span>
+                  <span style={{ color: '#666' }}>{l.qty} × {fmtC(l.unitPrice)}</span>
+                  <span style={{ fontWeight: 700, minWidth: 80, textAlign: 'end' }}>{fmtC(l.total)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* Extra line items */}
           <div style={{ background: '#fff', borderRadius: 12, padding: 16,
             boxShadow: '0 1px 4px rgba(0,0,0,0.06)', marginBottom: 16 }}>
@@ -1006,6 +1028,7 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
               ...(countertopLm > 0 ? [[t('proposalTab.countertopRow', { m: countertopLm.toFixed(2), rate: (countertopCost / countertopLm).toFixed(2) }), countertopCost]] : []),
               ...(backsplashCost > 0 ? [[t('proposalTab.backsplashRow', { m: backsplashLm.toFixed(2) }), backsplashCost]] : []),
               ...(skirtingCost > 0 ? [[t('proposalTab.skirtingRow', { m: skirtingLm.toFixed(2) }), skirtingCost]] : []),
+              ...(itemLines.length ? [[t('proposalTab.placedItemsRow'), itemsSubtotal]] : []),
               [t('proposalTab.additionalItemsRow'),   extrasSubtotal],
               [t('proposalTab.costSubtotal'),      costSubtotal],
               ...(overheadPct > 0 ? [[t('proposalTab.overheadRow', { pct: overheadPct }), overheadAmount]] : []),
@@ -1047,7 +1070,7 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
 
           {/* Export buttons */}
           <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-            <button onClick={() => exportPDF({ projectName, customer, pricedCabinets, extras,
+            <button onClick={() => exportPDF({ projectName, customer, pricedCabinets, extras, itemLines, itemsSubtotal,
               cabinetsSubtotal, extrasSubtotal, costSubtotal, marginAmount, margin,
               countertopLm, countertopCost, backsplashLm, backsplashCost, skirtingLm, skirtingCost, cutting, assembly, unallocatedCutting, overheadPct, overheadAmount,
               afterMargin, discountAmount, discountLabel, afterDiscount, vatAmount, grandTotal, grandTotalUSD, countertopMat, t, dir, locale, logoUrl: branding.logoUrl, brandName })}
@@ -1055,7 +1078,7 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
                 border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700 }}>
               {t('proposalTab.exportPdf')}
             </button>
-            <button onClick={() => exportExcel({ projectName, customer, pricedCabinets, extras,
+            <button onClick={() => exportExcel({ projectName, customer, pricedCabinets, extras, itemLines, itemsSubtotal,
               cabinetsSubtotal, extrasSubtotal, costSubtotal, marginAmount, margin,
               countertopLm, countertopCost, backsplashLm, backsplashCost, skirtingLm, skirtingCost, cutting, assembly, unallocatedCutting, overheadPct, overheadAmount,
               afterMargin, discountAmount, discountLabel, afterDiscount, vatAmount, grandTotal, grandTotalUSD, t, locale, brandName })}
@@ -1072,7 +1095,7 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
 
 // ─── PDF Export ────────────────────────────────────────────────────────────
 function exportPDF(data) {
-  const { projectName, customer, pricedCabinets, extras,
+  const { projectName, customer, pricedCabinets, extras, itemLines = [], itemsSubtotal = 0,
     cabinetsSubtotal, extrasSubtotal, costSubtotal, margin, marginAmount,
     countertopLm, countertopCost, backsplashLm, backsplashCost, skirtingLm = 0, skirtingCost = 0, cutting, assembly, unallocatedCutting = 0, overheadPct, overheadAmount,
     afterMargin, discountAmount = 0, discountLabel, afterDiscount, vatAmount, grandTotal, grandTotalUSD, countertopMat, t, dir, locale, logoUrl, brandName } = data
@@ -1096,6 +1119,14 @@ function exportPDF(data) {
       <td colspan="4">${e.label}</td>
       <td style="text-align:end">${e.qty} × ${fmt(e.unitPrice)} JD</td>
       <td style="text-align:end;font-weight:700">${fmt(e.qty * e.unitPrice)} JD</td>
+    </tr>`).join('')
+
+  const itemRows = itemLines.map(l => `
+    <tr>
+      <td colspan="3">${[l.brand, l.name].filter(Boolean).join(' ')}</td>
+      <td style="font-family:monospace">${l.size}mm</td>
+      <td style="text-align:end">${l.qty} × ${fmt(l.unitPrice)} JD</td>
+      <td style="text-align:end;font-weight:700">${fmt(l.total)} JD</td>
     </tr>`).join('')
 
   const html = `<!DOCTYPE html><html dir="${dir || 'ltr'}"><head><meta charset="UTF-8">
@@ -1135,6 +1166,12 @@ function exportPDF(data) {
     <tbody>${cabRows}</tbody>
   </table>
 
+  ${itemLines.length ? `<div class="section">${tr('proposalTab.placedItems')}</div>
+  <table>
+    <thead><tr><th colspan="4">${tr('proposalPdf.colDescription')}</th><th>${tr('proposalPdf.colQtyUnit')}</th><th style="text-align:end">${tr('proposalPdf.colTotal')}</th></tr></thead>
+    <tbody>${itemRows}</tbody>
+  </table>` : ''}
+
   <div class="section">${tr('proposalPdf.additionalItems')}</div>
   <table>
     <thead><tr><th colspan="4">${tr('proposalPdf.colDescription')}</th><th>${tr('proposalPdf.colQtyUnit')}</th><th style="text-align:end">${tr('proposalPdf.colTotal')}</th></tr></thead>
@@ -1148,6 +1185,7 @@ function exportPDF(data) {
     ${countertopLm > 0 ? `<div class="total-row"><span>${tr('proposalTab.countertopRow', { m: fmt(countertopLm), rate: fmt(countertopCost / countertopLm) })}</span><span>${fmt(countertopCost)} JD</span></div>` : ''}
     ${backsplashCost > 0 ? `<div class="total-row"><span>${tr('proposalTab.backsplashRow', { m: fmt(backsplashLm) })}</span><span>${fmt(backsplashCost)} JD</span></div>` : ''}
     ${skirtingCost > 0 ? `<div class="total-row"><span>${tr('proposalTab.skirtingRow', { m: fmt(skirtingLm) })}</span><span>${fmt(skirtingCost)} JD</span></div>` : ''}
+    ${itemLines.length ? `<div class="total-row"><span>${tr('proposalTab.placedItemsRow')}</span><span>${fmt(itemsSubtotal)} JD</span></div>` : ''}
     <div class="total-row"><span>${tr('proposalPdf.additionalItemsRow')}</span><span>${fmt(extrasSubtotal)} JD</span></div>
     <div class="total-row"><span>${tr('proposalPdf.costSubtotal')}</span><span>${fmt(costSubtotal)} JD</span></div>
     ${overheadPct > 0 ? `<div class="total-row"><span>${tr('proposalTab.overheadRow', { pct: overheadPct })}</span><span>${fmt(overheadAmount)} JD</span></div>` : ''}
@@ -1176,7 +1214,7 @@ function exportPDF(data) {
 
 // ─── Excel Export ──────────────────────────────────────────────────────────
 function exportExcel(data) {
-  const { projectName, customer, pricedCabinets, extras,
+  const { projectName, customer, pricedCabinets, extras, itemLines = [], itemsSubtotal = 0,
     cabinetsSubtotal, extrasSubtotal, costSubtotal, margin, marginAmount,
     countertopLm, countertopCost, backsplashLm, backsplashCost, skirtingLm = 0, skirtingCost = 0, cutting, assembly, unallocatedCutting = 0, overheadPct, overheadAmount,
     afterMargin, discountAmount = 0, discountLabel, afterDiscount, vatAmount, grandTotal, grandTotalUSD, t, locale, brandName } = data
@@ -1201,6 +1239,13 @@ function exportExcel(data) {
     ])
   })
 
+  if (itemLines.length) {
+    rows.push([])
+    rows.push([tr('proposalTab.placedItems')])
+    rows.push([tr('proposalPdf.colDescription'), 'Qty', 'Unit Price (JD)', 'Total (JD)'])
+    itemLines.forEach(l => rows.push([[l.brand, l.name].filter(Boolean).join(' '), l.qty, fmt(l.unitPrice), fmt(l.total)]))
+  }
+
   rows.push([])
   rows.push([tr('proposalPdf.additionalItems')])
   rows.push([tr('proposalPdf.colDescription'), 'Qty', 'Unit Price (JD)', 'Total (JD)'])
@@ -1215,6 +1260,7 @@ function exportExcel(data) {
   if (countertopLm > 0) rows.push([`${tr('proposalTab.countertopRow', { m: fmt(countertopLm), rate: fmt(countertopCost / countertopLm) })} (JD)`, fmt(countertopCost)])
   if (backsplashCost > 0) rows.push([`${tr('proposalTab.backsplashRow', { m: fmt(backsplashLm) })} (JD)`, fmt(backsplashCost)])
   if (skirtingCost > 0) rows.push([`${tr('proposalTab.skirtingRow', { m: fmt(skirtingLm) })} (JD)`, fmt(skirtingCost)])
+  if (itemLines.length) rows.push([`${tr('proposalTab.placedItemsRow')} (JD)`, fmt(itemsSubtotal)])
   rows.push([`${tr('proposalPdf.additionalItemsRow')} (JD)`,    fmt(extrasSubtotal)])
   rows.push([`${tr('proposalPdf.costSubtotal')} (JD)`,         fmt(costSubtotal)])
   if (overheadPct > 0) rows.push([`${tr('proposalTab.overheadRow', { pct: overheadPct })} (JD)`, fmt(overheadAmount)])

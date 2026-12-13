@@ -72,6 +72,7 @@ import { legHeightFor, cabinetBaseHeight } from './heights'
 import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBatch'
 import ShapedPanel3D from '../unitPanels/ShapedPanel3D'
 import { isFloating } from './floating'
+import PlacedModels3D from '../library/PlacedModels3D'
 import { ShapedPanelsContext, kitchenOrient, kitchenShapes } from '../unitPanels/shaped3d'
 
 const ALL_CT_MATS = [
@@ -3896,7 +3897,7 @@ function ShadowMapOnDemand({ cabinets, walls, stairs, room, quality }) {
 // every unrelated state change in the parent (selecting a cabinet, switching
 // tool mode, etc.), not just when its own props actually change. Memoizing
 // keeps it inert unless cabinets/room/walls/elements/materials really changed.
-function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS, elements = NO_ITEMS, floorTile = 'white_large', countertopId = 'sil_white_storm', countertopMat: countertopMatProp = null, countertopThickness = 30, backsplashSegments = NO_ITEMS, backsplashHeight = 50, backsplashThickness = 20, companySlug = null, active = true }) {
+function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS, elements = NO_ITEMS, floorTile = 'white_large', countertopId = 'sil_white_storm', countertopMat: countertopMatProp = null, countertopThickness = 30, backsplashSegments = NO_ITEMS, backsplashHeight = 50, backsplashThickness = 20, companySlug = null, active = true, placedModels = NO_ITEMS, selectedModelId = null, onSelectModel = null, onMoveModel = null, share = false }) {
   const countertopMat = countertopMatProp || ALL_CT_MATS.find(m => m.id === countertopId) || COUNTERTOP_MATERIALS[0]
   const ROOM_H = (room?.ceilingHeight || 2800) / 1000
   const wallBodies = useMemo(() => computeWallBodies(walls, SCALE), [walls])
@@ -4139,6 +4140,10 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         ))}
         <SkirtingCornerJoins cabinets={cabinets} countertopMat={countertopMat} />
         </StaticBatch>
+        {placedModels.length > 0 && (
+          <PlacedModels3D items={placedModels} cabinets={cabinets} countertopThickness={countertopThickness} quality={quality} share={share}
+            selectedId={selectedModelId} onSelect={onSelectModel} onMove={onMoveModel} />
+        )}
 
         {/* --- Contact shadows: soft ground shadow under all cabinets ---
             key+frames={1}: render once per actual layout change, not every frame. */}

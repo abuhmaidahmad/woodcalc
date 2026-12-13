@@ -38,6 +38,7 @@ const ProductionBoard = lazy(() => import('./pages/ProductionBoard'));
 const CustomerDetail = lazy(() => import('./pages/CustomerDetail'));
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
 const MaterialCatalog = lazy(() => import('./pages/MaterialCatalog'));
+const ModelLibrary = lazy(() => import('./pages/ModelLibrary'));
 const Collections = lazy(() => import('./pages/Collections'));
 const SupplierList = lazy(() => import('./pages/SupplierList'));
 const PurchaseOrderList = lazy(() => import('./pages/PurchaseOrderList'));
@@ -198,6 +199,9 @@ export default function App() {
         {/* Materials Catalog */}
         <Route path="/catalog" element={
           <PrivateRoute><MaterialCatalog /></PrivateRoute>
+        } />
+        <Route path="/library" element={
+          <PrivateRoute><ModelLibrary /></PrivateRoute>
         } />
 
         {/* SRM */}

@@ -17,6 +17,7 @@ from .locking import RoomNotLocked
 from .numbering import freeze_badges
 from .construction_snapshot import missing_size_warnings, snapshot_changes
 from furniture.copying import copy_room_designs
+from library.share import share_placed_models
 from .construction_snapshot import snapshot as construction_snapshot
 from .wardrobe_share import public_design, public_standard, share_finishes
 from .revisions import (OPEN_STATUSES, recompute_project_total, retire_earlier_work_orders, revision_chain,
@@ -102,6 +103,7 @@ def public_room_share_view(request, token):
             'frontColor': data.get('frontColor'),
             'finishes': share_finishes(design, tenant, request),
         })
+    placed = {'placedModels': share_placed_models(data['placedModels'])} if data.get('placedModels') else {}
     return Response({
         'name': room.name,
         'room_type': room.room_type,
@@ -116,6 +118,7 @@ def public_room_share_view(request, token):
         'backsplashSegments': data.get('backsplashSegments', []),
         'backsplashHeight': data.get('backsplashHeight'),
         'backsplashThickness': data.get('backsplashThickness'),
+        **placed,
     })
 
 
