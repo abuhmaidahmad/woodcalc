@@ -1,0 +1,170 @@
+{
+  "description": "Module A acceptance: a priced fridge and two stools in the proposal, a decor vase on the countertop of unit 101 left out unless switched on and hidden from the customer view.",
+  "countertop_thickness": 30,
+  "expected": {
+    "vase_surface_z_mm": 830,
+    "items_subtotal": 540,
+    "items_subtotal_with_vase": 585
+  },
+  "planner_data": {
+    "room": {
+      "width": 4000,
+      "depth": 3000
+    },
+    "walls": [
+      {
+        "id": "w1",
+        "x1": 0,
+        "y1": 0,
+        "x2": 640,
+        "y2": 0,
+        "thickness": 120
+      },
+      {
+        "id": "w2",
+        "x1": 0,
+        "y1": 0,
+        "x2": 0,
+        "y2": 480,
+        "thickness": 120
+      }
+    ],
+    "cabinets": [
+      {
+        "id": 101,
+        "label": "B600",
+        "category": "base",
+        "subtype": "Door",
+        "x": 1000,
+        "y": 0,
+        "width": 600,
+        "depth": 560,
+        "height": 720,
+        "rotation": 0,
+        "elevation": 0
+      },
+      {
+        "id": 102,
+        "label": "B800",
+        "category": "base",
+        "subtype": "Drawers",
+        "x": 1600,
+        "y": 0,
+        "width": 800,
+        "depth": 560,
+        "height": 720,
+        "rotation": 0,
+        "elevation": 0
+      }
+    ],
+    "countertopThickness": 30,
+    "placedModels": [
+      {
+        "id": "pm-fridge",
+        "modelId": 1,
+        "snapshot": {
+          "name": "Fridge 60",
+          "brand": "Acme",
+          "category": "appliance",
+          "kind": "fridge",
+          "mount_type": "floor",
+          "width_mm": 600,
+          "height_mm": 1850,
+          "depth_mm": 650,
+          "file": "/media/models3d/fridge.glb",
+          "thumbnail": null,
+          "unit_price": 420,
+          "mount_height_mm": null
+        },
+        "x": 500,
+        "y": 325,
+        "z": 0,
+        "rotation": 0,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false
+      },
+      {
+        "id": "pm-vase",
+        "modelId": 2,
+        "snapshot": {
+          "name": "Vase",
+          "brand": "",
+          "category": "decor",
+          "kind": "vase",
+          "mount_type": "surface",
+          "width_mm": 150,
+          "height_mm": 300,
+          "depth_mm": 150,
+          "file": "/media/models3d/vase.glb",
+          "thumbnail": null,
+          "unit_price": 45,
+          "mount_height_mm": null
+        },
+        "x": 1300,
+        "y": 280,
+        "z": 830,
+        "rotation": 0,
+        "attach": {
+          "cabinetId": 101,
+          "surface": "countertop",
+          "dx": 0,
+          "dy": 0,
+          "rotation": 0
+        },
+        "inProposal": false,
+        "hiddenInShare": true
+      },
+      {
+        "id": "pm-stool-1",
+        "modelId": 3,
+        "snapshot": {
+          "name": "Stool",
+          "brand": "",
+          "category": "chair",
+          "kind": "stool",
+          "mount_type": "floor",
+          "width_mm": 400,
+          "height_mm": 750,
+          "depth_mm": 400,
+          "file": "/media/models3d/stool.glb",
+          "thumbnail": null,
+          "unit_price": 60,
+          "mount_height_mm": null
+        },
+        "x": 1300,
+        "y": 1400,
+        "z": 0,
+        "rotation": 0,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false
+      },
+      {
+        "id": "pm-stool-2",
+        "modelId": 3,
+        "snapshot": {
+          "name": "Stool",
+          "brand": "",
+          "category": "chair",
+          "kind": "stool",
+          "mount_type": "floor",
+          "width_mm": 400,
+          "height_mm": 750,
+          "depth_mm": 400,
+          "file": "/media/models3d/stool.glb",
+          "thumbnail": null,
+          "unit_price": 60,
+          "mount_height_mm": null
+        },
+        "x": 1900,
+        "y": 1400,
+        "z": 0,
+        "rotation": 0,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false
+      }
+    ]
+  }
+}

@@ -44,6 +44,7 @@ import { availablePresets } from '../unitPanels/presets'
 import { withPanelOverrides } from '../unitPanels/editing'
 import { isCustomizable, kitchenUnitPanels } from '../unitPanels/kitchenPanels'
 import LibraryPicker from '../library/LibraryPicker'
+import PlacedItemsBom from '../library/PlacedItemsBom'
 import PlacedModelPanel from '../library/PlacedModelPanel'
 import { newPlacedModel, placeAt, resolvePlacements, rotateBy } from '../library/placement'
 
@@ -1170,8 +1171,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     materialsMap: textureMap,
     drawerSystemsCatalog: availableDrawerSystems,
     countertopMat, backsplashLm, backsplashHeight, skirting: skirtingByMaterial, skirtingHeight, t,
-    production: productionPricing, sheetUsage,
-  }).grandTotal, [cabinets, proposalSettings, textureMap, availableDrawerSystems, countertopMat, backsplashLm, backsplashHeight, skirtingByMaterial, skirtingHeight, t, companyStandards, constructionKey, productionPricing, sheetUsage])
+    production: productionPricing, sheetUsage, placedItems: placedModels,
+  }).grandTotal, [placedModels, cabinets, proposalSettings, textureMap, availableDrawerSystems, countertopMat, backsplashLm, backsplashHeight, skirtingByMaterial, skirtingHeight, t, companyStandards, constructionKey, productionPricing, sheetUsage])
 
   const buildPlannerData = () => ({ room, walls, stairs, wallThickness, elements, cabinets, projectName, baseHeight, projectDefaults: projectDefaults ? { ...projectDefaults } : null, grandTotal, countertopMat, countertopThickness, backsplashSegments, backsplashHeight, backsplashThickness, proposalSettings, ...(placedModels.length ? { placedModels } : {}) })
 
@@ -2718,6 +2719,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
 
               {/* Hardware summary (skirting, shelf pins, drawer runners, etc.) up top,
                   before the detailed cut lists below */}
+              <PlacedItemsBom items={placedModels} />
               <HardwareSummary cabinets={cabinets} calculateCabinet={calculateCabinet} ACCENT={ACCENT} DARK={DARK} materialsMap={textureMap} />
 
               {/* Cut Lists */}
@@ -2780,6 +2782,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
 {tab === 'proposal' && (
   <ProposalTab
     cabinets={cabinets}
+    placedItems={placedModels}
     countertopMat={countertopMat}
     materialsMap={textureMap}
     drawerSystemsCatalog={availableDrawerSystems}
