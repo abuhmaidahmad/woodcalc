@@ -8,7 +8,7 @@ CABINET_FIELDS = (
     "ovenMicroSides", "panelThickness", "frontMaterial", "frontMaterialCode",
     "frontMaterialName", "frontColor", "frontMaterialThickness", "carcassMaterial", "carcassMaterialCode",
     "carcassMaterialName", "carcassColor", "glassType", "frameColor", "applianceFinish", "hoodMount",
-    "ledStripInterior", "ledStripUnder", "skirtingSides", "skirtingMaterial", "isCustom", "hob",
+    "ledStripInterior", "ledStripUnder", "floating", "skirtingSides", "skirtingMaterial", "isCustom", "hob",
 )
 SINK_FIELDS = {
     "sinkBrand": "brand", "sinkModel": "model", "sinkMaterial": "material", "sinkColor": "color",
@@ -31,7 +31,7 @@ SINK_SUBTYPES = ("Sink", "Single Sink", "Double Sink")
 WALL_SNAP_MARGIN_MM = 200
 SCALARS = (str, int, float, bool, type(None))
 HARDWARE_KEYS = (
-    "hinges", "handles", "tip_on", "legs", "cabinet_hangers", "shelf_pins", "confirmats", "dowels", "back_screws",
+    "hinges", "handles", "tip_on", "legs", "cabinet_hangers", "hanging_brackets", "shelf_pins", "confirmats", "dowels", "back_screws",
     "vent_grilles", "drawer_runner_sets",
 )
 HARDWARE_SUMMARY_KEY = "hardwareSummary"

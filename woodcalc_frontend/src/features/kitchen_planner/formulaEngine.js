@@ -520,6 +520,16 @@ function fillerHeightMm(c) {
 // cut list and the cost proposal so a subtype's door/drawer rules (Blind's narrow
 // door, Hob + Oven's no-wood-door front, drawer counts, etc.) price the same way
 // they get cut.
+export const FLOATING_CATEGORIES = ['base', 'vanity', 'corner', 'tall'];
+export const BRACKET_SPAN_MM = 600;
+
+export function hangingHardware(width, category) {
+  const W = Math.max(0, Number(width) || 0);
+  const rails = category === 'tall' ? 2 : 1;
+  const perRail = 2 + Math.max(0, Math.ceil((W - BRACKET_SPAN_MM) / BRACKET_SPAN_MM));
+  return { rail_m: Math.round(rails * W) / 1000, brackets: rails * perRail };
+}
+
 export function cabinetConfig(c) {
   return {
     width: c.width, height: c.height, depth: c.depth,
@@ -550,6 +560,7 @@ export function cabinetConfig(c) {
     ovenMicroW: c.ovenMicroW,
     ovenMicroSides: c.ovenMicroSides,
     accessories: c.accessories,
+    ...(c.floating && FLOATING_CATEGORIES.includes(c.category) ? { floating: true } : {}),
   };
 }
 
@@ -904,9 +915,11 @@ export function calculateCabinet(config) {
 
   // Wall and tall cabinets don't sit on the floor with a toe kick + legs
   const hasFloorBase = cabinetType === 'base';
-  const { toeKickH, legH, preset } = hasFloorBase
+  const floorBase = hasFloorBase
     ? chooseToeKickAndLegs(config, H)
     : { toeKickH: 0, legH: 0, preset: cabinetType === 'wall' ? 'WALL' : 'TALL' };
+  const floating = !!config.floating && FLOATING_CATEGORIES.includes(cabinetType);
+  const { toeKickH, legH, preset } = floating ? { ...floorBase, toeKickH: 0, legH: 0 } : floorBase;
 
   const bottomW = round2(W - 2 * T);
   // A Gola wall cabinet's finger pull is the door itself overhanging the carcass:
@@ -1407,7 +1420,12 @@ export function calculateCabinet(config) {
   } : null;
 
   const hardware = {};
-  hardware.legs = 4;
+  hardware.legs = floating ? 0 : 4;
+  if (floating) {
+    const hang = hangingHardware(W, cabinetType);
+    hardware.hanging_rail_m = hang.rail_m;
+    hardware.hanging_brackets = hang.brackets;
+  }
   // A sink's bottom rail takes two more confirmats.
   hardware.confirmats = isSink && !boxBoardBack ? 12 : 10;
   // The blind panel and its doubled stile take 16 x 30mm wood screws (12 + 4),
