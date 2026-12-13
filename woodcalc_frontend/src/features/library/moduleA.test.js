@@ -8,6 +8,7 @@ import { cabinetHeights } from '../kitchen_planner/elevations'
 import { resolvePlacements, visiblePlaced } from './placement'
 import { placedItemLines, proposalItemLines } from './pricing'
 import PlacedItemsBom from './PlacedItemsBom'
+import { cncExport } from '../kitchen_planner/machining/cncExport'
 
 const FIXTURE = JSON.parse(readFileSync(new URL('../../../../woodcalc_backend/library/test_models/module_a_acceptance.json', import.meta.url), 'utf8'))
 const { cabinets, placedModels } = FIXTURE.planner_data
@@ -71,5 +72,15 @@ describe('acceptance (c): priced items in the BOM and proposal', () => {
 describe('customer share view', () => {
   it('hides decor marked hidden', () => {
     expect(visiblePlaced(placedModels, { share: true }).map((p) => p.id)).toEqual(['pm-fridge', 'pm-stool-1', 'pm-stool-2'])
+  })
+})
+
+describe('CNC output', () => {
+  it('is byte-identical with or without placed models', () => {
+    const files = (planner_data) => cncExport({ order_number: 'WO6' }, { room_number: 2, planner_data }).files.map((f) => `${f.name}\n${f.data}`).join('')
+    const { placedModels: _models, ...without } = FIXTURE.planner_data
+    const a = files(FIXTURE.planner_data)
+    expect(a.length).toBeGreaterThan(1000)
+    expect(a).toBe(files(without))
   })
 })
