@@ -67,7 +67,7 @@ function PanelEditor({ unitTitle, panel, panels, overrides, onChange, onClose, r
     if (r.roles.length) {
       overridesRef.current = r.overrides
       onChange(r.overrides)
-      setNotice(t('unitPanels.followDone', { names: r.roles.map((role) => panelLabel(t, panels.find((p) => p.role === role))).join(', ') }))
+      setNotice(t('unitPanels.followDone', { names: (r.roles || []).map((role) => panelLabel(t, panels.find((p) => p.role === role))).join(', ') }))
     }
   }
 
@@ -122,10 +122,11 @@ function PanelEditor({ unitTitle, panel, panels, overrides, onChange, onClose, r
   )
 }
 
-export default function CustomizePanel({ unitTitle, panels, overrides, issues = [], onChange, readOnly = false, presets = [], unit = null, onUnitChange = null }) {
+export default function CustomizePanel({ unitTitle, panels: allPanels = [], overrides, issues = [], onChange, readOnly = false, presets = [], unit = null, onUnitChange = null }) {
   const { t } = useTranslation()
   const [open, setOpen] = useState(false)
   const [role, setRole] = useState(null)
+  const panels = useMemo(() => allPanels.filter((p) => p && typeof p.role === 'string' && p.size), [allPanels])
   const panel = role ? panels.find((p) => p.role === role) : null
   const count = Object.keys(overrides || {}).length
   const runPreset = (id, params) => {
@@ -146,7 +147,7 @@ export default function CustomizePanel({ unitTitle, panels, overrides, issues = 
           {open ? t('unitPanels.hidePanels') : t('unitPanels.customize')}
         </button>
       </div>
-      {issues.map((issue) => (
+      {(issues || []).map((issue) => (
         <div key={`${issue.role}-${issue.code}`} style={{ ...warn, marginTop: 8, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }} data-override-issue={issue.code}>
           <span style={{ flex: 1 }}>{issueText(t, issue, panels)}</span>
           {!readOnly && issue.code === 'missing' && (
