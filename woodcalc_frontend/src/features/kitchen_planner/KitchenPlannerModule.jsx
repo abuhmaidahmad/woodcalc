@@ -10,6 +10,7 @@ import { useRoomLockActions } from '../rooms/useRoomLockActions'
 import LinkProjectModal from '../rooms/LinkProjectModal'
 import GlassOrderModal from './GlassOrderModal'
 import ZonePresetPicker from './ZonePresetPicker'
+import SidebarBoundary from './SidebarBoundary'
 import AccessoryPanel from './AccessoryPanel'
 import DrawingsTab from './DrawingsTab'
 import { acceptsAccessories, accessoriesReplaceShelves, accessoryBomSummary } from './accessories'
@@ -1915,7 +1916,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               bulkIds={bulkIds} onToggleBulk={toggleBulk} />
           </div>
           <div id="onboarding-configurator-cabinets-properties" className="m-split-side" style={{ ...s.rightPanel, width: 280 }}>
-            {bulkCount > 0 ? (
+            <SidebarBoundary resetKey={`${selected}|${bulkCount}`} onClose={() => { clearBulk(); setSelected(null) }}>{() => (bulkCount > 0 ? (
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>
                   <div style={s.propTitle}>{t('kitchenPlannerModule.bulkColorTitle', { count: bulkCount })}</div>
@@ -2524,7 +2525,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               </div>
             ) : (
               <div style={s.emptyProp}><div style={{ fontSize: 28, marginBottom: 8 }}>🗄</div>{t('kitchenPlannerModule.clickCabinetToConfigure')}</div>
-            )}
+            ))}</SidebarBoundary>
           </div>
         </div>
       )}
