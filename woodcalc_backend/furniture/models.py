@@ -44,6 +44,7 @@ class DesignPart(models.Model):
         TREAD = 'tread', 'Tread'
         DOOR = 'door', 'Door'
         DECOR = 'decor', 'Decor'
+        TRIM = 'trim', 'Trim'
 
     tenant = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='design_parts')
     design = models.ForeignKey(CustomDesign, on_delete=models.CASCADE, related_name='parts')
@@ -59,6 +60,7 @@ class DesignPart(models.Model):
     outline = models.JSONField(default=dict, blank=True)
     outline_source = models.JSONField(default=dict, blank=True)
     features = models.JSONField(default=list, blank=True)
+    bend = models.JSONField(default=dict, blank=True)
     edge_banding = models.JSONField(default=dict, blank=True)
     grain_direction = models.CharField(max_length=10, choices=GrainDirection.choices, default=GrainDirection.HEIGHT)
     part_role = models.CharField(max_length=20, choices=Role.choices, default=Role.PANEL)

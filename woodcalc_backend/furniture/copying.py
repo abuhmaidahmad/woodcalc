@@ -2,7 +2,7 @@ from .models import CustomDesign, DesignPart
 
 COPIED_PART_FIELDS = (
     'label', 'group_id', 'material_id', 'thickness', 'width', 'height', 'position', 'rotation', 'mirror',
-    'outline', 'outline_source', 'features', 'edge_banding', 'grain_direction', 'part_role',
+    'outline', 'outline_source', 'features', 'bend', 'edge_banding', 'grain_direction', 'part_role',
     'excluded_from_bom', 'sort_order',
 )
 

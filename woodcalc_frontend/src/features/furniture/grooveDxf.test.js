@@ -43,13 +43,14 @@ describe('acceptance a: 1200 x 2400 sheet, 90 degree V-grooves every 30 mm at 3 
 
   it('keeps the outline and its layers unchanged and adds only the groove layer', () => {
     const plain = parseDxf(pieceOutlineDxf({ ...piece, features: [] }, { mode: 'lines' }))
-    expect(byLayer(dxf, 'OUTLINE').map((e) => e.g)).toEqual(byLayer(plain, 'OUTLINE').map((e) => e.g))
-    expect(dxf.layers).toEqual(['OUTLINE', 'VGROOVE_90_3'])
+    expect(byLayer(dxf, 'OUTLINE_D6_Z18').map((e) => e.g)).toEqual(byLayer(plain, 'OUTLINE_D6_Z18').map((e) => e.g))
+    expect(dxf.layers).toEqual(['OUTLINE_D6_Z18', 'VGROOVE_90_3'])
     expect(dxf.ents).toHaveLength(4 + 39)
   })
 
   it('writes the side table of layer, bit and depth', () => {
-    expect(text).toContain('\n999\nGROOVE TOOLS: layer | profile | bit | depth mm | cut width mm | face | grooves | length mm\n')
+    expect(text).toContain('\n999\nTOOLS: layer | tool | bit | depth mm | cut width mm | face | count | length mm\n')
+    expect(text).toContain('\n999\nOUTLINE_D6_Z18 | cutter 6 mm | - | 18 | 6 | through | 1 | 7200\n')
     expect(text).toContain('\n999\nVGROOVE_90_3 | V 90 deg | V90 | 3 | 6 | front | 39 | 93600\n')
   })
 
@@ -145,7 +146,7 @@ describe('groove layers', () => {
   it('reports invalid grooves as a piece error and leaves them out of the DXF', () => {
     const piece = pieceOf({ features: [vArray({ depth: 18 })] })
     expect(piece.errors).toEqual(['Groove array 1: depth 18 mm must be less than the part thickness 18 mm.'])
-    expect(parseDxf(pieceOutlineDxf(piece)).layers).toEqual(['OUTLINE'])
+    expect(parseDxf(pieceOutlineDxf(piece)).layers).toEqual(['OUTLINE_D6_Z18'])
     expect(grooveToolRows([piece])).toEqual([])
   })
 

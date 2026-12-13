@@ -7,6 +7,8 @@ from .geometry import (
     OutlineError,
     arc_center_from_radius,
     as_point,
+    bbox,
+    dist,
     dot,
     infinite_line_circle,
     inside,
@@ -27,6 +29,9 @@ MAX_GROOVES = 2000
 MAX_BIT_NAME = 60
 MAX_ID = 20
 SAMPLE_AT = 0.37
+CLEAR_STEP = 0.25
+CLEAR_SAMPLES = 40000
+BISECT = 40
 KIND_NAMES = {'groove': 'Groove', 'v_groove': 'V-groove', 'flute_array': 'Groove array'}
 
 
@@ -196,10 +201,92 @@ def build_path(path):
     return segs
 
 
+def segment_distance(seg, p):
+    if seg.kind == 'line':
+        e = sub(seg.p1, seg.p0)
+        den = dot(e, e)
+        t = 0.0 if den <= 0 else min(max(dot(sub(p, seg.p0), e) / den, 0.0), 1.0)
+        return dist(p, (seg.p0[0] + e[0] * t, seg.p0[1] + e[1] * t))
+    if dist(p, seg.c) > 0 and seg.delta_of(p) <= abs(seg.sweep):
+        return abs(dist(p, seg.c) - seg.r)
+    return min(dist(p, seg.p0), dist(p, seg.p1))
+
+
+def sub_segment(seg, a, b):
+    if a <= 0 and b >= seg.length:
+        return seg
+    p0, p1 = seg.point_at(a), seg.point_at(b)
+    if seg.kind == 'line':
+        return Line(p0, p1)
+    return Arc(p0, p1, seg.c, seg.clockwise)
+
+
 class Region:
     def __init__(self, outline):
         self.contour, self.holes = parse_outline(outline)
         self.boundary = self.contour + [s for h in self.holes for s in h]
+        self.hole_boxes = [bbox(h) for h in self.holes]
+
+    def blocked(self, p, clearance):
+        for h, (x0, y0, x1, y1) in zip(self.holes, self.hole_boxes):
+            if p[0] < x0 - clearance or p[0] > x1 + clearance or p[1] < y0 - clearance or p[1] > y1 + clearance:
+                continue
+            if inside(h, p):
+                return True
+            if any(segment_distance(s, p) < clearance for s in h):
+                return True
+        return False
+
+    def kept_intervals(self, seg, clearance):
+        total = seg.length
+        n = min(max(1, math.ceil(total / CLEAR_STEP)), CLEAR_SAMPLES)
+        ts = [total * i / n for i in range(n + 1)]
+        states = [self.blocked(seg.point_at(t), clearance) for t in ts]
+        if not any(states):
+            return [(0.0, total)]
+        edges = []
+        for i in range(n):
+            if states[i] == states[i + 1]:
+                continue
+            lo, hi = ts[i], ts[i + 1]
+            for _ in range(BISECT):
+                mid = (lo + hi) / 2
+                if self.blocked(seg.point_at(mid), clearance) == states[i]:
+                    lo = mid
+                else:
+                    hi = mid
+            edges.append((lo + hi) / 2)
+        out = []
+        start = None if states[0] else 0.0
+        for e in edges:
+            if start is None:
+                start = e
+            else:
+                out.append((start, e))
+                start = None
+        if start is not None:
+            out.append((start, total))
+        return [(a, b) for a, b in out if b - a > TOL]
+
+    def clear_pieces(self, segs, clearance):
+        if not self.holes:
+            return [segs]
+        pieces, current = [], []
+        for seg in segs:
+            total = seg.length
+            reached_end = False
+            for a, b in self.kept_intervals(seg, clearance):
+                if a > TOL and current:
+                    pieces.append(current)
+                    current = []
+                current.append(sub_segment(seg, a, b))
+                reached_end = b >= total - TOL
+            if not reached_end and current:
+                pieces.append(current)
+                current = []
+        if current:
+            pieces.append(current)
+        return pieces
 
     def on_boundary(self, p):
         return any(s.contains(p) for s in self.boundary)
@@ -261,9 +348,8 @@ class Region:
                 if t1 - t0 <= TOL:
                     continue
                 m = seg.point_at(t0 + (t1 - t0) * SAMPLE_AT)
-                if not self.on_boundary(m) and not self.strictly_inside(m):
-                    hole = next((k for k, h in enumerate(self.holes) if inside(h, m)), None)
-                    return m, hole
+                if not self.on_boundary(m) and not inside(self.contour, m):
+                    return m
         return None
 
 
@@ -340,10 +426,11 @@ def array_grooves(region, feature, width, where, index):
     grooves = []
     for s in positions:
         origin = to_point(min(max(s, 0.0), total))
-        pieces = region.clip_line(origin, d)
+        lines = region.clip_line(origin, d)
+        pieces = [p for line in lines for p in region.clear_pieces([line], width / 2)]
         if pieces:
-            grooves.append({'at': dot(origin, n), 'pieces': [[p] for p in pieces]})
-        elif feature['count'] is not None:
+            grooves.append({'at': dot(origin, n), 'pieces': pieces})
+        elif feature['count'] is not None and not lines:
             raise OutlineError('outside', f'{where}: a groove at {fmt(s)} mm does not cross the part.', feature=index)
     if not grooves:
         raise OutlineError('none_fit', f'{where}: no groove fits on the part at this spacing.', feature=index)
@@ -370,13 +457,13 @@ def resolve_feature(region, feature, index, thickness):
         for seg in segs:
             if seg.length < TOL:
                 raise OutlineError('bad_feature', f'{where}: a path segment has zero length.', feature=index)
-        hit = region.path_exit(segs)
-        if hit is not None:
-            p, hole = hit
-            near = f'near ({p[0]:.1f}, {p[1]:.1f})'
-            message = f'{where} crosses hole {hole + 1} {near}.' if hole is not None else f'{where} runs outside the outline {near}.'
-            raise OutlineError('outside', message, feature=index, point=[round(p[0], 1), round(p[1], 1)])
-        grooves = [{'at': None, 'pieces': [segs]}]
+        p = region.path_exit(segs)
+        if p is not None:
+            raise OutlineError('outside', f'{where} runs outside the outline near ({p[0]:.1f}, {p[1]:.1f}).', feature=index, point=[round(p[0], 1), round(p[1], 1)])
+        pieces = region.clear_pieces(segs, width / 2)
+        if not pieces:
+            raise OutlineError('outside', f'{where} lies inside a hole.', feature=index)
+        grooves = [{'at': None, 'pieces': pieces}]
     return {'feature': feature, 'index': index, 'cut_width': width, 'grooves': grooves}
 
 

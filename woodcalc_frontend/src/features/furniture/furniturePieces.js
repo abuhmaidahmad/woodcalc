@@ -10,6 +10,7 @@ export const ROLE_CODES = {
   tread: 'TR',
   door: 'D',
   decor: 'DC',
+  trim: 'TM',
 }
 
 const ROLE_KIND = { door: 'front', drawer_front: 'front', back: 'back' }

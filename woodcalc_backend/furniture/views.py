@@ -1,4 +1,5 @@
 from rest_framework.decorators import action
+from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.viewsets import ModelViewSet
@@ -7,6 +8,7 @@ from tenants.mixins import TenantScopedMixin
 from tenants.permissions import HasActiveCompany
 
 from .features import clean_features, resolve_features, summarize
+from .cladding import CLADDING_KEY
 from .geometry import OutlineError, measure, normalize_outline
 from .models import CustomDesign, DesignPart
 from .permissions import DesignRoomNotLocked
@@ -39,6 +41,11 @@ class DesignPartViewSet(TenantScopedMixin, ModelViewSet):
         if design:
             queryset = queryset.filter(design_id=design)
         return queryset
+
+    def perform_destroy(self, instance):
+        if instance.design.template_key == CLADDING_KEY:
+            raise ValidationError({'design': 'These parts are made by the cladding unit. Edit the cladding unit instead.'})
+        instance.delete()
 
     @action(detail=True, methods=['get'])
     def geometry(self, request, pk=None):

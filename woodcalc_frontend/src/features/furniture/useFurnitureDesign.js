@@ -105,8 +105,8 @@ export function useFurnitureDesign(roomId, { api = designApi, delay = SAVE_DELAY
     return data
   }, [api, track])
 
-  const addDesign = useCallback(async (name) => {
-    const design = await track(() => api.createDesign({ room: Number(roomId) || roomId, name }))
+  const addDesign = useCallback(async (name, extra = {}) => {
+    const design = await track(() => api.createDesign({ room: Number(roomId) || roomId, name, ...extra }))
     setDesigns((ds) => [...ds, { ...design, parts: design.parts || [] }])
     setActiveId(design.id)
     return design
@@ -115,6 +115,17 @@ export function useFurnitureDesign(roomId, { api = designApi, delay = SAVE_DELAY
   const renameDesign = useCallback(async (id, name) => {
     const data = await track(() => api.updateDesign(id, { name }))
     setDesigns((ds) => ds.map((d) => (d.id === id ? { ...d, name: data.name } : d)))
+  }, [api, track])
+
+  const designSeqRef = useRef(new Map())
+  const saveDesign = useCallback(async (id, patch) => {
+    const seq = (designSeqRef.current.get(id) || 0) + 1
+    designSeqRef.current.set(id, seq)
+    const data = await track(() => api.updateDesign(id, patch))
+    if (designSeqRef.current.get(id) === seq) {
+      setDesigns((ds) => ds.map((d) => (d.id === id ? { ...d, ...data, parts: data.parts || [] } : d)))
+    }
+    return data
   }, [api, track])
 
   const deleteDesign = useCallback(async (id) => {
@@ -144,7 +155,7 @@ export function useFurnitureDesign(roomId, { api = designApi, delay = SAVE_DELAY
 
   return {
     designs, active, activeId, setActiveId, loading, loadError, status, reload: load,
-    addDesign, renameDesign, deleteDesign, addPart, updatePart, savePartNow, deletePart, flush,
+    addDesign, renameDesign, saveDesign, deleteDesign, addPart, updatePart, savePartNow, deletePart, flush,
     clearError: () => setStatus((s) => ({ ...s, error: null })),
   }
 }

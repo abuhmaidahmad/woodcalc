@@ -305,33 +305,51 @@ function ManufacturingStandardsCard() {
   )
 }
 
+const FURNITURE_FIELDS = [
+  ['cnc_trim_allowance_mm', 'cnc-trim-allowance', 'cncTrimAllowance', 'cncTrimAllowanceHint', 'mm'],
+  ['cnc_cut_tool_diameter_mm', 'cnc-cut-tool-diameter', 'cncCutToolDiameter', 'cncCutToolDiameterHint', 'mm'],
+  ['cnc_cut_tool_name', 'cnc-cut-tool-name', 'cncCutToolName', 'cncCutToolNameHint', null],
+  ['cladding_min_strip_mm', 'cladding-min-strip', 'claddingMinStrip', 'claddingMinStripHint', 'mm'],
+]
+const FURNITURE_DEFAULTS = { cnc_trim_allowance_mm: 0, cnc_cut_tool_diameter_mm: 6, cnc_cut_tool_name: '', cladding_min_strip_mm: 40 }
+
+function furnitureValues(flags) {
+  const out = { dxf_outline_mode: flags.dxf_outline_mode === 'polyline' ? 'polyline' : 'lines' }
+  FURNITURE_FIELDS.forEach(([key]) => {
+    const v = flags[key]
+    out[key] = String(v == null || v === '' ? FURNITURE_DEFAULTS[key] : v)
+  })
+  return out
+}
+
 function FurnitureSettingsCard() {
   const { t } = useTranslation()
   const readOnly = isReadOnly()
   const [saved, setSaved] = useState(null)
-  const [value, setValue] = useState('0')
-  const [mode, setMode] = useState('lines')
+  const [values, setValues] = useState(() => furnitureValues({}))
   const [saving, setSaving] = useState(false)
   const [message, setMessage] = useState('')
 
   const apply = (flags) => {
-    const v = Number(flags.cnc_trim_allowance_mm) || 0
-    const m = flags.dxf_outline_mode === 'polyline' ? 'polyline' : 'lines'
-    setSaved({ value: String(v), mode: m }); setValue(String(v)); setMode(m)
+    const v = furnitureValues(flags)
+    setSaved(v); setValues(v)
   }
 
   useEffect(() => {
     getCompanySettings()
       .then(apply)
-      .catch(() => { setSaved({ value: '0', mode: 'lines' }) })
+      .catch(() => { setSaved(furnitureValues({})) })
   }, [])
 
-  const unchanged = saved !== null && saved.value === String(value) && saved.mode === mode
+  const unchanged = saved !== null && Object.keys(values).every((k) => saved[k] === values[k])
+  const set = (key, value) => setValues((v) => ({ ...v, [key]: value }))
 
   const save = async () => {
     setSaving(true); setMessage('')
     try {
-      apply(await updateCompanySettings({ cnc_trim_allowance_mm: String(value).replace(',', '.'), dxf_outline_mode: mode }))
+      const body = { dxf_outline_mode: values.dxf_outline_mode }
+      FURNITURE_FIELDS.forEach(([key, , , , unit]) => { body[key] = unit ? String(values[key]).replace(',', '.') : values[key] })
+      apply(await updateCompanySettings(body))
       setMessage(t('settings.standardsSaved'))
     } catch (e) {
       setMessage(`${t('settings.standardsError')}: ${e.message}`)
@@ -344,16 +362,20 @@ function FurnitureSettingsCard() {
     <div style={{ background: '#fff', borderRadius: 12, padding: 24, boxShadow: '0 1px 4px rgba(0,0,0,0.06)', marginTop: 16 }}>
       <h2 style={{ margin: '0 0 4px', fontSize: 16, fontWeight: 700, color: DARK }}>{t('settings.furnitureTitle')}</h2>
       <div style={{ color: '#888', fontSize: 12, marginBottom: 14 }}>{t('settings.furnitureDesc')}</div>
-      <label style={fieldLabel} htmlFor="cnc-trim-allowance">{t('settings.cncTrimAllowance')}</label>
-      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-        <input id="cnc-trim-allowance" type="text" inputMode="decimal" value={value} disabled={readOnly || saved === null}
-          onChange={e => setValue(e.target.value)}
-          style={{ width: 120, padding: '10px 12px', border: '1.5px solid #E0DAD4', borderRadius: 8, fontSize: 16 }} />
-        <span style={{ fontSize: 13, color: '#666' }}>mm</span>
-      </div>
-      <div style={{ color: '#999', fontSize: 11, marginTop: 8 }}>{t('settings.cncTrimAllowanceHint')}</div>
+      {FURNITURE_FIELDS.map(([key, id, label, hint, unit], i) => (
+        <div key={key} style={{ marginTop: i ? 14 : 0 }}>
+          <label style={fieldLabel} htmlFor={id}>{t(`settings.${label}`)}</label>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+            <input id={id} type="text" inputMode={unit ? 'decimal' : 'text'} value={values[key]} disabled={readOnly || saved === null}
+              onChange={e => set(key, e.target.value)}
+              style={{ width: unit ? 120 : 220, maxWidth: '100%', minHeight: 44, boxSizing: 'border-box', padding: '10px 12px', border: '1.5px solid #E0DAD4', borderRadius: 8, fontSize: 16 }} />
+            {unit && <span style={{ fontSize: 13, color: '#666' }}>{unit}</span>}
+          </div>
+          <div style={{ color: '#999', fontSize: 11, marginTop: 8 }}>{t(`settings.${hint}`)}</div>
+        </div>
+      ))}
       <label style={{ ...fieldLabel, marginTop: 14 }} htmlFor="dxf-outline-mode">{t('settings.dxfOutlineMode')}</label>
-      <select id="dxf-outline-mode" value={mode} disabled={readOnly || saved === null} onChange={e => setMode(e.target.value)}
+      <select id="dxf-outline-mode" value={values.dxf_outline_mode} disabled={readOnly || saved === null} onChange={e => set('dxf_outline_mode', e.target.value)}
         style={{ minHeight: 44, maxWidth: '100%', padding: '8px 12px', border: '1.5px solid #E0DAD4', borderRadius: 8, fontSize: 16, background: '#fff' }}>
         <option value="lines">{t('settings.dxfOutlineLines')}</option>
         <option value="polyline">{t('settings.dxfOutlinePolyline')}</option>
@@ -361,7 +383,7 @@ function FurnitureSettingsCard() {
       <div style={{ color: '#999', fontSize: 11, marginTop: 8 }}>{t('settings.dxfOutlineHint')}</div>
       {!readOnly && (
         <button onClick={save} disabled={saving || saved === null || unchanged}
-          style={{ marginTop: 14, padding: '10px 16px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700, opacity: saving || unchanged ? 0.6 : 1 }}>
+          style={{ marginTop: 14, minHeight: 44, padding: '10px 16px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 8, cursor: 'pointer', fontSize: 13, fontWeight: 700, opacity: saving || unchanged ? 0.6 : 1 }}>
           {saving ? t('settings.standardsSaving') : t('settings.standardsSave')}
         </button>
       )}

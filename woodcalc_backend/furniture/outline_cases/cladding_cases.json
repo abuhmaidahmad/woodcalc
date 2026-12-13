@@ -1,0 +1,3940 @@
+[
+  {
+    "name": "acceptance_a_mixed_strips_with_gaps",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2800,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 2400,
+      "height": 2800,
+      "mode": "strips",
+      "layout": {
+        "widths": [
+          120,
+          60,
+          200
+        ]
+      },
+      "gap": {
+        "width": 8,
+        "treatment": "open"
+      },
+      "gap_color": "#1C1917",
+      "trim": {
+        "top": 80,
+        "bottom": 100,
+        "returns": 60
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 2400.0,
+      "height": 2800.0,
+      "material": null,
+      "thickness": null,
+      "mode": "strips",
+      "layout": {
+        "widths": [
+          120.0,
+          60.0,
+          200.0
+        ]
+      },
+      "gap": {
+        "width": 8.0,
+        "treatment": "open"
+      },
+      "vgroove": null,
+      "curve": null,
+      "flutes": null,
+      "trim": {
+        "top": 80.0,
+        "bottom": 100.0,
+        "returns": 60.0
+      },
+      "gap_color": "#1c1917"
+    },
+    "expected": {
+      "geometry": {
+        "chord": 2400.0,
+        "depth": 0.0,
+        "radius": null,
+        "angle": 0.0,
+        "developed": 2400.0,
+        "side": null,
+        "thickness": 18.0,
+        "body_y": 108.0,
+        "body_height": 2604.0
+      },
+      "strips": [
+        {
+          "x": 0.0,
+          "width": 120.0
+        },
+        {
+          "x": 128.0,
+          "width": 60.0
+        },
+        {
+          "x": 196.0,
+          "width": 200.0
+        },
+        {
+          "x": 404.0,
+          "width": 120.0
+        },
+        {
+          "x": 532.0,
+          "width": 60.0
+        },
+        {
+          "x": 600.0,
+          "width": 200.0
+        },
+        {
+          "x": 808.0,
+          "width": 120.0
+        },
+        {
+          "x": 936.0,
+          "width": 60.0
+        },
+        {
+          "x": 1004.0,
+          "width": 200.0
+        },
+        {
+          "x": 1212.0,
+          "width": 120.0
+        },
+        {
+          "x": 1340.0,
+          "width": 60.0
+        },
+        {
+          "x": 1408.0,
+          "width": 200.0
+        },
+        {
+          "x": 1616.0,
+          "width": 120.0
+        },
+        {
+          "x": 1744.0,
+          "width": 60.0
+        },
+        {
+          "x": 1812.0,
+          "width": 200.0
+        },
+        {
+          "x": 2020.0,
+          "width": 120.0
+        },
+        {
+          "x": 2148.0,
+          "width": 60.0
+        },
+        {
+          "x": 2216.0,
+          "width": 184.0
+        }
+      ],
+      "parts": [
+        {
+          "kind": "strip",
+          "label": "Strip 1",
+          "part_role": "decor",
+          "width": 120.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 2",
+          "part_role": "decor",
+          "width": 60.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 128.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 3",
+          "part_role": "decor",
+          "width": 200.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 196.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 4",
+          "part_role": "decor",
+          "width": 120.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 404.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 5",
+          "part_role": "decor",
+          "width": 60.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 532.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 6",
+          "part_role": "decor",
+          "width": 200.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 600.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 7",
+          "part_role": "decor",
+          "width": 120.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 808.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 8",
+          "part_role": "decor",
+          "width": 60.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 936.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 9",
+          "part_role": "decor",
+          "width": 200.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 1004.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 10",
+          "part_role": "decor",
+          "width": 120.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 1212.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 11",
+          "part_role": "decor",
+          "width": 60.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 1340.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 12",
+          "part_role": "decor",
+          "width": 200.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 1408.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 13",
+          "part_role": "decor",
+          "width": 120.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 1616.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 14",
+          "part_role": "decor",
+          "width": 60.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 1744.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 15",
+          "part_role": "decor",
+          "width": 200.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 1812.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 16",
+          "part_role": "decor",
+          "width": 120.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 2020.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 17",
+          "part_role": "decor",
+          "width": 60.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 2148.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 18",
+          "part_role": "decor",
+          "width": 184.0,
+          "height": 2604.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 2216.0,
+            "y": 108.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "bottom_rail",
+          "label": "Bottom rail",
+          "part_role": "trim",
+          "width": 2400.0,
+          "height": 100.0,
+          "thickness": 18.0,
+          "grain_direction": "width",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "top_rail",
+          "label": "Top rail",
+          "part_role": "trim",
+          "width": 2400.0,
+          "height": 80.0,
+          "thickness": 18.0,
+          "grain_direction": "width",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 2720.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "left_return",
+          "label": "Left return",
+          "part_role": "trim",
+          "width": 60.0,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -90.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "right_return",
+          "label": "Right return",
+          "part_role": "trim",
+          "width": 60.0,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 2400.0,
+            "y": 0.0,
+            "z": 60.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 90.0,
+            "z": 0.0
+          },
+          "bend": {}
+        }
+      ],
+      "extras": [
+        {
+          "kind": "backing",
+          "size": {
+            "x": 2400.0,
+            "y": 2604.0,
+            "z": 2.0
+          },
+          "position": {
+            "x": 0.0,
+            "y": 108.0,
+            "z": -2.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        }
+      ],
+      "warnings": [
+        {
+          "code": "remainder",
+          "part": "Strip 18",
+          "message": "Strip 18 is cut down to 184 mm to finish the width."
+        }
+      ],
+      "bom": {
+        "pieces": 18,
+        "area_m2": 5.9,
+        "grooves": [],
+        "trim": [
+          {
+            "label": "Bottom rail",
+            "length_m": 2.4
+          },
+          {
+            "label": "Top rail",
+            "length_m": 2.4
+          },
+          {
+            "label": "Left return",
+            "length_m": 2.8
+          },
+          {
+            "label": "Right return",
+            "length_m": 2.8
+          }
+        ],
+        "trim_m": 10.4,
+        "insert_m": 0.0
+      }
+    }
+  },
+  {
+    "name": "acceptance_b_vgroove_sheet",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          30
+        ]
+      },
+      "vgroove": {
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90"
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 1200.0,
+      "height": 2400.0,
+      "material": null,
+      "thickness": null,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          30.0
+        ]
+      },
+      "gap": {
+        "width": 0.0,
+        "treatment": "vgroove"
+      },
+      "vgroove": {
+        "angle": 90,
+        "depth": 3.0,
+        "bit": "V90"
+      },
+      "curve": null,
+      "flutes": null,
+      "trim": {
+        "top": null,
+        "bottom": null,
+        "returns": null
+      },
+      "gap_color": null
+    },
+    "expected": {
+      "geometry": {
+        "chord": 1200.0,
+        "depth": 0.0,
+        "radius": null,
+        "angle": 0.0,
+        "developed": 1200.0,
+        "side": null,
+        "thickness": 18.0,
+        "body_y": 0.0,
+        "body_height": 2400.0
+      },
+      "strips": [],
+      "parts": [
+        {
+          "kind": "sheet",
+          "label": "Sheet",
+          "part_role": "decor",
+          "width": 1200.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "v1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 3.0,
+              "bit": "V90",
+              "profile": "v",
+              "angle": 90,
+              "spacing": 30.0,
+              "count": 39,
+              "direction": "vertical",
+              "offset": 30.0,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        }
+      ],
+      "extras": [],
+      "warnings": [],
+      "bom": {
+        "pieces": 1,
+        "area_m2": 2.88,
+        "grooves": [
+          {
+            "bit": "V90",
+            "profile": "v",
+            "depth": 3.0,
+            "count": 39,
+            "length_m": 93.6
+          }
+        ],
+        "trim": [],
+        "trim_m": 0.0,
+        "insert_m": 0.0
+      }
+    }
+  },
+  {
+    "name": "acceptance_c_curved_vgroove_sheet",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          30
+        ]
+      },
+      "vgroove": {
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90"
+      },
+      "curve": {
+        "by": "depth",
+        "depth": 600
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 1200.0,
+      "height": 2400.0,
+      "material": null,
+      "thickness": null,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          30.0
+        ]
+      },
+      "gap": {
+        "width": 0.0,
+        "treatment": "vgroove"
+      },
+      "vgroove": {
+        "angle": 90,
+        "depth": 3.0,
+        "bit": "V90"
+      },
+      "curve": {
+        "by": "depth",
+        "depth": 600.0,
+        "side": "convex"
+      },
+      "flutes": null,
+      "trim": {
+        "top": null,
+        "bottom": null,
+        "returns": null
+      },
+      "gap_color": null
+    },
+    "expected": {
+      "geometry": {
+        "chord": 1200.0,
+        "depth": 600.0,
+        "radius": 600.0,
+        "angle": 180.0,
+        "developed": 1884.96,
+        "side": "convex",
+        "thickness": 18.0,
+        "body_y": 0.0,
+        "body_height": 2400.0
+      },
+      "strips": [],
+      "parts": [
+        {
+          "kind": "sheet",
+          "label": "Sheet",
+          "part_role": "decor",
+          "width": 1884.96,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "v1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 3.0,
+              "bit": "V90",
+              "profile": "v",
+              "angle": 90,
+              "spacing": 30.0,
+              "count": 62,
+              "direction": "vertical",
+              "offset": 30.0,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 18.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {
+            "radius": 600.0,
+            "side": "convex"
+          }
+        }
+      ],
+      "extras": [],
+      "warnings": [
+        {
+          "code": "board_limit",
+          "part": "Sheet",
+          "message": "Sheet is 1884.96 x 2400 mm, larger than the board 2440 x 1220 mm."
+        }
+      ],
+      "bom": {
+        "pieces": 1,
+        "area_m2": 4.52,
+        "grooves": [
+          {
+            "bit": "V90",
+            "profile": "v",
+            "depth": 3.0,
+            "count": 62,
+            "length_m": 148.8
+          }
+        ],
+        "trim": [],
+        "trim_m": 0.0,
+        "insert_m": 0.0
+      }
+    }
+  },
+  {
+    "name": "concave_strips_by_count_with_inserts_and_flutes",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2800,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 2400,
+      "height": 2800,
+      "layout": {
+        "count": 12
+      },
+      "gap": {
+        "width": 8,
+        "treatment": "insert"
+      },
+      "curve": {
+        "by": "radius",
+        "radius": 2000,
+        "side": "concave"
+      },
+      "flutes": {
+        "pitch": 30,
+        "width": 12,
+        "depth": 4,
+        "bit": "R6"
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 2400.0,
+      "height": 2800.0,
+      "material": null,
+      "thickness": null,
+      "mode": "strips",
+      "layout": {
+        "count": 12
+      },
+      "gap": {
+        "width": 8.0,
+        "treatment": "insert"
+      },
+      "vgroove": null,
+      "curve": {
+        "by": "radius",
+        "radius": 2000.0,
+        "side": "concave"
+      },
+      "flutes": {
+        "pitch": 30.0,
+        "width": 12.0,
+        "depth": 4.0,
+        "bit": "R6",
+        "start": 0.0,
+        "end": null
+      },
+      "trim": {
+        "top": null,
+        "bottom": null,
+        "returns": null
+      },
+      "gap_color": null
+    },
+    "expected": {
+      "geometry": {
+        "chord": 2400.0,
+        "depth": 400.0,
+        "radius": 2000.0,
+        "angle": 73.74,
+        "developed": 2574.0,
+        "side": "concave",
+        "thickness": 18.0,
+        "body_y": 0.0,
+        "body_height": 2800.0
+      },
+      "strips": [
+        {
+          "x": 0.0,
+          "width": 207.17
+        },
+        {
+          "x": 215.17,
+          "width": 207.17
+        },
+        {
+          "x": 430.33,
+          "width": 207.17
+        },
+        {
+          "x": 645.5,
+          "width": 207.17
+        },
+        {
+          "x": 860.67,
+          "width": 207.17
+        },
+        {
+          "x": 1075.83,
+          "width": 207.17
+        },
+        {
+          "x": 1291.0,
+          "width": 207.17
+        },
+        {
+          "x": 1506.17,
+          "width": 207.17
+        },
+        {
+          "x": 1721.33,
+          "width": 207.17
+        },
+        {
+          "x": 1936.5,
+          "width": 207.17
+        },
+        {
+          "x": 2151.67,
+          "width": 207.17
+        },
+        {
+          "x": 2366.83,
+          "width": 207.17
+        }
+      ],
+      "parts": [
+        {
+          "kind": "strip",
+          "label": "Strip 1",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 7,
+              "direction": "vertical",
+              "offset": 15.0,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": -11.57,
+            "y": 0.0,
+            "z": 0.86
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 33.9,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 2",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 7,
+              "direction": "vertical",
+              "offset": 9.833333333333343,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 169.07,
+            "y": 0.0,
+            "z": -119.88
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 27.74,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 3",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 6,
+              "direction": "vertical",
+              "offset": 34.666666666666686,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 361.64,
+            "y": 0.0,
+            "z": -220.53
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 21.57,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 4",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 6,
+              "direction": "vertical",
+              "offset": 29.5,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 563.9,
+            "y": 0.0,
+            "z": -299.92
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 15.41,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 5",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 6,
+              "direction": "vertical",
+              "offset": 24.33333333333337,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 773.52,
+            "y": 0.0,
+            "z": -357.14
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 9.25,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 6",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 7,
+              "direction": "vertical",
+              "offset": 19.166666666666742,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 988.07,
+            "y": 0.0,
+            "z": -391.51
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 3.08,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 7",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 7,
+              "direction": "vertical",
+              "offset": 14.0,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 1205.06,
+            "y": 0.0,
+            "z": -402.65
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -3.08,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 8",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 7,
+              "direction": "vertical",
+              "offset": 8.833333333333485,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 1422.0,
+            "y": 0.0,
+            "z": -390.42
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -9.25,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 9",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 6,
+              "direction": "vertical",
+              "offset": 33.66666666666674,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 1636.38,
+            "y": 0.0,
+            "z": -354.97
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -15.41,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 10",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 6,
+              "direction": "vertical",
+              "offset": 28.5,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 1845.7,
+            "y": 0.0,
+            "z": -296.71
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -21.57,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 11",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 6,
+              "direction": "vertical",
+              "offset": 23.333333333333485,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 2047.56,
+            "y": 0.0,
+            "z": -216.31
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -27.74,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 12",
+          "part_role": "decor",
+          "width": 207.17,
+          "height": 2800.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "R6",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 30.0,
+              "count": 7,
+              "direction": "vertical",
+              "offset": 18.16666666666697,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 2239.62,
+            "y": 0.0,
+            "z": -114.7
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -33.9,
+            "z": 0.0
+          },
+          "bend": {}
+        }
+      ],
+      "extras": [
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 163.67,
+            "y": 0.0,
+            "z": -113.25
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 30.82,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 355.34,
+            "y": 0.0,
+            "z": -214.53
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 24.66,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 556.78,
+            "y": 0.0,
+            "z": -294.64
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 18.49,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 765.65,
+            "y": 0.0,
+            "z": -352.66
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 12.33,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 979.55,
+            "y": 0.0,
+            "z": -387.91
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 6.16,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 1196.0,
+            "y": 0.0,
+            "z": -400.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 1412.49,
+            "y": 0.0,
+            "z": -388.77
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -6.16,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 1626.53,
+            "y": 0.0,
+            "z": -354.37
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -12.33,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 1835.63,
+            "y": 0.0,
+            "z": -297.18
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -18.49,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 2037.38,
+            "y": 0.0,
+            "z": -217.86
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -24.66,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "insert",
+          "size": {
+            "x": 8.0,
+            "y": 2800.0,
+            "z": 16.0
+          },
+          "position": {
+            "x": 2229.46,
+            "y": 0.0,
+            "z": -117.35
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -30.82,
+            "z": 0.0
+          },
+          "bend": {}
+        }
+      ],
+      "warnings": [],
+      "bom": {
+        "pieces": 12,
+        "area_m2": 6.96,
+        "grooves": [
+          {
+            "bit": "R6",
+            "profile": "round",
+            "depth": 4.0,
+            "count": 78,
+            "length_m": 218.4
+          }
+        ],
+        "trim": [],
+        "trim_m": 0.0,
+        "insert_m": 30.8
+      }
+    }
+  },
+  {
+    "name": "sheet_by_count_with_flute_band",
+    "material": {
+      "board_thickness": 16,
+      "board_width": 2800,
+      "board_height": 2070,
+      "has_grain": false
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1800,
+      "height": 2400,
+      "mode": "sheet",
+      "layout": {
+        "count": 12
+      },
+      "vgroove": {
+        "angle": 120,
+        "depth": 2
+      },
+      "flutes": {
+        "pitch": 25,
+        "width": 12,
+        "depth": 4,
+        "start": 600,
+        "end": 1200
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 1800.0,
+      "height": 2400.0,
+      "material": null,
+      "thickness": null,
+      "mode": "sheet",
+      "layout": {
+        "count": 12
+      },
+      "gap": {
+        "width": 0.0,
+        "treatment": "vgroove"
+      },
+      "vgroove": {
+        "angle": 120,
+        "depth": 2.0,
+        "bit": ""
+      },
+      "curve": null,
+      "flutes": {
+        "pitch": 25.0,
+        "width": 12.0,
+        "depth": 4.0,
+        "bit": "",
+        "start": 600.0,
+        "end": 1200.0
+      },
+      "trim": {
+        "top": null,
+        "bottom": null,
+        "returns": null
+      },
+      "gap_color": null
+    },
+    "expected": {
+      "geometry": {
+        "chord": 1800.0,
+        "depth": 0.0,
+        "radius": null,
+        "angle": 0.0,
+        "developed": 1800.0,
+        "side": null,
+        "thickness": 16.0,
+        "body_y": 0.0,
+        "body_height": 2400.0
+      },
+      "strips": [],
+      "parts": [
+        {
+          "kind": "sheet",
+          "label": "Sheet",
+          "part_role": "decor",
+          "width": 1800.0,
+          "height": 2400.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [
+            {
+              "id": "v1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 2.0,
+              "bit": "",
+              "profile": "v",
+              "angle": 120,
+              "spacing": 150.0,
+              "count": 3,
+              "direction": "vertical",
+              "offset": 150.0,
+              "spacing_along": "straight",
+              "edge": null
+            },
+            {
+              "id": "v2",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 2.0,
+              "bit": "",
+              "profile": "v",
+              "angle": 120,
+              "spacing": 150.0,
+              "count": 3,
+              "direction": "vertical",
+              "offset": 1350.0,
+              "spacing_along": "straight",
+              "edge": null
+            },
+            {
+              "id": "f3",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 4.0,
+              "bit": "",
+              "profile": "round",
+              "width": 12.0,
+              "spacing": 25.0,
+              "count": 24,
+              "direction": "vertical",
+              "offset": 612.5,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        }
+      ],
+      "extras": [],
+      "warnings": [],
+      "bom": {
+        "pieces": 1,
+        "area_m2": 4.32,
+        "grooves": [
+          {
+            "bit": "V120",
+            "profile": "v",
+            "depth": 2.0,
+            "count": 6,
+            "length_m": 14.4
+          },
+          {
+            "bit": "R12",
+            "profile": "round",
+            "depth": 4.0,
+            "count": 24,
+            "length_m": 57.6
+          }
+        ],
+        "trim": [],
+        "trim_m": 0.0,
+        "insert_m": 0.0
+      }
+    }
+  },
+  {
+    "name": "convex_strips_with_rails_and_backing",
+    "material": {
+      "board_thickness": 16,
+      "board_width": 2800,
+      "board_height": 2070,
+      "has_grain": false
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 2000,
+      "height": 2400,
+      "layout": {
+        "widths": [
+          100
+        ]
+      },
+      "gap": {
+        "width": 6
+      },
+      "curve": {
+        "by": "depth",
+        "depth": 300
+      },
+      "gap_color": "#202020",
+      "trim": {
+        "top": 60,
+        "bottom": 60
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 2000.0,
+      "height": 2400.0,
+      "material": null,
+      "thickness": null,
+      "mode": "strips",
+      "layout": {
+        "widths": [
+          100.0
+        ]
+      },
+      "gap": {
+        "width": 6.0,
+        "treatment": "open"
+      },
+      "vgroove": null,
+      "curve": {
+        "by": "depth",
+        "depth": 300.0,
+        "side": "convex"
+      },
+      "flutes": null,
+      "trim": {
+        "top": 60.0,
+        "bottom": 60.0,
+        "returns": null
+      },
+      "gap_color": "#202020"
+    },
+    "expected": {
+      "geometry": {
+        "chord": 2000.0,
+        "depth": 300.0,
+        "radius": 1816.67,
+        "angle": 66.8,
+        "developed": 2117.92,
+        "side": "convex",
+        "thickness": 16.0,
+        "body_y": 66.0,
+        "body_height": 2268.0
+      },
+      "strips": [
+        {
+          "x": 0.0,
+          "width": 100.0
+        },
+        {
+          "x": 106.0,
+          "width": 100.0
+        },
+        {
+          "x": 212.0,
+          "width": 100.0
+        },
+        {
+          "x": 318.0,
+          "width": 100.0
+        },
+        {
+          "x": 424.0,
+          "width": 100.0
+        },
+        {
+          "x": 530.0,
+          "width": 100.0
+        },
+        {
+          "x": 636.0,
+          "width": 100.0
+        },
+        {
+          "x": 742.0,
+          "width": 100.0
+        },
+        {
+          "x": 848.0,
+          "width": 100.0
+        },
+        {
+          "x": 954.0,
+          "width": 100.0
+        },
+        {
+          "x": 1060.0,
+          "width": 100.0
+        },
+        {
+          "x": 1166.0,
+          "width": 100.0
+        },
+        {
+          "x": 1272.0,
+          "width": 100.0
+        },
+        {
+          "x": 1378.0,
+          "width": 100.0
+        },
+        {
+          "x": 1484.0,
+          "width": 100.0
+        },
+        {
+          "x": 1590.0,
+          "width": 100.0
+        },
+        {
+          "x": 1696.0,
+          "width": 100.0
+        },
+        {
+          "x": 1802.0,
+          "width": 100.0
+        },
+        {
+          "x": 1908.0,
+          "width": 100.0
+        },
+        {
+          "x": 2014.0,
+          "width": 100.0
+        }
+      ],
+      "parts": [
+        {
+          "kind": "strip",
+          "label": "Strip 1",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 8.07,
+            "y": 66.0,
+            "z": 2.99
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -31.82,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 2",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 97.44,
+            "y": 66.0,
+            "z": 58.27
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -28.48,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 3",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 189.89,
+            "y": 66.0,
+            "z": 108.25
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -25.14,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 4",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 285.09,
+            "y": 66.0,
+            "z": 152.76
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -21.79,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 5",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 382.73,
+            "y": 66.0,
+            "z": 191.63
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -18.45,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 6",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 482.47,
+            "y": 66.0,
+            "z": 224.75
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -15.11,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 7",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 583.97,
+            "y": 66.0,
+            "z": 251.99
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -11.76,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 8",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 686.88,
+            "y": 66.0,
+            "z": 273.27
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -8.42,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 9",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 790.86,
+            "y": 66.0,
+            "z": 288.51
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -5.08,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 10",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 895.56,
+            "y": 66.0,
+            "z": 297.66
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -1.73,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 11",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1000.6,
+            "y": 66.0,
+            "z": 300.69
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 1.61,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 12",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1105.65,
+            "y": 66.0,
+            "z": 297.59
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 4.95,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 13",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1210.34,
+            "y": 66.0,
+            "z": 288.37
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 8.3,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 14",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1314.31,
+            "y": 66.0,
+            "z": 273.06
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 11.64,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 15",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1417.21,
+            "y": 66.0,
+            "z": 251.71
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 14.98,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 16",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1518.69,
+            "y": 66.0,
+            "z": 224.4
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 18.33,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 17",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1618.41,
+            "y": 66.0,
+            "z": 191.22
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 21.67,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 18",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1716.02,
+            "y": 66.0,
+            "z": 152.28
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 25.01,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 19",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1811.19,
+            "y": 66.0,
+            "z": 107.71
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 28.35,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 20",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 2268.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1903.6,
+            "y": 66.0,
+            "z": 57.67
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 31.7,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "bottom_rail",
+          "label": "Bottom rail",
+          "part_role": "trim",
+          "width": 2117.92,
+          "height": 60.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 16.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {
+            "radius": 1816.6666666666667,
+            "side": "convex"
+          }
+        },
+        {
+          "kind": "top_rail",
+          "label": "Top rail",
+          "part_role": "trim",
+          "width": 2117.92,
+          "height": 60.0,
+          "thickness": 16.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 2340.0,
+            "z": 16.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {
+            "radius": 1816.6666666666667,
+            "side": "convex"
+          }
+        }
+      ],
+      "extras": [
+        {
+          "kind": "backing",
+          "size": {
+            "x": 2099.27,
+            "y": 2268.0,
+            "z": 2.0
+          },
+          "position": {
+            "x": 8.81,
+            "y": 66.0,
+            "z": 2.64
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {
+            "radius": 1800.6666666666667,
+            "side": "convex"
+          }
+        }
+      ],
+      "warnings": [],
+      "bom": {
+        "pieces": 20,
+        "area_m2": 4.54,
+        "grooves": [],
+        "trim": [
+          {
+            "label": "Bottom rail",
+            "length_m": 2.12
+          },
+          {
+            "label": "Top rail",
+            "length_m": 2.12
+          }
+        ],
+        "trim_m": 4.24,
+        "insert_m": 0.0
+      }
+    }
+  },
+  {
+    "name": "convex_sheet_by_radius_with_rails",
+    "material": {
+      "board_thickness": 16,
+      "board_width": 2800,
+      "board_height": 2070,
+      "has_grain": false
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1600,
+      "height": 2600,
+      "mode": "sheet",
+      "thickness": 12,
+      "layout": {
+        "widths": [
+          40,
+          80
+        ]
+      },
+      "curve": {
+        "by": "radius",
+        "radius": 1500
+      },
+      "vgroove": {
+        "angle": 60,
+        "depth": 3,
+        "bit": "V60"
+      },
+      "trim": {
+        "top": 100,
+        "bottom": 100,
+        "returns": 40
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 1600.0,
+      "height": 2600.0,
+      "material": null,
+      "thickness": 12.0,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          40.0,
+          80.0
+        ]
+      },
+      "gap": {
+        "width": 0.0,
+        "treatment": "vgroove"
+      },
+      "vgroove": {
+        "angle": 60,
+        "depth": 3.0,
+        "bit": "V60"
+      },
+      "curve": {
+        "by": "radius",
+        "radius": 1500.0,
+        "side": "convex"
+      },
+      "flutes": null,
+      "trim": {
+        "top": 100.0,
+        "bottom": 100.0,
+        "returns": 40.0
+      },
+      "gap_color": null
+    },
+    "expected": {
+      "geometry": {
+        "chord": 1600.0,
+        "depth": 231.14,
+        "radius": 1500.0,
+        "angle": 64.46,
+        "developed": 1687.61,
+        "side": "convex",
+        "thickness": 12.0,
+        "body_y": 100.0,
+        "body_height": 2400.0
+      },
+      "strips": [],
+      "parts": [
+        {
+          "kind": "sheet",
+          "label": "Sheet",
+          "part_role": "decor",
+          "width": 1687.61,
+          "height": 2400.0,
+          "thickness": 12.0,
+          "grain_direction": "none",
+          "features": [
+            {
+              "id": "v1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 3.0,
+              "bit": "V60",
+              "profile": "v",
+              "angle": 60,
+              "spacing": 120.0,
+              "count": 14,
+              "direction": "vertical",
+              "offset": 40.0,
+              "spacing_along": "straight",
+              "edge": null
+            },
+            {
+              "id": "v2",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 3.0,
+              "bit": "V60",
+              "profile": "v",
+              "angle": 60,
+              "spacing": 120.0,
+              "count": 14,
+              "direction": "vertical",
+              "offset": 120.0,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 0.0,
+            "y": 100.0,
+            "z": 12.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {
+            "radius": 1500.0,
+            "side": "convex"
+          }
+        },
+        {
+          "kind": "bottom_rail",
+          "label": "Bottom rail",
+          "part_role": "trim",
+          "width": 1687.61,
+          "height": 100.0,
+          "thickness": 12.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 12.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {
+            "radius": 1500.0,
+            "side": "convex"
+          }
+        },
+        {
+          "kind": "top_rail",
+          "label": "Top rail",
+          "part_role": "trim",
+          "width": 1687.61,
+          "height": 100.0,
+          "thickness": 12.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 2500.0,
+            "z": 12.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {
+            "radius": 1500.0,
+            "side": "convex"
+          }
+        },
+        {
+          "kind": "left_return",
+          "label": "Left return",
+          "part_role": "trim",
+          "width": 40.0,
+          "height": 2600.0,
+          "thickness": 12.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": -90.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "right_return",
+          "label": "Right return",
+          "part_role": "trim",
+          "width": 40.0,
+          "height": 2600.0,
+          "thickness": 12.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 1600.0,
+            "y": 0.0,
+            "z": 40.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 90.0,
+            "z": 0.0
+          },
+          "bend": {}
+        }
+      ],
+      "extras": [],
+      "warnings": [],
+      "bom": {
+        "pieces": 1,
+        "area_m2": 4.05,
+        "grooves": [
+          {
+            "bit": "V60",
+            "profile": "v",
+            "depth": 3.0,
+            "count": 28,
+            "length_m": 67.2
+          }
+        ],
+        "trim": [
+          {
+            "label": "Bottom rail",
+            "length_m": 1.69
+          },
+          {
+            "label": "Top rail",
+            "length_m": 1.69
+          },
+          {
+            "label": "Left return",
+            "length_m": 2.6
+          },
+          {
+            "label": "Right return",
+            "length_m": 2.6
+          }
+        ],
+        "trim_m": 8.58,
+        "insert_m": 0.0
+      }
+    }
+  },
+  {
+    "name": "narrow_strips_warn",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2800,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 50,
+    "input": {
+      "width": 900,
+      "height": 2400,
+      "layout": {
+        "widths": [
+          30,
+          150
+        ]
+      },
+      "gap": {
+        "width": 5,
+        "treatment": "open"
+      },
+      "flutes": {
+        "pitch": 45,
+        "width": 40,
+        "depth": 3
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 900.0,
+      "height": 2400.0,
+      "material": null,
+      "thickness": null,
+      "mode": "strips",
+      "layout": {
+        "widths": [
+          30.0,
+          150.0
+        ]
+      },
+      "gap": {
+        "width": 5.0,
+        "treatment": "open"
+      },
+      "vgroove": null,
+      "curve": null,
+      "flutes": {
+        "pitch": 45.0,
+        "width": 40.0,
+        "depth": 3.0,
+        "bit": "",
+        "start": 0.0,
+        "end": null
+      },
+      "trim": {
+        "top": null,
+        "bottom": null,
+        "returns": null
+      },
+      "gap_color": null
+    },
+    "expected": {
+      "geometry": {
+        "chord": 900.0,
+        "depth": 0.0,
+        "radius": null,
+        "angle": 0.0,
+        "developed": 900.0,
+        "side": null,
+        "thickness": 18.0,
+        "body_y": 0.0,
+        "body_height": 2400.0
+      },
+      "strips": [
+        {
+          "x": 0.0,
+          "width": 30.0
+        },
+        {
+          "x": 35.0,
+          "width": 150.0
+        },
+        {
+          "x": 190.0,
+          "width": 30.0
+        },
+        {
+          "x": 225.0,
+          "width": 150.0
+        },
+        {
+          "x": 380.0,
+          "width": 30.0
+        },
+        {
+          "x": 415.0,
+          "width": 150.0
+        },
+        {
+          "x": 570.0,
+          "width": 30.0
+        },
+        {
+          "x": 605.0,
+          "width": 150.0
+        },
+        {
+          "x": 760.0,
+          "width": 30.0
+        },
+        {
+          "x": 795.0,
+          "width": 105.0
+        }
+      ],
+      "parts": [
+        {
+          "kind": "strip",
+          "label": "Strip 1",
+          "part_role": "decor",
+          "width": 30.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 2",
+          "part_role": "decor",
+          "width": 150.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 3.0,
+              "bit": "",
+              "profile": "round",
+              "width": 40.0,
+              "spacing": 45.0,
+              "count": 3,
+              "direction": "vertical",
+              "offset": 32.5,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 35.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 3",
+          "part_role": "decor",
+          "width": 30.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 190.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 4",
+          "part_role": "decor",
+          "width": 150.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 3.0,
+              "bit": "",
+              "profile": "round",
+              "width": 40.0,
+              "spacing": 45.0,
+              "count": 3,
+              "direction": "vertical",
+              "offset": 22.5,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 225.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 5",
+          "part_role": "decor",
+          "width": 30.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 380.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 6",
+          "part_role": "decor",
+          "width": 150.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 3.0,
+              "bit": "",
+              "profile": "round",
+              "width": 40.0,
+              "spacing": 45.0,
+              "count": 2,
+              "direction": "vertical",
+              "offset": 57.5,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 415.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 7",
+          "part_role": "decor",
+          "width": 30.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 570.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 8",
+          "part_role": "decor",
+          "width": 150.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 3.0,
+              "bit": "",
+              "profile": "round",
+              "width": 40.0,
+              "spacing": 45.0,
+              "count": 2,
+              "direction": "vertical",
+              "offset": 47.5,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 605.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 9",
+          "part_role": "decor",
+          "width": 30.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [],
+          "position": {
+            "x": 760.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 10",
+          "part_role": "decor",
+          "width": 105.0,
+          "height": 2400.0,
+          "thickness": 18.0,
+          "grain_direction": "height",
+          "features": [
+            {
+              "id": "f1",
+              "type": "flute_array",
+              "face": "front",
+              "depth": 3.0,
+              "bit": "",
+              "profile": "round",
+              "width": 40.0,
+              "spacing": 45.0,
+              "count": 2,
+              "direction": "vertical",
+              "offset": 37.5,
+              "spacing_along": "straight",
+              "edge": null
+            }
+          ],
+          "position": {
+            "x": 795.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        }
+      ],
+      "extras": [],
+      "warnings": [
+        {
+          "code": "narrow_strip",
+          "part": "Strip 1",
+          "message": "Strip 1 is 30 mm wide, under the 50 mm minimum strip."
+        },
+        {
+          "code": "narrower_than_bit",
+          "part": "Strip 1",
+          "message": "Strip 1 is 30 mm wide, narrower than the 40 mm flute bit."
+        },
+        {
+          "code": "narrow_strip",
+          "part": "Strip 3",
+          "message": "Strip 3 is 30 mm wide, under the 50 mm minimum strip."
+        },
+        {
+          "code": "narrower_than_bit",
+          "part": "Strip 3",
+          "message": "Strip 3 is 30 mm wide, narrower than the 40 mm flute bit."
+        },
+        {
+          "code": "narrow_strip",
+          "part": "Strip 5",
+          "message": "Strip 5 is 30 mm wide, under the 50 mm minimum strip."
+        },
+        {
+          "code": "narrower_than_bit",
+          "part": "Strip 5",
+          "message": "Strip 5 is 30 mm wide, narrower than the 40 mm flute bit."
+        },
+        {
+          "code": "narrow_strip",
+          "part": "Strip 7",
+          "message": "Strip 7 is 30 mm wide, under the 50 mm minimum strip."
+        },
+        {
+          "code": "narrower_than_bit",
+          "part": "Strip 7",
+          "message": "Strip 7 is 30 mm wide, narrower than the 40 mm flute bit."
+        },
+        {
+          "code": "narrow_strip",
+          "part": "Strip 9",
+          "message": "Strip 9 is 30 mm wide, under the 50 mm minimum strip."
+        },
+        {
+          "code": "narrower_than_bit",
+          "part": "Strip 9",
+          "message": "Strip 9 is 30 mm wide, narrower than the 40 mm flute bit."
+        },
+        {
+          "code": "remainder",
+          "part": "Strip 10",
+          "message": "Strip 10 is cut down to 105 mm to finish the width."
+        }
+      ],
+      "bom": {
+        "pieces": 10,
+        "area_m2": 2.05,
+        "grooves": [
+          {
+            "bit": "R40",
+            "profile": "round",
+            "depth": 3.0,
+            "count": 12,
+            "length_m": 28.8
+          }
+        ],
+        "trim": [],
+        "trim_m": 0.0,
+        "insert_m": 0.0
+      }
+    }
+  },
+  {
+    "name": "no_material_uses_thickness",
+    "material": null,
+    "min_strip": 40,
+    "input": {
+      "width": 600,
+      "height": 1000,
+      "thickness": 20,
+      "layout": {
+        "widths": [
+          100
+        ]
+      },
+      "gap": {
+        "width": 0
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 600.0,
+      "height": 1000.0,
+      "material": null,
+      "thickness": 20.0,
+      "mode": "strips",
+      "layout": {
+        "widths": [
+          100.0
+        ]
+      },
+      "gap": {
+        "width": 0.0,
+        "treatment": "open"
+      },
+      "vgroove": null,
+      "curve": null,
+      "flutes": null,
+      "trim": {
+        "top": null,
+        "bottom": null,
+        "returns": null
+      },
+      "gap_color": null
+    },
+    "expected": {
+      "geometry": {
+        "chord": 600.0,
+        "depth": 0.0,
+        "radius": null,
+        "angle": 0.0,
+        "developed": 600.0,
+        "side": null,
+        "thickness": 20.0,
+        "body_y": 0.0,
+        "body_height": 1000.0
+      },
+      "strips": [
+        {
+          "x": 0.0,
+          "width": 100.0
+        },
+        {
+          "x": 100.0,
+          "width": 100.0
+        },
+        {
+          "x": 200.0,
+          "width": 100.0
+        },
+        {
+          "x": 300.0,
+          "width": 100.0
+        },
+        {
+          "x": 400.0,
+          "width": 100.0
+        },
+        {
+          "x": 500.0,
+          "width": 100.0
+        }
+      ],
+      "parts": [
+        {
+          "kind": "strip",
+          "label": "Strip 1",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 1000.0,
+          "thickness": 20.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 2",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 1000.0,
+          "thickness": 20.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 100.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 3",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 1000.0,
+          "thickness": 20.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 200.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 4",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 1000.0,
+          "thickness": 20.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 300.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 5",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 1000.0,
+          "thickness": 20.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 400.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        },
+        {
+          "kind": "strip",
+          "label": "Strip 6",
+          "part_role": "decor",
+          "width": 100.0,
+          "height": 1000.0,
+          "thickness": 20.0,
+          "grain_direction": "none",
+          "features": [],
+          "position": {
+            "x": 500.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "rotation": {
+            "x": 0.0,
+            "y": 0.0,
+            "z": 0.0
+          },
+          "bend": {}
+        }
+      ],
+      "extras": [],
+      "warnings": [],
+      "bom": {
+        "pieces": 6,
+        "area_m2": 0.6,
+        "grooves": [],
+        "trim": [],
+        "trim_m": 0.0,
+        "insert_m": 0.0
+      }
+    }
+  },
+  {
+    "name": "error_depth_over_half_width",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          30
+        ]
+      },
+      "vgroove": {
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90"
+      },
+      "curve": {
+        "by": "depth",
+        "depth": 700
+      }
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Curve: the arc depth can be at most half the width (600 mm).",
+      "field": "curve"
+    }
+  },
+  {
+    "name": "error_radius_under_half_width",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          30
+        ]
+      },
+      "vgroove": {
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90"
+      },
+      "curve": {
+        "by": "radius",
+        "radius": 500
+      }
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Curve: the radius must be at least half the width (600 mm).",
+      "field": "curve"
+    }
+  },
+  {
+    "name": "error_sheet_with_open_gaps",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          30
+        ]
+      },
+      "vgroove": {
+        "angle": 90,
+        "depth": 3,
+        "bit": "V90"
+      },
+      "gap": {
+        "width": 8,
+        "treatment": "open"
+      }
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Gap: one sheet shows its strips with V-grooves. Choose separate strips for open gaps or inserts.",
+      "field": "gap"
+    }
+  },
+  {
+    "name": "error_strips_with_vgrooves",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "layout": {
+        "widths": [
+          100
+        ]
+      },
+      "gap": {
+        "width": 8,
+        "treatment": "vgroove"
+      }
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Gap: V-grooves need the one-sheet build mode.",
+      "field": "gap"
+    }
+  },
+  {
+    "name": "error_vgroove_too_deep",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          30
+        ]
+      },
+      "vgroove": {
+        "angle": 90,
+        "depth": 18
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 1200.0,
+      "height": 2400.0,
+      "material": null,
+      "thickness": null,
+      "mode": "sheet",
+      "layout": {
+        "widths": [
+          30.0
+        ]
+      },
+      "gap": {
+        "width": 0.0,
+        "treatment": "vgroove"
+      },
+      "vgroove": {
+        "angle": 90,
+        "depth": 18.0,
+        "bit": ""
+      },
+      "curve": null,
+      "flutes": null,
+      "trim": {
+        "top": null,
+        "bottom": null,
+        "returns": null
+      },
+      "gap_color": null
+    },
+    "error": {
+      "code": "too_deep",
+      "message": "Sheet: Groove array 1: depth 18 mm must be less than the part thickness 18 mm.",
+      "field": "grooves"
+    }
+  },
+  {
+    "name": "error_rails_leave_no_height",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 300,
+      "layout": {
+        "widths": [
+          100
+        ]
+      },
+      "gap": {
+        "width": 8
+      },
+      "trim": {
+        "top": 150,
+        "bottom": 150
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 1200.0,
+      "height": 300.0,
+      "material": null,
+      "thickness": null,
+      "mode": "strips",
+      "layout": {
+        "widths": [
+          100.0
+        ]
+      },
+      "gap": {
+        "width": 8.0,
+        "treatment": "open"
+      },
+      "vgroove": null,
+      "curve": null,
+      "flutes": null,
+      "trim": {
+        "top": 150.0,
+        "bottom": 150.0,
+        "returns": null
+      },
+      "gap_color": null
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Trim: the rails leave no height for the cladding.",
+      "field": "trim"
+    }
+  },
+  {
+    "name": "error_too_many_strips",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 12000,
+      "height": 2400,
+      "layout": {
+        "count": 301
+      }
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Layout: count must be a whole number from 1 to 300.",
+      "field": "layout"
+    }
+  },
+  {
+    "name": "error_flute_wider_than_pitch",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "layout": {
+        "widths": [
+          100
+        ]
+      },
+      "flutes": {
+        "pitch": 10,
+        "width": 12,
+        "depth": 3
+      }
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Fluted band: the flute width cannot be more than the pitch.",
+      "field": "flutes"
+    }
+  },
+  {
+    "name": "error_bad_gap_colour",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "layout": {
+        "widths": [
+          100
+        ]
+      },
+      "gap_color": "black"
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Gap colour must be a colour like #1c1917.",
+      "field": "gap_color"
+    }
+  },
+  {
+    "name": "error_no_thickness",
+    "material": null,
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "layout": {
+        "widths": [
+          100
+        ]
+      }
+    },
+    "spec": {
+      "version": 1,
+      "width": 1200.0,
+      "height": 2400.0,
+      "material": null,
+      "thickness": null,
+      "mode": "strips",
+      "layout": {
+        "widths": [
+          100.0
+        ]
+      },
+      "gap": {
+        "width": 0.0,
+        "treatment": "open"
+      },
+      "vgroove": null,
+      "curve": null,
+      "flutes": null,
+      "trim": {
+        "top": null,
+        "bottom": null,
+        "returns": null
+      },
+      "gap_color": null
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Cladding: enter a thickness, or pick a material with a board thickness.",
+      "field": "thickness"
+    }
+  },
+  {
+    "name": "error_empty_layout",
+    "material": {
+      "board_thickness": 18,
+      "board_width": 2440,
+      "board_height": 1220,
+      "has_grain": true
+    },
+    "min_strip": 40,
+    "input": {
+      "width": 1200,
+      "height": 2400,
+      "layout": {
+        "widths": []
+      }
+    },
+    "error": {
+      "code": "bad_value",
+      "message": "Layout: enter at least one strip width, or a count.",
+      "field": "layout"
+    }
+  }
+]

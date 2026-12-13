@@ -41,9 +41,9 @@ describe('outline DXF, lines and arcs', () => {
   const dxf = parseDxf(pieceOutlineDxf(headPiece(), { mode: 'lines' }))
 
   it('puts the contour on OUTLINE and the slots on HOLES as true ARC entities', () => {
-    expect(dxf.layers).toEqual(['OUTLINE', 'HOLES'])
-    const outline = dxf.ents.filter((e) => e.layer === 'OUTLINE')
-    const holes = dxf.ents.filter((e) => e.layer === 'HOLES')
+    expect(dxf.layers).toEqual(['OUTLINE_D6_Z18', 'HOLES_D6_Z18'])
+    const outline = dxf.ents.filter((e) => e.layer === 'OUTLINE_D6_Z18')
+    const holes = dxf.ents.filter((e) => e.layer === 'HOLES_D6_Z18')
     const { contour, holes: holeLoops } = parseOutline(headOutline)
     expect(outline.map((e) => e.type)).toEqual(contour.map((s) => (s.kind === 'arc' ? 'ARC' : 'LINE')))
     expect(outline.filter((e) => e.type === 'ARC')).toHaveLength(5)
@@ -68,7 +68,7 @@ describe('outline DXF, lines and arcs', () => {
   })
 
   it('keeps the large concave arc along the top', () => {
-    const top = dxf.ents.filter((e) => e.type === 'ARC' && e.layer === 'OUTLINE').sort((a, b) => b.val(40) - a.val(40))[0]
+    const top = dxf.ents.filter((e) => e.type === 'ARC' && e.layer === 'OUTLINE_D6_Z18').sort((a, b) => b.val(40) - a.val(40))[0]
     expect(top.val(40)).toBeCloseTo(1560, 3)
     expect(top.val(20)).toBeGreaterThan(631.2)
   })
@@ -80,7 +80,7 @@ describe('outline DXF, lines and arcs', () => {
 
   it('writes a full circle hole as one CIRCLE', () => {
     const piece = customDesignPieces(null, roomWith([headPart({ width: '400.00', height: '300.00', outline: circleOutline })]))[0]
-    const ents = parseDxf(pieceOutlineDxf(piece)).ents.filter((e) => e.layer === 'HOLES')
+    const ents = parseDxf(pieceOutlineDxf(piece)).ents.filter((e) => e.layer === 'HOLES_D6_Z18')
     expect(ents.map((e) => e.type)).toEqual(['CIRCLE'])
     expect([ents[0].val(10), ents[0].val(20), ents[0].val(40)]).toEqual([200, 150, 17.5])
   })
@@ -91,7 +91,7 @@ describe('outline DXF, one closed polyline', () => {
   const plines = polylines(dxf.ents)
 
   it('writes one closed polyline per loop with bulges for the arcs', () => {
-    expect(plines.map((p) => [p.layer, p.closed])).toEqual([['OUTLINE', 1], ['HOLES', 1], ['HOLES', 1]])
+    expect(plines.map((p) => [p.layer, p.closed])).toEqual([['OUTLINE_D6_Z18', 1], ['HOLES_D6_Z18', 1], ['HOLES_D6_Z18', 1]])
     expect(dxf.ents.filter((e) => e.type === 'SEQEND')).toHaveLength(3)
     expect(dxf.ents.some((e) => e.type === 'LINE' || e.type === 'ARC')).toBe(false)
     const { contour } = parseOutline(headOutline)
@@ -170,7 +170,7 @@ describe('work order CNC export', () => {
     expect(out.files.map((f) => f.name)).toEqual(['WO5-R3-F1-PN1.dxf', 'parts.csv'])
     const dxf = parseDxf(out.files[0].data)
     expect(dxf.ents.filter((e) => e.type === 'ARC')).toHaveLength(9)
-    expect(dxf.ents.filter((e) => e.layer === 'HOLES')).toHaveLength(8)
+    expect(dxf.ents.filter((e) => e.layer === 'HOLES_D6_Z18')).toHaveLength(8)
     expect(out.files[0].data).toContain('WoodCalc part WO5-R3-F1-PN1 ')
   })
 
