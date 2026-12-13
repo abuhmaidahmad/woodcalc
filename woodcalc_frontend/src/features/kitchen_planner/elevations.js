@@ -14,6 +14,7 @@ import {
 } from './formulaEngine';
 import { liftEntry, liftIsBiFold, liftSplit, biFoldHeights, pullOutEntry, pullOutMount } from './accessories';
 import { hasCountertop, countertopOverhang } from './countertopOverhang';
+import { isFloating } from './floating';
 import { legHeightFor } from './heights';
 
 const WALL_REACH_MM = 150;   // back edge this close to a wall's face counts as against it
@@ -172,6 +173,7 @@ function placeCabinet(cab, right, origin, badges) {
     id: cab.id, badge: badges.get(cab.id), label: cab.label, category: cab.category, subtype: cab.subtype,
     x: r1(x), w: Number(cab.width) || 0, bottom, top, leg,
     countertop: ov ? { left: ov.left, right: ov.right } : null,
+    ...(isFloating(cab) ? { floating: true } : {}),
     ...cabinetFronts(cab),
   };
 }
@@ -263,7 +265,7 @@ export function widthChain(items, bounds = null) {
 // Heights for the vertical chain at the side: floor, toe kick, worktop top,
 // wall unit bottom and top, ceiling (only those present), ascending.
 export function heightLevels(group, countertopThickness = 30) {
-  const floor = group.items.filter(it => it.category !== 'wall' && it.bottom <= 200);
+  const floor = group.items.filter(it => it.category !== 'wall' && (it.bottom <= 200 || it.floating));
   const wall = group.items.filter(it => it.category === 'wall');
   const levels = new Set([0, group.ceiling]);
   const base = floor.filter(it => it.countertop);
@@ -271,6 +273,7 @@ export function heightLevels(group, countertopThickness = 30) {
     levels.add(Math.max(...base.map(it => it.leg)));
     levels.add(Math.max(...base.map(it => it.top)) + countertopThickness);
   }
+  floor.filter(it => it.floating).forEach(it => levels.add(it.bottom));
   if (wall.length) {
     levels.add(Math.min(...wall.map(it => it.bottom)));
     levels.add(Math.max(...wall.map(it => it.top)));

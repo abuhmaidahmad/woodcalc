@@ -71,6 +71,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { legHeightFor, cabinetBaseHeight } from './heights'
 import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBatch'
 import ShapedPanel3D from '../unitPanels/ShapedPanel3D'
+import { isFloating } from './floating'
 import { ShapedPanelsContext, kitchenOrient, kitchenShapes } from '../unitPanels/shaped3d'
 
 const ALL_CT_MATS = [
@@ -1611,7 +1612,7 @@ function Backsplash3D({ seg, cabinets, countertopMat, countertopThickness, backs
   const cab = cabinets.find(c => c.id === seg.cabinetId)
   if (!cab) return null
 
-  const legHmm = legHeightFor(cab)
+  const legHmm = isFloating(cab) ? Number(cab.elevation) || 0 : legHeightFor(cab)
   const legH = legHmm / 1000
   const H = cab.height / 1000
   const ctThickness = countertopThickness / 1000
@@ -3107,7 +3108,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
     cab.subtype === 'Freestanding Dishwasher' ? 'freestandingDishwasher' :
     cab.subtype === 'Freestanding Hood' ? 'freestandingHood' :
     null
-  const showLegs  = (isBase || isTall) && (cab.elevation || 0) === 0
+  const showLegs  = (isBase || isTall) && (cab.elevation || 0) === 0 && !isFloating(cab)
   const isHoodCab = isHoodCabinet(cab)
   const hoodSpec = isHoodCab ? hoodCabinetSpec(cab) : null
 
@@ -3422,7 +3423,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
           }),
         ]
       })()}
-      {cab.ledStripUnder && isWall && (
+      {cab.ledStripUnder && (isWall || isFloating(cab)) && (
         <LEDStripLight length={Math.max(0.05, W - 0.04)} rotation={[0, Math.PI / 2, 0]}
           position={[0, -0.01, -D / 2 + 0.030]} />
       )}

@@ -81,3 +81,44 @@ describe('the cabinet formula with floating', () => {
     expect(ledStripMetersFor({ ...setFloating(base, true), ledStripUnder: true })).toBe(0.6)
   })
 })
+
+describe('drawings of a floating unit', async () => {
+  const { cabinetHeights, heightLevels } = await import('./elevations')
+
+  it('puts the box at its height with no legs, leaving the gap open', () => {
+    expect(cabinetHeights(setFloating(base, true, 300))).toEqual({ bottom: 300, top: 1020, leg: 0 })
+    expect(cabinetHeights(base)).toEqual({ bottom: 150, top: 870, leg: 150 })
+  })
+
+  it('dimensions the gap and the raised worktop in the height chain', () => {
+    const group = { ceiling: 2700, items: [{ category: 'base', bottom: 300, top: 1020, leg: 0, countertop: { left: 0, right: 0 }, floating: true }] }
+    expect(heightLevels(group, 30)).toEqual([0, 300, 1050, 2700])
+    const standing = { ceiling: 2700, items: [{ category: 'base', bottom: 150, top: 870, leg: 150, countertop: { left: 0, right: 0 } }] }
+    expect(heightLevels(standing, 30)).toEqual([0, 150, 900, 2700])
+  })
+})
+
+describe('the floating switch', async () => {
+  const React = (await import('react')).default
+  const { renderToString } = await import('react-dom/server')
+  const { LanguageProvider } = await import('../../i18n/LanguageContext')
+  const FloatingCard = (await import('./FloatingCard')).default
+  const html = (cab) => renderToString(React.createElement(LanguageProvider, null, React.createElement(FloatingCard, { cab, onChange: () => {} })))
+
+  it('shows only the switch on a standing unit', () => {
+    const out = html(base)
+    expect(out).toContain('data-floating-toggle')
+    expect(out).not.toContain('data-floating-height')
+  })
+
+  it('shows the typed height and the LED option when floating', () => {
+    const out = html(setFloating(base, true, 220))
+    expect(out).toContain('data-floating-height')
+    expect(out).toContain('value="220"')
+    expect(out).toContain('data-floating-led')
+  })
+
+  it('is not offered on a wall unit', () => {
+    expect(html({ ...base, category: 'wall' })).toBe('')
+  })
+})
