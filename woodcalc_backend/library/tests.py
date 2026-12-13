@@ -180,3 +180,33 @@ class LibraryApiTests(LibraryApiTestBase):
 
     def test_auditors_cannot_upload(self):
         self.assertEqual(self.upload(user=self.member(self.company, 'auditor')).status_code, 403)
+
+
+class ShareViewTests(TestCase):
+    def setUp(self):
+        import json
+        import uuid
+        from pathlib import Path
+
+        from crm.models import Client, Project, Room
+
+        self.fixture = json.loads((Path(__file__).parent / 'test_models' / 'module_a_acceptance.json').read_text())
+        company = Company.objects.create(name='A', slug='a')
+        project = Project.objects.create(client=Client.objects.create(tenant=company, name='C'), name='P')
+        self.token = uuid.uuid4()
+        Room.objects.create(project=project, name='Kitchen', share_token=self.token, planner_data=self.fixture['planner_data'])
+        self.plain_token = uuid.uuid4()
+        Room.objects.create(project=project, name='Plain', share_token=self.plain_token, planner_data={'cabinets': [{'id': 'c1'}]})
+
+    def test_customer_view_hides_decor_marked_hidden_and_drops_prices(self):
+        res = self.client.get(f'/api/crm/rooms/shared/{self.token}/')
+        self.assertEqual(res.status_code, 200)
+        items = res.json()['placedModels']
+        self.assertEqual([i['id'] for i in items], ['pm-fridge', 'pm-stool-1', 'pm-stool-2'])
+        self.assertNotIn('unit_price', items[0]['snapshot'])
+        self.assertNotIn('inProposal', items[0])
+        self.assertEqual(items[0]['snapshot']['width_mm'], 600)
+
+    def test_room_without_models_keeps_its_payload(self):
+        res = self.client.get(f'/api/crm/rooms/shared/{self.plain_token}/')
+        self.assertNotIn('placedModels', res.json())

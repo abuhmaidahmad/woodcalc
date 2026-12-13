@@ -2,9 +2,11 @@ import React from 'react'
 import KitchenPlanner3D from '../features/kitchen_planner/KitchenPlanner3D'
 import ErrorBoundary from '../components/ErrorBoundary'
 import { useTranslation } from '../i18n/LanguageContext'
+import { resolvePlacements } from '../features/library/placement'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
+const NO_MODELS = []
 
 // Public, read-only 3D-only view for a shared kitchen link (/view/:token).
 // Deliberately renders KitchenPlanner3D directly instead of the full
@@ -16,6 +18,7 @@ export default function KitchenShareView({ data }) {
 
   const room = data
   const cabinets = room.cabinets || []
+  const placedModels = room.placedModels?.length ? resolvePlacements(room.placedModels, cabinets, room.countertopThickness ?? 30) : NO_MODELS
 
   return (
     <div dir={dir} style={{ height: '100vh', display: 'flex', flexDirection: 'column', fontFamily: "'Inter', sans-serif", background: DARK, overflow: 'hidden' }}>
@@ -40,6 +43,8 @@ export default function KitchenShareView({ data }) {
             backsplashHeight={room.backsplashHeight}
             backsplashThickness={room.backsplashThickness}
             companySlug={room.company_slug}
+            placedModels={placedModels}
+            share
           />
         </ErrorBoundary>
         {!cabinets.length && (
