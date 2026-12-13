@@ -315,7 +315,7 @@ function PerCabinetCutList({ cabinets, calculateCabinet, ACCENT, DARK }) {
 }
 
 // ─── Master Cut List for Workshop ───────────────────────────────────
-function computeMasterCutList(cabinets, calculateCabinet) {
+export function computeMasterCutList(cabinets, calculateCabinet) {
   // Build master grouped list
   const masterMap = {}
   const skirtingByMaterial = {}
@@ -670,7 +670,7 @@ function MasterCutList({ cabinets, calculateCabinet, ACCENT, DARK }) {
 // Edge banding is totalled per band (material name): the carcass material and
 // every front material the cabinets use, so two fronts and one carcass give
 // three amounts.
-function aggregateBOM(cabinets) {
+export function aggregateBOM(cabinets) {
   const totals = { sheet18: 0, hdf8: 0, hinges: 0, legs: 0, confirmats: 0, dowels: 0, backScrews: 0, handles: 0, cabinetHangers: 0, ventGrilles: 0, hangingRailM: 0, hangingBrackets: 0 }
   const edgeByMaterial = {}
   const addEdge = (byMat) => Object.entries(byMat).forEach(([mat, mm]) => { edgeByMaterial[mat] = (edgeByMaterial[mat] || 0) + mm / 1000 })

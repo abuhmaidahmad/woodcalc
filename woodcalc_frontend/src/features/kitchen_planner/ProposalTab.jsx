@@ -11,7 +11,7 @@ const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
 
 // ─── Default price list (JD) ───────────────────────────────────────────────
-const DEFAULT_PRICES = {
+export const DEFAULT_PRICES = {
   sheet18_m2:       12.00,  // 18mm particleboard per m² -- fallback when a piece has no specific catalog material priced
   sheet18_ply_m2:   18.00,  // 18mm plywood per m² -- fallback
   sheet18_mdf_m2:   14.00,  // 18mm MDF per m² -- fallback
