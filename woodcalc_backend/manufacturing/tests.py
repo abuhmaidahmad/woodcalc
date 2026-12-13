@@ -374,6 +374,14 @@ class PackPartsTests(SimpleTestCase):
                (264, 250, 4), (230, 178, 2), (1080, 320, 2), (1055, 300, 4), (1800, 180, 2), (300, 900, 1),
                (1044, 264, 2), (1080, 250, 6), (1050, 250, 2), (1080, 180, 4), (1500, 180, 1), (1300, 180, 1)]
 
+    JOB_145 = [(120, 280, 1), (120, 300, 2), (120, 730, 1), (120, 950, 1), (120, 1050, 1), (120,
+               1218, 1), (120, 1318, 1), (120, 1500, 2), (165, 497, 2), (330, 320, 2), (330, 497,
+               1), (360, 1900, 1), (664, 200, 2), (664, 2364, 1), (690, 50, 1), (690, 100, 1), (690,
+               150, 1), (690, 447, 2), (690, 497, 4), (690, 597, 2), (697, 447, 2), (717, 497, 1),
+               (720, 580, 2), (747, 447, 2), (864, 294, 1), (864, 320, 2), (1007, 447, 2), (1077,
+               497, 4), (1080, 50, 1), (1080, 150, 1), (1080, 320, 1), (1357, 597, 1), (1677, 597,
+               1), (2397, 197, 1), (2400, 35, 1), (2400, 200, 3), (2400, 580, 1), (2400, 750, 1)]
+
     def _parts(self, dims, grain_locked=False):
         from .cutting_service import Part
         return [Part(id=i, width=Decimal(w), height=Decimal(h), grain_locked=grain_locked)
@@ -402,6 +410,15 @@ class PackPartsTests(SimpleTestCase):
         sheets, impossible = pack_parts(parts, Decimal(2800), Decimal(1220), Decimal(4))
         self.assertEqual(impossible, [])
         self.assertEqual(len(sheets), 5)
+        self._assert_valid(sheets, parts, 2800, 1220, 4)
+
+    def test_job_145_leaves_no_board_holding_one_part(self):
+        from .cutting_service import pack_parts
+        parts = self._parts(self.JOB_145)
+        sheets, impossible = pack_parts(parts, Decimal(2800), Decimal(1220), Decimal(4),
+                                        Decimal(10), Decimal(10), Decimal(10), Decimal(10))
+        self.assertEqual(impossible, [])
+        self.assertEqual(len(sheets), 7)
         self._assert_valid(sheets, parts, 2800, 1220, 4)
 
     def test_grain_locked_parts_are_never_turned(self):
