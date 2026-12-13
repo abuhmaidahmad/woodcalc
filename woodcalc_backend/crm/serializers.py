@@ -77,6 +77,14 @@ class RoomSerializer(SourceRoomFieldsMixin, serializers.ModelSerializer):
         from furniture.serializers import BomDesignSerializer
         return BomDesignSerializer(obj.custom_designs.all(), many=True).data
 
+    def validate_planner_data(self, value):
+        from furniture.geometry import OutlineError
+        from furniture.panel_overrides import clean_planner_overrides
+        try:
+            return clean_planner_overrides(value)
+        except OutlineError as e:
+            raise serializers.ValidationError({'message': e.message, **e.as_dict()})
+
 
 class RoomLiteSerializer(SourceRoomFieldsMixin, serializers.ModelSerializer):
     """Room without planner_data — for lists and nesting. The full design JSON

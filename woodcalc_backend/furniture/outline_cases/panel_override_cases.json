@@ -1,0 +1,1915 @@
+[
+ {
+  "name": "rounded_corner_side",
+  "input": {
+   "side-left": {
+    "version": 1,
+    "size": {
+     "width": 581,
+     "height": 720
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": [
+      {
+       "vertex": 1,
+       "type": "round",
+       "size": 150
+      }
+     ]
+    },
+    "features": []
+   }
+  },
+  "expected": {
+   "side-left": {
+    "version": 1,
+    "size": {
+     "width": 581.0,
+     "height": 720.0
+    },
+    "thickness": 18.0,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": [
+      {
+       "vertex": 1,
+       "type": "round",
+       "size": 150
+      }
+     ]
+    },
+    "outline": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        431.0,
+        0.0
+       ]
+      },
+      {
+       "type": "arc",
+       "to": [
+        581.0,
+        150.0
+       ],
+       "center": [
+        431.0,
+        150.0
+       ],
+       "clockwise": false
+      },
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": []
+    },
+    "features": []
+   }
+  }
+ },
+ {
+  "name": "rounded_end_arc",
+  "input": {
+   "side-right": {
+    "version": 1,
+    "size": {
+     "width": 581,
+     "height": 720
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        581,
+        0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        581,
+        420
+       ]
+      },
+      {
+       "type": "arc",
+       "to": [
+        281,
+        720
+       ],
+       "center": [
+        281,
+        420
+       ],
+       "clockwise": false
+      },
+      {
+       "type": "line",
+       "to": [
+        0,
+        720
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0,
+        0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": []
+   }
+  },
+  "expected": {
+   "side-right": {
+    "version": 1,
+    "size": {
+     "width": 581.0,
+     "height": 720.0
+    },
+    "thickness": 18.0,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        420.0
+       ]
+      },
+      {
+       "type": "arc",
+       "to": [
+        281.0,
+        720.0
+       ],
+       "center": [
+        281.0,
+        420.0
+       ],
+       "clockwise": false
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "outline": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        420.0
+       ]
+      },
+      {
+       "type": "arc",
+       "to": [
+        281.0,
+        720.0
+       ],
+       "center": [
+        281.0,
+        420.0
+       ],
+       "clockwise": false
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": []
+    },
+    "features": []
+   }
+  }
+ },
+ {
+  "name": "grooved_drawer_front",
+  "input": {
+   "drawer-front-1": {
+    "version": 1,
+    "size": {
+     "width": 597,
+     "height": 177
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        177.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        177.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": [
+     {
+      "id": "f1",
+      "type": "flute_array",
+      "profile": "v",
+      "angle": 90,
+      "depth": 3,
+      "spacing": 30,
+      "direction": "vertical",
+      "bit": "V90"
+     }
+    ]
+   },
+   "drawer-front-2": {
+    "version": 1,
+    "size": {
+     "width": 597,
+     "height": 357
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        357.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        357.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": [
+     {
+      "id": "f1",
+      "type": "flute_array",
+      "profile": "v",
+      "angle": 90,
+      "depth": 3,
+      "spacing": 30,
+      "direction": "vertical",
+      "bit": "V90"
+     }
+    ]
+   }
+  },
+  "expected": {
+   "drawer-front-1": {
+    "version": 1,
+    "size": {
+     "width": 597.0,
+     "height": 177.0
+    },
+    "thickness": 18.0,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        177.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        177.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "outline": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        177.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        177.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": []
+    },
+    "features": [
+     {
+      "id": "f1",
+      "type": "flute_array",
+      "face": "front",
+      "depth": 3.0,
+      "bit": "V90",
+      "profile": "v",
+      "angle": 90,
+      "spacing": 30.0,
+      "count": null,
+      "direction": "vertical",
+      "offset": null,
+      "spacing_along": "straight",
+      "edge": null
+     }
+    ]
+   },
+   "drawer-front-2": {
+    "version": 1,
+    "size": {
+     "width": 597.0,
+     "height": 357.0
+    },
+    "thickness": 18.0,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        357.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        357.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "outline": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        357.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        357.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": []
+    },
+    "features": [
+     {
+      "id": "f1",
+      "type": "flute_array",
+      "face": "front",
+      "depth": 3.0,
+      "bit": "V90",
+      "profile": "v",
+      "angle": 90,
+      "spacing": 30.0,
+      "count": null,
+      "direction": "vertical",
+      "offset": null,
+      "spacing_along": "straight",
+      "edge": null
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "door_follows_side",
+  "input": {
+   "door-1": {
+    "version": 1,
+    "size": {
+     "width": 597,
+     "height": 717
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": [
+      {
+       "vertex": 2,
+       "type": "round",
+       "size": 150
+      }
+     ]
+    },
+    "features": [],
+    "follows": "side-left"
+   }
+  },
+  "expected": {
+   "door-1": {
+    "version": 1,
+    "size": {
+     "width": 597.0,
+     "height": 717.0
+    },
+    "thickness": 18.0,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": [
+      {
+       "vertex": 2,
+       "type": "round",
+       "size": 150
+      }
+     ]
+    },
+    "outline": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        567.0
+       ]
+      },
+      {
+       "type": "arc",
+       "to": [
+        447.0,
+        717.0
+       ],
+       "center": [
+        447.0,
+        567.0
+       ],
+       "clockwise": false
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": []
+    },
+    "features": [],
+    "follows": "side-left"
+   }
+  }
+ },
+ {
+  "name": "stale_after_resize",
+  "input": {
+   "top": {
+    "version": 1,
+    "size": {
+     "width": 564,
+     "height": 581
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        564.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        564.0,
+        581.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        581.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": [
+      {
+       "vertex": 0,
+       "type": "chamfer",
+       "size": 40
+      }
+     ]
+    },
+    "features": [],
+    "stale": {
+     "width": 364,
+     "height": 581
+    }
+   }
+  },
+  "expected": {
+   "top": {
+    "version": 1,
+    "size": {
+     "width": 564.0,
+     "height": 581.0
+    },
+    "thickness": 18.0,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        564.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        564.0,
+        581.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        581.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": [
+      {
+       "vertex": 0,
+       "type": "chamfer",
+       "size": 40
+      }
+     ]
+    },
+    "outline": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        40.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        564.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        564.0,
+        581.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        581.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        40.0
+       ]
+      }
+     ],
+     "holes": []
+    },
+    "features": [],
+    "stale": {
+     "width": 364.0,
+     "height": 581.0
+    }
+   }
+  }
+ },
+ {
+  "name": "closet_role",
+  "input": {
+   "S1/D1": {
+    "version": 1,
+    "size": {
+     "width": 450,
+     "height": 2100
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        450.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        450.0,
+        2100.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        2100.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": [
+     {
+      "id": "f1",
+      "type": "flute_array",
+      "profile": "v",
+      "angle": 90,
+      "depth": 4,
+      "spacing": 50,
+      "direction": "vertical",
+      "bit": "V90"
+     }
+    ]
+   }
+  },
+  "expected": {
+   "S1/D1": {
+    "version": 1,
+    "size": {
+     "width": 450.0,
+     "height": 2100.0
+    },
+    "thickness": 18.0,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        450.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        450.0,
+        2100.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        2100.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "outline": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        450.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        450.0,
+        2100.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        2100.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": []
+    },
+    "features": [
+     {
+      "id": "f1",
+      "type": "flute_array",
+      "face": "front",
+      "depth": 4.0,
+      "bit": "V90",
+      "profile": "v",
+      "angle": 90,
+      "spacing": 50.0,
+      "count": null,
+      "direction": "vertical",
+      "offset": null,
+      "spacing_along": "straight",
+      "edge": null
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "slot_hole",
+  "input": {
+   "panel": {
+    "version": 1,
+    "size": {
+     "width": 581,
+     "height": 870
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        870.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        870.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [
+      {
+       "type": "slot",
+       "cx": 290.5,
+       "cy": 435,
+       "length": 200,
+       "width": 40,
+       "angle": 90
+      }
+     ],
+     "corner_treatments": []
+    },
+    "features": [
+     {
+      "id": "f1",
+      "type": "flute_array",
+      "profile": "v",
+      "angle": 90,
+      "depth": 3,
+      "spacing": 30,
+      "direction": "vertical",
+      "bit": "V90"
+     }
+    ]
+   }
+  },
+  "expected": {
+   "panel": {
+    "version": 1,
+    "size": {
+     "width": 581.0,
+     "height": 870.0
+    },
+    "thickness": 18.0,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        870.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        870.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [
+      {
+       "type": "slot",
+       "cx": 290.5,
+       "cy": 435.0,
+       "length": 200,
+       "width": 40,
+       "angle": 90
+      }
+     ],
+     "corner_treatments": []
+    },
+    "outline": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        870.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        870.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [
+      [
+       {
+        "type": "arc",
+        "to": [
+         270.5,
+         355.0
+        ],
+        "center": [
+         290.5,
+         355.0
+        ],
+        "clockwise": true
+       },
+       {
+        "type": "line",
+        "to": [
+         270.5,
+         515.0
+        ]
+       },
+       {
+        "type": "arc",
+        "to": [
+         310.5,
+         515.0
+        ],
+        "center": [
+         290.5,
+         515.0
+        ],
+        "clockwise": true
+       },
+       {
+        "type": "line",
+        "to": [
+         310.5,
+         355.0
+        ]
+       }
+      ]
+     ]
+    },
+    "features": [
+     {
+      "id": "f1",
+      "type": "flute_array",
+      "face": "front",
+      "depth": 3.0,
+      "bit": "V90",
+      "profile": "v",
+      "angle": 90,
+      "spacing": 30.0,
+      "count": null,
+      "direction": "vertical",
+      "offset": null,
+      "spacing_along": "straight",
+      "edge": null
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "empty",
+  "input": {},
+  "expected": {}
+ },
+ {
+  "name": "outline_too_small",
+  "input": {
+   "side-left": {
+    "version": 1,
+    "size": {
+     "width": 581,
+     "height": 720
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        500.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        500.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": []
+   }
+  },
+  "error": {
+   "code": "bad_override",
+   "message": "Panel side-left: the outline must keep the full panel size of 581 x 720 mm (it measures 500 x 720 mm from 0, 0).",
+   "role": "side-left",
+   "field": "source"
+  }
+ },
+ {
+  "name": "outline_too_big",
+  "input": {
+   "side-left": {
+    "version": 1,
+    "size": {
+     "width": 581,
+     "height": 720
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        600,
+        0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        600,
+        420
+       ]
+      },
+      {
+       "type": "arc",
+       "to": [
+        300,
+        720
+       ],
+       "center": [
+        300,
+        420
+       ],
+       "clockwise": false
+      },
+      {
+       "type": "line",
+       "to": [
+        0,
+        720
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0,
+        0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": []
+   }
+  },
+  "error": {
+   "code": "bad_override",
+   "message": "Panel side-left: the outline must keep the full panel size of 581 x 720 mm (it measures 600 x 720 mm from 0, 0).",
+   "role": "side-left",
+   "field": "source"
+  }
+ },
+ {
+  "name": "bad_role",
+  "input": {
+   "side left!": {
+    "version": 1,
+    "size": {
+     "width": 581,
+     "height": 720
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        581.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        720.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": []
+   }
+  },
+  "error": {
+   "code": "bad_override",
+   "message": "\"side left!\" is not a panel name.",
+   "role": "side left!"
+  }
+ },
+ {
+  "name": "groove_too_deep",
+  "input": {
+   "door-1": {
+    "version": 1,
+    "size": {
+     "width": 597,
+     "height": 717
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": [
+     {
+      "id": "f1",
+      "type": "flute_array",
+      "profile": "v",
+      "angle": 90,
+      "depth": 20,
+      "spacing": 30,
+      "direction": "vertical",
+      "bit": "V90"
+     }
+    ]
+   }
+  },
+  "error": {
+   "code": "too_deep",
+   "message": "Panel door-1: Groove array 1: depth 20 mm must be less than the part thickness 18 mm.",
+   "role": "door-1",
+   "feature": 0
+  }
+ },
+ {
+  "name": "bad_size",
+  "input": {
+   "door-1": {
+    "version": 1,
+    "size": {
+     "width": 0,
+     "height": 717
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": []
+   }
+  },
+  "error": {
+   "code": "bad_override",
+   "message": "Panel door-1: width must be a number above 0 and at most 6000 mm.",
+   "role": "door-1",
+   "field": "width"
+  }
+ },
+ {
+  "name": "bad_thickness",
+  "input": {
+   "door-1": {
+    "version": 1,
+    "size": {
+     "width": 597,
+     "height": 717
+    },
+    "thickness": true,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": []
+   }
+  },
+  "error": {
+   "code": "bad_override",
+   "message": "Panel door-1: thickness must be a number above 0 and at most 100 mm.",
+   "role": "door-1",
+   "field": "thickness"
+  }
+ },
+ {
+  "name": "missing_source",
+  "input": {
+   "door-1": {
+    "version": 1,
+    "size": {
+     "width": 597,
+     "height": 717
+    },
+    "thickness": 18,
+    "source": null,
+    "features": []
+   }
+  },
+  "error": {
+   "code": "bad_override",
+   "message": "Panel door-1: source must be an outline source.",
+   "role": "door-1",
+   "field": "source"
+  }
+ },
+ {
+  "name": "bad_segment",
+  "input": {
+   "door-1": {
+    "version": 1,
+    "size": {
+     "width": 597,
+     "height": 717
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "curve",
+       "to": [
+        1,
+        1
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0,
+        0
+       ]
+      }
+     ],
+     "holes": []
+    },
+    "features": []
+   }
+  },
+  "error": {
+   "code": "bad_segment",
+   "message": "Panel door-1: Outline segment 1: type must be \"line\" or \"arc\".",
+   "role": "door-1",
+   "segment": 0
+  }
+ },
+ {
+  "name": "bad_version",
+  "input": {
+   "door-1": {
+    "version": 2,
+    "size": {
+     "width": 597,
+     "height": 717
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": []
+   }
+  },
+  "error": {
+   "code": "bad_override",
+   "message": "Panel door-1: unknown version 2.",
+   "role": "door-1",
+   "field": "version"
+  }
+ },
+ {
+  "name": "bad_follows",
+  "input": {
+   "door-1": {
+    "version": 1,
+    "size": {
+     "width": 597,
+     "height": 717
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": []
+    },
+    "features": [],
+    "follows": "x y"
+   }
+  },
+  "error": {
+   "code": "bad_override",
+   "message": "Panel door-1: follows must name another panel.",
+   "role": "door-1",
+   "field": "follows"
+  }
+ },
+ {
+  "name": "not_object",
+  "input": [],
+  "error": {
+   "code": "bad_override",
+   "message": "panelOverrides must be an object keyed by panel."
+  }
+ },
+ {
+  "name": "override_not_object",
+  "input": {
+   "door-1": "round"
+  },
+  "error": {
+   "code": "bad_override",
+   "message": "Panel door-1: the edit must be an object.",
+   "role": "door-1"
+  }
+ },
+ {
+  "name": "bad_corner",
+  "input": {
+   "door-1": {
+    "version": 1,
+    "size": {
+     "width": 597,
+     "height": 717
+    },
+    "thickness": 18,
+    "source": {
+     "version": 1,
+     "contour": [
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        0.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        597.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        717.0
+       ]
+      },
+      {
+       "type": "line",
+       "to": [
+        0.0,
+        0.0
+       ]
+      }
+     ],
+     "holes": [],
+     "corner_treatments": [
+      {
+       "vertex": 9,
+       "type": "round",
+       "size": 10
+      }
+     ]
+    },
+    "features": []
+   }
+  },
+  "error": {
+   "code": "bad_corner",
+   "message": "Panel door-1: Corner treatment vertex must be a whole number from 0 to 3.",
+   "role": "door-1"
+  }
+ }
+]
