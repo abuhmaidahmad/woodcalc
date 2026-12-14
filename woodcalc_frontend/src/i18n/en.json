@@ -1719,6 +1719,9 @@
     "ovenMicroSidesTooNarrow": "Push doors need at least 100 mm each side — reduce the microwave width",
     "ovenMicroSummary": "Oven from {{oven}} mm · microwave opening {{w}} × {{h}} mm · sides {{side}} mm · upper doors {{door}} mm",
     "ovenMicroNoRoom": "No room left for the upper doors — reduce a height",
+    "ovenMicroModel": "Microwave model",
+    "ovenMicroModelGeneric": "Generic",
+    "ovenMicroModelNiche": "Niche set to {{w}} × {{h}} mm for this model",
     "roomTypeWardrobe": "Wardrobe"
   },
   "roomCanvas": {

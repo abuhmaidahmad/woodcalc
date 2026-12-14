@@ -1719,6 +1719,9 @@
     "ovenMicroSidesTooNarrow": "أبواب الضغط تحتاج 100 مم على الأقل لكل جانب — قلل عرض المايكرويف",
     "ovenMicroSummary": "الفرن من {{oven}} مم · فتحة المايكرويف {{w}} × {{h}} مم · الجوانب {{side}} مم · الأبواب العلوية {{door}} مم",
     "ovenMicroNoRoom": "لا يبقى مكان للأبواب العلوية — قلل أحد الارتفاعات",
+    "ovenMicroModel": "موديل المايكرويف",
+    "ovenMicroModelGeneric": "عام",
+    "ovenMicroModelNiche": "تم ضبط الفتحة على {{w}} × {{h}} مم لهذا الموديل",
     "roomTypeWardrobe": "خزانة"
   },
   "roomCanvas": {
