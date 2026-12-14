@@ -4,7 +4,7 @@ import { lShapeLeg } from './lShape'
 import { SINK_KINDS, SINK_FINISHES, resolveSink } from './sinkOptions'
 import { authFetch, withCompanyParam, isReadOnly, getRole } from '../../api/auth'
 import MaterialLibrary from './MaterialLibrary'
-import { calculateCabinet, zonePresetSpec, resolveZonePreset, ledStripMetersFor, setRoomBackPanel, cabinetBadges, setDrawerSystemCatalog, detectCornerJoins, isShelfEligible, getDefaultDoorCount, hasSingleDoorWidth, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, isOpenBox, hasGlassShelves, shelfCountFor, maxShelvesFor, panelFace, glassShelfSpec, getEdgeBanding, panelEdgeBanding, flatPieceEdgeBanding, edgeBandingByMaterialMm, flatPieceEdgeBandingByMaterialMm, getCompanyGlassDoor, glassOrderItems, APPLIANCE_NICHE, nicheDoorHeights, isHoodCabinet, hoodCabinetSpec, isOvenMicroTower, ovenMicroTowerSpec } from './formulaEngine'
+import { calculateCabinet, zonePresetSpec, resolveZonePreset, ledStripMetersFor, setRoomBackPanel, cabinetBadges, setDrawerSystemCatalog, detectCornerJoins, isShelfEligible, getDefaultDoorCount, hasSingleDoorWidth, isCarcassCabinet, cabinetConfig, nonCarcassPieceDims, fillerCleatDims, APPLIANCE_SUBTYPES, isBackPanel, isOpenBox, hasGlassShelves, shelfCountFor, maxShelvesFor, panelFace, glassShelfSpec, getEdgeBanding, panelEdgeBanding, flatPieceEdgeBanding, edgeBandingByMaterialMm, flatPieceEdgeBandingByMaterialMm, getCompanyGlassDoor, glassOrderItems, APPLIANCE_NICHE, nicheDoorHeights, isHoodCabinet, hoodCabinetSpec, isOvenMicroTower, ovenMicroTowerSpec, MICROWAVE_MODELS } from './formulaEngine'
 import { useCompanyStandards, useProductionPricing, useRoomSheetUsage } from '../../api/companySettings'
 import { useRoomLockActions } from '../rooms/useRoomLockActions'
 import LinkProjectModal from '../rooms/LinkProjectModal'
@@ -2263,7 +2263,28 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                   const canDoors = sp.sideW >= 100
                   return (
                     <div style={{ marginBottom: 10 }}>
-                      <div style={s.propLabel}>{t('kitchenPlannerModule.ovenMicroDrawerH')}</div>
+                      <div style={s.propLabel}>{t('kitchenPlannerModule.ovenMicroModel')}</div>
+                      <select value={sp.model || ''} style={s.propInput}
+                        onChange={e => {
+                          const id = e.target.value
+                          updateCab('ovenMicroModel', id || null)
+                          const mdl = MICROWAVE_MODELS[id]
+                          if (mdl) {
+                            updateCab('ovenMicroW', Math.min(mdl.nicheW, Number(selCab.width) - 36))
+                            updateCab('ovenMicroH', mdl.nicheH + 36)
+                          }
+                        }}>
+                        <option value="">{t('kitchenPlannerModule.ovenMicroModelGeneric')}</option>
+                        {Object.entries(MICROWAVE_MODELS).map(([id, mdl]) => (
+                          <option key={id} value={id}>{mdl.label} ({mdl.frontW} × {mdl.frontH})</option>
+                        ))}
+                      </select>
+                      {sp.model && (
+                        <div style={{ fontSize: 11, color: '#888', marginTop: 4 }}>
+                          {t('kitchenPlannerModule.ovenMicroModelNiche', { w: MICROWAVE_MODELS[sp.model].nicheW, h: MICROWAVE_MODELS[sp.model].nicheH })}
+                        </div>
+                      )}
+                      <div style={{ ...s.propLabel, marginTop: 8 }}>{t('kitchenPlannerModule.ovenMicroDrawerH')}</div>
                       <DimInput value={sp.drawerH} onCommit={v => updateCab('ovenMicroDrawerH', v)} style={s.propInput} />
                       <div style={{ ...s.propLabel, marginTop: 8 }}>{t('kitchenPlannerModule.ovenMicroGrillH')}</div>
                       <DimInput value={sp.grillH} onCommit={v => updateCab('ovenMicroGrillH', v)} style={s.propInput} />

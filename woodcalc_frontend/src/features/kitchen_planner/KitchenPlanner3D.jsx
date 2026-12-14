@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH, detectCornerJoins, isShelfEligible, getDefaultDoorCount, resolveZonePreset, golaNeedsChannelAbove, golaFrontReductionMm, DOUBLE_OVEN_BOTTOM, shelfCountFor, shelfThicknessFor, OPEN_BOX_BACK_GAP, hasBoxBoardBack, hasGlassShelves, isGolaBaseFiller, APPLIANCE_NICHE, nicheDoorHeights, nicheShelfSplit, isHoodCabinet, hoodCabinetSpec, hasHob, isOvenMicroTower, ovenMicroTowerSpec, ovenTowerShelves } from './formulaEngine'
+import { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH, detectCornerJoins, isShelfEligible, getDefaultDoorCount, resolveZonePreset, golaNeedsChannelAbove, golaFrontReductionMm, DOUBLE_OVEN_BOTTOM, shelfCountFor, shelfThicknessFor, OPEN_BOX_BACK_GAP, hasBoxBoardBack, hasGlassShelves, isGolaBaseFiller, APPLIANCE_NICHE, nicheDoorHeights, nicheShelfSplit, isHoodCabinet, hoodCabinetSpec, hasHob, isOvenMicroTower, ovenMicroTowerSpec, ovenTowerShelves, MICROWAVE_MODELS } from './formulaEngine'
 import { OrbitControls, ContactShadows, Environment, RoundedBox, AdaptiveDpr, AdaptiveEvents } from '@react-three/drei'
 import { EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
@@ -2372,6 +2372,35 @@ function OvenTowerAppliance({ W, H, D, isDouble, shelves = { lower: 0, upper: 0 
   )
 }
 
+function ModelFaceMaterial({ image }) {
+  const { gl } = useThree()
+  const texture = useLoader(THREE.TextureLoader, image)
+  const map = useMemo(() => configureTextureQuality(texture, gl), [texture, gl])
+  return <meshPhysicalMaterial map={map} roughness={0.12} metalness={0.05} clearcoat={1} clearcoatRoughness={0.05} envMapIntensity={1.1} />
+}
+
+function MicrowaveModelFace({ model, x = 0, y, z, maxW }) {
+  const w = Math.min(model.frontW / 1000, maxW)
+  const h = model.frontH / 1000
+  const body = (
+    <mesh position={[x, y, z - 0.011]} castShadow>
+      <boxGeometry args={[w, h, 0.022]} />
+      <meshPhysicalMaterial color="#0b0b0b" roughness={0.3} metalness={0.2} />
+    </mesh>
+  )
+  return (
+    <group>
+      {body}
+      <Suspense fallback={null}>
+        <mesh position={[x, y, z + 0.0006]}>
+          <planeGeometry args={[w, h]} />
+          <ModelFaceMaterial image={model.image} />
+        </mesh>
+      </Suspense>
+    </group>
+  )
+}
+
 function OvenMicroTowerAppliance({ cab, W, H, D, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, doorStyle, handlePosition, finish = 'black' }) {
   const { body: bodyColor, hardware, glass: doorGlass } = applianceFinish(finish)
   const spec = ovenMicroTowerSpec(cab)
@@ -2401,6 +2430,7 @@ function OvenMicroTowerAppliance({ cab, W, H, D, frontColor, frontMaterial, fron
   const T = 0.018
   const solidH = microTop - T
   const hollowH = H - solidH
+  const microModel = spec.model ? MICROWAVE_MODELS[spec.model] : null
 
   return (
     <group>
@@ -2439,18 +2469,24 @@ function OvenMicroTowerAppliance({ cab, W, H, D, frontColor, frontMaterial, fron
         <meshPhysicalMaterial color={hardware} metalness={0.85} roughness={0.2} />
       </mesh>
 
-      <mesh position={[0, microCy, frontZ - 0.013]} castShadow>
-        <boxGeometry args={[microFaceW, microFaceH, 0.03]} />
-        <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
-      </mesh>
-      <mesh position={[-microFaceW / 2 + 0.02 + windowW / 2, microCy, frontZ + 0.0025]}>
-        <boxGeometry args={[windowW, microFaceH - 0.05, 0.002]} />
-        <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
-      </mesh>
-      <mesh position={[microFaceW / 2 - (microFaceW - windowW - 0.04) / 2 - 0.01, microCy, frontZ + 0.0025]}>
-        <boxGeometry args={[Math.max(0.02, microFaceW - windowW - 0.06), microFaceH - 0.05, 0.002]} />
-        <meshStandardMaterial color="#151515" roughness={0.6} />
-      </mesh>
+      {microModel ? (
+        <MicrowaveModelFace model={microModel} y={microBottom + T + microModel.frontH / 2000} z={frontZ + 0.003} maxW={applianceW} />
+      ) : (
+        <>
+          <mesh position={[0, microCy, frontZ - 0.013]} castShadow>
+            <boxGeometry args={[microFaceW, microFaceH, 0.03]} />
+            <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
+          </mesh>
+          <mesh position={[-microFaceW / 2 + 0.02 + windowW / 2, microCy, frontZ + 0.0025]}>
+            <boxGeometry args={[windowW, microFaceH - 0.05, 0.002]} />
+            <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
+          </mesh>
+          <mesh position={[microFaceW / 2 - (microFaceW - windowW - 0.04) / 2 - 0.01, microCy, frontZ + 0.0025]}>
+            <boxGeometry args={[Math.max(0.02, microFaceW - windowW - 0.06), microFaceH - 0.05, 0.002]} />
+            <meshStandardMaterial color="#151515" roughness={0.6} />
+          </mesh>
+        </>
+      )}
 
       {spec.hasSides && [-1, 1].map(side => (
         <DoorPanel key={side} {...front} x={side * (W / 2 - sideW / 2)} y={(microBottom + microTop) / 2}

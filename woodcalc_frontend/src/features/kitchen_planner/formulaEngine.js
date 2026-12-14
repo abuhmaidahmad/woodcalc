@@ -401,6 +401,17 @@ export const isOvenMicroTower = (c) => c?.subtype === OVEN_MICRO_TOWER;
 const OVEN_FRONT_H = 595;
 const OMT_DEFAULTS = { drawerH: 400, grillH: 50, microH: 420, microW: 500 };
 
+export const MICROWAVE_MODELS = {
+  bosch_bfl634gb1: {
+    label: 'Bosch BFL634GB1',
+    frontW: 594,
+    frontH: 382,
+    nicheW: 560,
+    nicheH: 380,
+    image: '/appliances/bosch-bfl634gb1-front.jpg',
+  },
+};
+
 export function ovenMicroTowerSpec(c) {
   const W = Number(c.width);
   const H = Number(c.height);
@@ -418,8 +429,9 @@ export function ovenMicroTowerSpec(c) {
   const microTop = round2(microBottom + microH);
   const upperH = round2(H - microTop);
   const upperClearH = round2(H - T - microTop);
+  const model = MICROWAVE_MODELS[c.ovenMicroModel] ? c.ovenMicroModel : null;
   return {
-    drawerH, grillH, microH, microW, sideW, hasSides, sideMode,
+    drawerH, grillH, microH, microW, sideW, hasSides, sideMode, model,
     ovenBottom, ovenH: OVEN_FRONT_H, microBottom, microTop, upperH, upperClearH,
     microClearH: round2(microH - 2 * T),
     fixedPanelTops: [ovenBottom, round2(microBottom + T), microTop],
@@ -559,6 +571,7 @@ export function cabinetConfig(c) {
     ovenMicroH: c.ovenMicroH,
     ovenMicroW: c.ovenMicroW,
     ovenMicroSides: c.ovenMicroSides,
+    ovenMicroModel: c.ovenMicroModel,
     accessories: c.accessories,
     ...(c.floating && FLOATING_CATEGORIES.includes(c.category) ? { floating: true } : {}),
   };
