@@ -3,10 +3,14 @@ import { cabinetHeights } from '../kitchen_planner/elevations'
 import { hasCountertop, countertopOverhang } from '../kitchen_planner/countertopOverhang'
 import { shelfCountFor, shelfThicknessFor } from '../kitchen_planner/formulaEngine'
 import { isFloating } from '../kitchen_planner/floating'
-import { DEFAULT_WALL_HEIGHT_MM, defaultInProposal, isDecor } from './categories'
+import { DEFAULT_DROP_MM, DEFAULT_WALL_HEIGHT_MM, defaultInProposal, isDecor } from './categories'
+import { applianceSlots, fitSize, fitWarnings, isFittable, slotFor } from './fitting'
 
 export const SNAP_MM = 150
 export const BOARD_MM = 18
+export const DEFAULT_ROOM_HEIGHT = 2800
+export const DEFAULT_CHAIR_CLEARANCE = 0
+export const MAX_SET = 16
 
 const rad = (deg) => ((Number(deg) || 0) * Math.PI) / 180
 const deg = (r) => {
@@ -16,8 +20,17 @@ const deg = (r) => {
 const num = (v, d = 0) => (Number.isFinite(Number(v)) ? Number(v) : d)
 
 export function itemSize(item) {
+  if (item?.fitted) return { w: item.fitted.w, h: item.fitted.h, d: item.fitted.d }
   const s = item?.snapshot || {}
   return { w: num(s.width_mm, 100), h: num(s.height_mm, 100), d: num(s.depth_mm, 100) }
+}
+
+export function dropOf(item) {
+  return num(item?.drop, num(item?.snapshot?.drop_mm, DEFAULT_DROP_MM))
+}
+
+export function ceilingZ(item, roomHeight = DEFAULT_ROOM_HEIGHT) {
+  return num(roomHeight, DEFAULT_ROOM_HEIGHT) - dropOf(item) - itemSize({ snapshot: item?.snapshot }).h
 }
 
 export function mountOf(item) {
@@ -41,7 +54,7 @@ function toWorld(cab, l) {
   return { x: c.x + l.x * Math.cos(a) - l.y * Math.sin(a), y: c.y + l.x * Math.sin(a) + l.y * Math.cos(a) }
 }
 
-function cabinetBase(cab) {
+export function cabinetBase(cab) {
   const { bottom, leg } = cabinetHeights(cab)
   return isFloating(cab) ? bottom - leg : bottom
 }
@@ -122,19 +135,33 @@ export function attachToSurface(item, cabinets, p, opts = {}) {
   }
 }
 
-export function resolvePlacement(item, cabinets, countertopThickness = 30) {
+function resolveFitted(item, cab, countertopThickness) {
+  const a = item.attach
+  const slot = applianceSlots(cab, { countertopThickness }).find((s) => s.slot === a.slot)
+  if (!slot) return null
+  const size = fitSize(slot, item)
+  const ly = slot.slot === 'hob' ? 0 : num(cab.depth) / 2 - size.d / 2
+  const w = toWorld(cab, { x: 0, y: ly })
+  return {
+    ...item, x: w.x, y: w.y, z: cabinetBase(cab) + slot.z, rotation: deg(rad(num(cab.rotation))),
+    fitted: { cabinetId: cab.id, slot: slot.slot, ...size, warnings: fitWarnings(slot, item) },
+  }
+}
+
+export function resolvePlacement(item, cabinets, countertopThickness = 30, { roomHeight = DEFAULT_ROOM_HEIGHT } = {}) {
   const a = item?.attach
-  if (!a) return item
+  if (!a) return mountOf(item) === 'ceiling' ? { ...item, z: ceilingZ(item, roomHeight) } : item
   const cab = (cabinets || []).find((c) => c.id === a.cabinetId)
   if (!cab) return item
+  if (a.slot) return resolveFitted(item, cab, countertopThickness) || { ...item, attach: null }
   const s = cabinetSurfaces(cab, countertopThickness).find((v) => v.surface === a.surface)
   if (!s) return item
   const w = toWorld(cab, { x: num(a.dx), y: num(a.dy) })
   return { ...item, x: w.x, y: w.y, z: s.z, rotation: deg(rad(num(cab.rotation) + num(a.rotation))) }
 }
 
-export function resolvePlacements(items, cabinets, countertopThickness = 30) {
-  return (items || []).map((it) => resolvePlacement(it, cabinets, countertopThickness))
+export function resolvePlacements(items, cabinets, countertopThickness = 30, opts = {}) {
+  return (items || []).map((it) => resolvePlacement(it, cabinets, countertopThickness, opts))
 }
 
 export function wallSegments(walls) {
@@ -180,9 +207,22 @@ function countertopQuad(cab) {
     .map(([x, y]) => { const w = toWorld(cab, { x, y }); return [w.x, w.y] })
 }
 
-export function snapFloor(item, p, { walls = [], cabinets = [], reach = SNAP_MM } = {}) {
+function tablesIn(placed, item) {
+  return (placed || []).filter((t) => t.id !== item.id && t.snapshot?.category === 'table')
+}
+
+export function snapFloor(item, p, { walls = [], cabinets = [], placed = [], reach = SNAP_MM } = {}) {
   const { d } = itemSize(item)
   const cands = []
+  if (item.snapshot?.category !== 'table') {
+    for (const table of tablesIn(placed, item)) {
+      const quad = placedFootprint(table)
+      for (const seg of quadEdges(quad)) {
+        const s = edgeSnap(seg, p, d, reach, true)
+        if (s && !insideQuad(quad, p)) cands.push({ ...s, to: 'table', tableId: table.id })
+      }
+    }
+  }
   for (const seg of wallSegments(walls)) {
     const s = edgeSnap(seg, p, d, reach, false)
     if (s) cands.push({ ...s, to: 'wall' })
@@ -197,6 +237,89 @@ export function snapFloor(item, p, { walls = [], cabinets = [], reach = SNAP_MM 
   if (!cands.length) return { ...item, x: p.x, y: p.y, z: 0, attach: null, snapped: null }
   const best = cands.reduce((a, b) => (b.dist < a.dist ? b : a))
   return { ...item, x: best.x, y: best.y, z: 0, rotation: best.rotation, attach: null, snapped: best.to }
+}
+
+function insideQuad(quad, p) {
+  let sign = 0
+  for (let i = 0; i < quad.length; i++) {
+    const [ax, ay] = quad[i], [bx, by] = quad[(i + 1) % quad.length]
+    const c = (bx - ax) * (p.y - ay) - (by - ay) * (p.x - ax)
+    if (c === 0) continue
+    if (sign === 0) sign = Math.sign(c)
+    else if (Math.sign(c) !== sign) return false
+  }
+  return true
+}
+
+function ceilingTargets(placed, cabinets, item) {
+  const out = tablesIn(placed, item).map((t) => {
+    const { w, d, h } = itemSize(t)
+    return { kind: 'table', id: t.id, x: num(t.x), y: num(t.y), rotation: num(t.rotation), w, d, top: num(t.z) + h }
+  })
+  for (const cab of cabinets || []) {
+    if (!hasCountertop(cab)) continue
+    const c = cabinetCenter(cab)
+    out.push({ kind: 'island', id: cab.id, x: c.x, y: c.y, rotation: num(cab.rotation), w: num(cab.width), d: num(cab.depth), top: null })
+  }
+  return out
+}
+
+function targetUnder(targets, p) {
+  return targets.find((t) => {
+    const a = rad(t.rotation)
+    const dx = p.x - t.x, dy = p.y - t.y
+    const lx = dx * Math.cos(a) + dy * Math.sin(a), ly = -dx * Math.sin(a) + dy * Math.cos(a)
+    return Math.abs(lx) <= t.w / 2 && Math.abs(ly) <= t.d / 2
+  }) || null
+}
+
+export function snapCeiling(item, p, { cabinets = [], placed = [], roomHeight = DEFAULT_ROOM_HEIGHT } = {}) {
+  const target = targetUnder(ceilingTargets(placed, cabinets, item), p)
+  const z = ceilingZ(item, roomHeight)
+  if (!target) return { ...item, x: p.x, y: p.y, z, attach: null, snapped: null }
+  const long = target.w >= target.d ? 0 : 90
+  const a = rad(target.rotation + long)
+  const along = (p.x - target.x) * Math.cos(a) + (p.y - target.y) * Math.sin(a)
+  return {
+    ...item, x: target.x + along * Math.cos(a), y: target.y + along * Math.sin(a), z,
+    rotation: deg(a), attach: null, snapped: target.kind,
+  }
+}
+
+export function surfaceBelow(item, { cabinets = [], placed = [], countertopThickness = 30 } = {}) {
+  const p = { x: num(item.x), y: num(item.y) }
+  const table = targetUnder(ceilingTargets(placed, [], item), p)
+  const tops = []
+  if (table) tops.push(table.top)
+  for (const s of surfacesUnder(cabinets, p, countertopThickness)) if (s.surface === 'countertop' || s.surface === 'top') tops.push(s.z)
+  return tops.length ? Math.max(...tops) : null
+}
+
+export function dropForClearance(item, clearance, below, roomHeight = DEFAULT_ROOM_HEIGHT) {
+  const h = itemSize({ snapshot: item?.snapshot }).h
+  return Math.max(0, Math.round(num(roomHeight, DEFAULT_ROOM_HEIGHT) - h - (num(below) + num(clearance))))
+}
+
+export function fitIntoCabinet(item, cabinets, p, countertopThickness = 30) {
+  if (!isFittable(item)) return null
+  for (const cab of cabinets || []) {
+    const l = toLocal(cab, p)
+    if (Math.abs(l.x) > num(cab.width) / 2 || Math.abs(l.y) > num(cab.depth) / 2) continue
+    const slot = slotFor(cab, item.snapshot.kind, { countertopThickness })
+    if (slot) return fitToSlot(item, cab, slot.slot, countertopThickness)
+  }
+  return null
+}
+
+export function fitToSlot(item, cab, slot, countertopThickness = 30) {
+  return resolveFitted({ ...item, attach: { cabinetId: cab.id, slot } }, cab, countertopThickness)
+}
+
+export function fittableCabinets(item, cabinets, countertopThickness = 30) {
+  if (!isFittable(item)) return []
+  return (cabinets || []).flatMap((cab) => applianceSlots(cab, { countertopThickness })
+    .filter((s) => s.kinds.includes(item.snapshot.kind))
+    .map((s) => ({ cabinetId: cab.id, slot: s.slot })))
 }
 
 export function snapWall(item, p, { walls = [], reach = 600 } = {}) {
@@ -215,11 +338,64 @@ export const MOUNT_PLACERS = {
   floor: (item, p, ctx) => snapFloor(item, p, ctx),
   wall: (item, p, ctx) => snapWall(item, p, ctx),
   surface: (item, p, ctx) => attachToSurface(item, ctx.cabinets || [], p, ctx),
+  ceiling: (item, p, ctx) => snapCeiling(item, p, ctx),
 }
 
 export function placeAt(item, p, ctx = {}) {
-  const placer = MOUNT_PLACERS[mountOf(item)] || MOUNT_PLACERS.floor
-  return placer(item, p, ctx)
+  const clean = item.fitted ? { ...item, fitted: undefined } : item
+  const fitted = fitIntoCabinet(clean, ctx.cabinets, p, ctx.countertopThickness)
+  if (fitted) return fitted
+  const placer = MOUNT_PLACERS[mountOf(clean)] || MOUNT_PLACERS.floor
+  const out = placer(clean, p, ctx)
+  return out.attach?.slot ? { ...out, attach: null } : out
+}
+
+const newId = () => `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`
+
+export function pendantRow(item, count, spacing) {
+  const n = Math.max(1, Math.min(MAX_SET, Math.round(num(count, 1))))
+  const gap = Math.max(0, num(spacing))
+  const a = rad(item.rotation)
+  const rowId = item.rowId || `row-${newId()}`
+  return Array.from({ length: n }, (_, i) => {
+    const off = (i - (n - 1) / 2) * gap
+    return { ...item, id: i === 0 ? item.id : newId(), rowId, x: num(item.x) + off * Math.cos(a), y: num(item.y) + off * Math.sin(a) }
+  })
+}
+
+export function rowMembers(items, item) {
+  return item?.rowId ? (items || []).filter((m) => m.rowId === item.rowId) : [item]
+}
+
+export function chairSet(table, chairModel, { count = 4, clearance = DEFAULT_CHAIR_CLEARANCE } = {}) {
+  const n = Math.max(1, Math.min(MAX_SET, Math.round(num(count, 4))))
+  const quad = placedFootprint(table)
+  const sides = quadEdges(quad).map((seg, k) => ({ seg, len: seg.len, k, c: 0 }))
+  const order = [...sides].sort((x, y) => y.len - x.len || x.k - y.k)
+  for (let i = 0; i < n; i++) {
+    const pick = order.reduce((best, s) => (s.len / (s.c + 1) > best.len / (best.c + 1) + 1e-9 ? s : best))
+    pick.c += 1
+  }
+  const setId = `set-${newId()}`
+  const proto = newPlacedModel(chairModel, { x: num(table.x), y: num(table.y) })
+  const { d } = itemSize(proto)
+  const center = { x: num(table.x), y: num(table.y) }
+  const out = []
+  for (const s of sides) {
+    for (let i = 0; i < s.c; i++) {
+      const t = ((i + 0.5) / s.c) * s.len
+      const foot = { x: s.seg.a.x + s.seg.u.x * t, y: s.seg.a.y + s.seg.u.y * t }
+      let n0 = { x: -s.seg.u.y, y: s.seg.u.x }
+      if ((center.x - foot.x) * n0.x + (center.y - foot.y) * n0.y > 0) n0 = { x: -n0.x, y: -n0.y }
+      const off = num(clearance) + d / 2
+      out.push({
+        ...proto, id: newId(), setId, tableId: table.id,
+        x: foot.x + n0.x * off, y: foot.y + n0.y * off, z: 0,
+        rotation: deg(Math.atan2(n0.x, -n0.y)),
+      })
+    }
+  }
+  return out
 }
 
 export function newPlacedModel(model, p, ctx = {}) {
@@ -228,9 +404,12 @@ export function newPlacedModel(model, p, ctx = {}) {
     mount_type: model.mount_type, width_mm: num(model.width_mm), height_mm: num(model.height_mm),
     depth_mm: num(model.depth_mm), file: model.file, thumbnail: model.thumbnail || null,
     unit_price: num(model.unit_price), mount_height_mm: model.mount_height_mm ?? null,
+    ...(model.drop_mm != null ? { drop_mm: num(model.drop_mm) } : {}),
+    ...(model.lod_file ? { lod_file: model.lod_file } : {}),
+    ...(Array.isArray(model.material_slots) && model.material_slots.length ? { material_slots: model.material_slots } : {}),
   }
   const base = {
-    id: `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+    id: newId(),
     modelId: model.id, snapshot, x: p.x, y: p.y, z: 0, rotation: 0, attach: null,
     inProposal: model.in_proposal ?? defaultInProposal(model.category), hiddenInShare: false,
   }
@@ -266,9 +445,10 @@ export function placedFootprint(item) {
     .map(([lx, ly]) => [num(item.x) + lx * c - ly * s, num(item.y) + lx * s + ly * c])
 }
 
-export function visiblePlaced(items, { quality = 'standard', share = false } = {}) {
+export function visiblePlaced(items, { quality = 'standard', share = false, view = null } = {}) {
   return (items || []).filter((it) => {
     if (share && it.hiddenInShare) return false
+    if (!share && view && (it.hiddenIn || []).includes(view)) return false
     if (quality === 'low' && isDecor(it.snapshot)) return false
     return true
   })
