@@ -4028,6 +4028,39 @@
       "global": "Shared",
       "recent": "Recently used",
       "favorites": "Favorites"
-    }
+    },
+    "fittedIn": "Fitted in the {{slot}} of unit {{badge}}",
+    "slot": {
+      "fridge": "fridge space",
+      "oven": "oven opening",
+      "oven2": "upper oven opening",
+      "micro": "microwave opening",
+      "hob": "hob cut-out",
+      "hood": "hood space",
+      "dishwasher": "dishwasher space",
+      "niche": "appliance niche"
+    },
+    "onCeiling": "Hanging from the ceiling",
+    "fitInto": "Fit into a unit",
+    "notFitted": "Not fitted (stand on its own)",
+    "fitOption": "Unit {{badge}}: {{slot}}",
+    "noOpening": "No unit in this room has an opening for this appliance.",
+    "fitWarning_w": "The model is {{model}} mm wide but the opening is {{opening}} mm. It is scaled to the opening; check the product.",
+    "fitWarning_h": "The model is {{model}} mm high but the opening is {{opening}} mm. It is scaled to the opening; check the product.",
+    "fitWarning_d": "The model is {{model}} mm deep but the opening is {{opening}} mm.",
+    "heightAboveSurface": "Height above the table or island (mm)",
+    "inRow": "One of a row of {{n}}. Changing the drop changes the whole row.",
+    "makeRow": "Make a row",
+    "rowCount": "Lights",
+    "rowSpacing": "Spacing (mm)",
+    "makeRowButton": "Make row",
+    "chairSet": "Chairs around this table",
+    "chairCount": "Chairs",
+    "chairClearance": "Gap from the edge (mm)",
+    "addChairs": "Add chairs",
+    "noChairs": "Upload a chair to the library to add a set.",
+    "lock": "Lock in place",
+    "hideIn_plan": "Hide in the plan",
+    "hideIn_3d": "Hide in 3D"
   }
 }

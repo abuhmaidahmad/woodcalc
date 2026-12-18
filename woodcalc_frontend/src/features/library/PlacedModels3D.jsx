@@ -133,7 +133,7 @@ function surfaceHit(camera, cabinets, countertopThickness) {
 }
 
 export default function PlacedModels3D({ items, cabinets, countertopThickness = 30, quality = 'standard', share = false, selectedId = null, onSelect = null, onMove = null }) {
-  const shown = useMemo(() => visiblePlaced(items, { quality, share }), [items, quality, share])
+  const shown = useMemo(() => visiblePlaced(items, { quality, share, view: '3d' }), [items, quality, share])
   const groups = useMemo(() => [...groupByFile(shown).entries()], [shown])
   const shadows = quality !== 'low'
   const { camera, gl, controls, invalidate } = useThree()
@@ -152,8 +152,8 @@ export default function PlacedModels3D({ items, cabinets, countertopThickness = 
       const it = cur.find((m) => m.id === d.id)
       if (!it || !mv) return
       const mount = mountOf(it)
-      const s = mount === 'surface' ? surfaceHit(camera, cabs, ct) : null
-      const p = s || planeHit(camera, mount === 'wall' ? (Number(it.z) || 0) / 1000 : 0)
+      const s = mount === 'surface' && !it.fitted ? surfaceHit(camera, cabs, ct) : null
+      const p = s || planeHit(camera, (mount === 'wall' || mount === 'ceiling') && !it.fitted ? (Number(it.z) || 0) / 1000 : 0)
       if (!p) return
       mv(d.id, { x: p.x, y: p.y }, s ? s.z : null)
       invalidate()
@@ -172,7 +172,7 @@ export default function PlacedModels3D({ items, cabinets, countertopThickness = 
     if (!onSelect) return
     e.stopPropagation()
     onSelect(id)
-    if (!onMove) return
+    if (!onMove || shown.find((m) => m.id === id)?.locked) return
     drag.current = { id }
     if (controls) controls.enabled = false
   }

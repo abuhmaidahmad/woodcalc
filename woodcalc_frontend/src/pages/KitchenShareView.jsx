@@ -18,7 +18,7 @@ export default function KitchenShareView({ data }) {
 
   const room = data
   const cabinets = room.cabinets || []
-  const placedModels = room.placedModels?.length ? resolvePlacements(room.placedModels, cabinets, room.countertopThickness ?? 30) : NO_MODELS
+  const placedModels = room.placedModels?.length ? resolvePlacements(room.placedModels, cabinets, room.countertopThickness ?? 30, { roomHeight: room.room?.ceilingHeight || 2800 }) : NO_MODELS
 
   return (
     <div dir={dir} style={{ height: '100vh', display: 'flex', flexDirection: 'column', fontFamily: "'Inter', sans-serif", background: DARK, overflow: 'hidden' }}>

@@ -4,6 +4,7 @@ import { hasAccessoryMisfit } from './accessories'
 import { cabTextLayout, layoutPlan, needsFlip, isDarkFill, labelColors, BADGE_R } from './badgeLayout'
 import { useTranslation } from '../../i18n/LanguageContext'
 import PlacedModels2D from '../library/PlacedModels2D'
+import { visiblePlaced } from '../library/placement'
 import { countertopOutline, hasCountertop } from './countertopOverhang'
 import { isLShape, lShapeLeg, lShapeSide, lShapeOutline } from './lShape'
 import {
@@ -891,13 +892,14 @@ export default function RoomCanvas({
     return { x: svgP.x, y: svgP.y }
   }, [])
 
+  const planModels = useMemo(() => visiblePlaced(placedModels, { view: 'plan' }), [placedModels])
   const startPlacedModelDrag = useCallback((e, id) => {
     e.stopPropagation()
     if (e.button !== 0) return
     setSelected(id); setSelectedType('model')
     if (readOnly || !onPlacedModel) return
     const it = placedModels.find(m => m.id === id)
-    if (!it) return
+    if (!it || it.locked) return
     const p0 = getSVGPos(e)
     const off = { x: p0.x / scale - it.x, y: p0.y / scale - it.y }
     const move = ev => {
@@ -2076,7 +2078,7 @@ export default function RoomCanvas({
             />
           ))}
           {placedModels.length > 0 && (
-            <PlacedModels2D items={placedModels} scale={scale} selectedId={selectedType === 'model' ? selected : null}
+            <PlacedModels2D items={planModels} scale={scale} selectedId={selectedType === 'model' ? selected : null}
               onMouseDown={startPlacedModelDrag} />
           )}
           {ctOutlinePath && (

@@ -1,5 +1,8 @@
-SHARE_SNAPSHOT_KEYS = ('name', 'brand', 'category', 'kind', 'mount_type', 'width_mm', 'height_mm', 'depth_mm', 'file', 'thumbnail', 'mount_height_mm')
-SHARE_ITEM_KEYS = ('id', 'modelId', 'x', 'y', 'z', 'rotation', 'attach')
+SHARE_SNAPSHOT_KEYS = (
+    'name', 'brand', 'category', 'kind', 'mount_type', 'width_mm', 'height_mm', 'depth_mm', 'file', 'thumbnail',
+    'mount_height_mm', 'drop_mm', 'lod_file', 'material_slots',
+)
+SHARE_ITEM_KEYS = ('id', 'modelId', 'x', 'y', 'z', 'rotation', 'attach', 'drop', 'materials', 'rowId', 'setId')
 
 
 def share_placed_models(items):
