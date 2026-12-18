@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import * as THREE from 'three'
-import { effectiveLooks, lightSlots, lookMaterial, lookProps, looksKey, materialFor, POINT_LIGHT_CAP, shouldGlow, slotName } from './materials'
+import { effectiveLooks, glowMode, lightSlots, lookMaterial, lookProps, looksKey, materialFor, POINT_LIGHT_CAP, shouldGlow, slotName } from './materials'
 import { centroid, groupByFile, LOD_DISTANCE_M, wantsLod } from './instancing'
 
 const chair = (over = {}) => ({
@@ -39,6 +39,8 @@ describe('material looks', () => {
     const low = lookProps({ preset: 'glass' }, 'low')
     expect(low.transmission).toBeUndefined()
     expect(low.opacity).toBe(0.35)
+    const textured = new THREE.MeshStandardMaterial({ map: new THREE.Texture() })
+    expect(lookMaterial(textured, { look: { preset: 'glass' }, quality: 'realistic' }).map).toBe(null)
   })
 
   it('does not restyle unlit materials it cannot copy', () => {
@@ -64,6 +66,20 @@ describe('pendant glow and lights', () => {
     expect(shouldGlow({ name: 'Bulb' }, 0, { pendant: false })).toBe(false)
     const lit = lookMaterial(new THREE.MeshStandardMaterial({ name: 'Bulb' }), { glow: true })
     expect(lit.emissiveIntensity).toBeGreaterThan(1)
+  })
+
+  it('lights the whole shade, softer, when the model has no bulb material', () => {
+    const shade = { mesh: { material: new THREE.MeshStandardMaterial({ name: 'Shade' }) }, matIndex: 0 }
+    const bulb = { mesh: { material: new THREE.MeshStandardMaterial({ name: 'Bulb' }) }, matIndex: 1 }
+    expect(glowMode([shade, bulb], true)).toBe('bulb')
+    expect(glowMode([shade], true)).toBe('shade')
+    expect(glowMode([shade], false)).toBe(null)
+    const p = pendant('p')
+    expect(materialFor(shade.mesh.material, 0, p, 'standard', 'bulb')).toBe(shade.mesh.material)
+    const soft = materialFor(shade.mesh.material, 0, p, 'standard', 'shade')
+    const bright = materialFor(bulb.mesh.material, 1, p, 'standard', 'bulb')
+    expect(soft.emissiveIntensity).toBeGreaterThan(0)
+    expect(soft.emissiveIntensity).toBeLessThan(bright.emissiveIntensity)
   })
 
   it('caps real lights by quality and skips pendants switched off', () => {

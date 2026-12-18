@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { loadModel } from './modelLoader'
 import { cabinetSurfaces, itemSize, mountOf, visiblePlaced } from './placement'
 import { centroid, groupByFile, instanceMatrix, itemMatrix, sceneBounds, sceneMeshes, wantsLod, INSTANCE_FROM } from './instancing'
-import { GLOW_COLOR, glowsFor, lightSlots, looksKey, materialFor } from './materials'
+import { GLOW_COLOR, glowMode, glowsFor, lightSlots, looksKey, materialFor } from './materials'
 
 const boundsCache = new WeakMap()
 const boundsOf = (gltf) => {
@@ -42,7 +42,7 @@ function Placeholder({ item, failed, onPointerDown }) {
 
 function SingleModel({ item, gltf, shadows, quality, onPointerDown }) {
   const { bbox, meshes } = boundsOf(gltf)
-  const glow = glowsFor(item)
+  const glow = glowMode(meshes, glowsFor(item))
   const mats = meshes.map(({ mesh, matIndex }) => materialFor(mesh.material, matIndex, item, quality, glow))
   const root = useMemo(() => {
     const g = new THREE.Group()
@@ -67,7 +67,7 @@ function SingleModel({ item, gltf, shadows, quality, onPointerDown }) {
 
 function InstancedModel({ items, gltf, shadows, quality, onPointerDown }) {
   const { bbox, meshes } = boundsOf(gltf)
-  const glow = glowsFor(items[0])
+  const glow = glowMode(meshes, glowsFor(items[0]))
   const refs = useRef([])
   const invalidate = useThree((s) => s.invalidate)
   useLayoutEffect(() => {

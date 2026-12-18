@@ -3,7 +3,7 @@ import * as THREE from 'three'
 export const PRESET_PROPS = {
   steel: { metalness: 1, roughness: 0.28, color: '#c9cdd1' },
   chrome: { metalness: 1, roughness: 0.06, color: '#f2f2f2' },
-  glass: { metalness: 0, roughness: 0.04, transmission: 1, thickness: 0.004, ior: 1.5, color: '#ffffff' },
+  glass: { metalness: 0, roughness: 0.04, transmission: 1, thickness: 0.004, ior: 1.5, color: '#ffffff', map: null },
   gloss: { metalness: 0, roughness: 0.22, clearcoat: 1, clearcoatRoughness: 0.05 },
   fabric: { metalness: 0, roughness: 0.92, sheen: 1, sheenRoughness: 0.8 },
   leather: { metalness: 0, roughness: 0.45, clearcoat: 0.25, clearcoatRoughness: 0.4 },
@@ -13,6 +13,7 @@ export const PRESET_PROPS = {
 
 export const GLOW_COLOR = '#ffd9a0'
 export const GLOW_INTENSITY = 2.2
+export const SHADE_GLOW_INTENSITY = 0.7
 export const POINT_LIGHT_CAP = { low: 0, standard: 2, realistic: 4 }
 const GLOW_NAME = /(bulb|lamp|light|glow|emiss|filament)/i
 
@@ -66,11 +67,16 @@ export function shouldGlow(material, index, { pendant, emissiveOnly = false } = 
   return lit || (!emissiveOnly && GLOW_NAME.test(slotName(material, index)))
 }
 
+export function glowMode(meshes, pendantGlow) {
+  if (!pendantGlow) return null
+  return (meshes || []).some(({ mesh, matIndex }) => shouldGlow(mesh?.material, matIndex, { pendant: true })) ? 'bulb' : 'shade'
+}
+
 const cache = new Map()
 
 export function lookMaterial(source, { look = null, glow = false, quality = 'standard' } = {}) {
   if (!look && !glow) return source
-  const key = `${source.uuid}|${quality}|${look ? `${look.preset}/${look.color}` : ''}|${glow ? 1 : 0}`
+  const key = `${source.uuid}|${quality}|${look ? `${look.preset}/${look.color}` : ''}|${glow || 0}`
   if (cache.has(key)) return cache.get(key)
   if (!source?.isMeshStandardMaterial) return source
   const m = new THREE.MeshPhysicalMaterial()
@@ -88,18 +94,18 @@ export function lookMaterial(source, { look = null, glow = false, quality = 'sta
   }
   if (glow) {
     m.emissive = new THREE.Color(GLOW_COLOR)
-    m.emissiveIntensity = GLOW_INTENSITY
-    m.toneMapped = false
+    m.emissiveIntensity = glow === 'shade' ? SHADE_GLOW_INTENSITY : GLOW_INTENSITY
+    m.toneMapped = glow === 'shade'
   }
   m.needsUpdate = true
   cache.set(key, m)
   return m
 }
 
-export function materialFor(source, index, item, quality, pendantGlow) {
+export function materialFor(source, index, item, quality, mode) {
   const looks = effectiveLooks(item)
   const look = looks[slotName(source, index)] || null
-  const glow = pendantGlow && shouldGlow(source, index, { pendant: true })
+  const glow = mode === 'shade' ? 'shade' : mode && shouldGlow(source, index, { pendant: true }) ? 'bulb' : null
   return lookMaterial(source, { look, glow, quality })
 }
 
