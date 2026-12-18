@@ -33,6 +33,6 @@ describe('3D placement matrices', () => {
   })
 
   it('has a placer per mount type so new mounts plug in', () => {
-    expect(Object.keys(MOUNT_PLACERS)).toEqual(['floor', 'wall', 'surface'])
+    expect(Object.keys(MOUNT_PLACERS)).toEqual(['floor', 'wall', 'surface', 'ceiling'])
   })
 })

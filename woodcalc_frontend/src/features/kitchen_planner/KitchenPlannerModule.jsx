@@ -780,6 +780,8 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   projectDefaultsRef.current = projectDefaults
   const cabinetsRef = useRef(cabinets)
   cabinetsRef.current = cabinets
+  const placedModelsRef = useRef(placedModels)
+  placedModelsRef.current = placedModels
   // Stable so CabinetCatalog's memo survives drag frames; the setup modal
   // only calls it while open to preview how many cabinets a change touches.
   const getCabinets = useCallback(() => cabinetsRef.current, [])
@@ -1123,8 +1125,9 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
 
   const selCab = cabinets.find(c => c.id === selected && selectedType === 'cabinet')
   const selEl  = elements.find(e => e.id === selected && selectedType === 'element')
-  const placeCtx = useMemo(() => ({ cabinets, walls, countertopThickness }), [cabinets, walls, countertopThickness])
-  const resolvedModels = useMemo(() => resolvePlacements(placedModels, cabinets, countertopThickness), [placedModels, cabinets, countertopThickness])
+  const roomHeight = room?.ceilingHeight || 2800
+  const resolvedModels = useMemo(() => resolvePlacements(placedModels, cabinets, countertopThickness, { roomHeight }), [placedModels, cabinets, countertopThickness, roomHeight])
+  const placeCtx = useMemo(() => ({ cabinets, walls, countertopThickness, roomHeight, placed: resolvedModels }), [cabinets, walls, countertopThickness, roomHeight, resolvedModels])
   const selModel = resolvedModels.find(m => m.id === selected && selectedType === 'model')
   const addPlacedModel = (model) => {
     const item = newPlacedModel(model, getRoomDropPoint(walls), placeCtx)
@@ -1133,20 +1136,24 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   }
   const selectModel = useCallback((id) => { setSelected(id); setSelectedType('model') }, [])
   const updatePlacedModel = (next) => setPlacedModels(p => p.map(m => (m.id === next.id ? next : m)))
+  const replacePlacedModels = (removeIds, add) => setPlacedModels(p => [...p.filter(m => !removeIds.includes(m.id)), ...add])
   const onPlacedModel = useCallback((action, id, a, b) => {
     setPlacedModels(p => {
-      const ctx = { cabinets: cabinetsRef.current, walls, countertopThickness }
+      const placed = resolvePlacements(p, cabinetsRef.current, countertopThickness, { roomHeight })
+      const ctx = { cabinets: cabinetsRef.current, walls, countertopThickness, roomHeight, placed }
+      const target = p.find(m => m.id === id)
+      if (target?.locked) return p
       if (action === 'delete') return p.filter(m => m.id !== id)
       return p.map(m => {
         if (m.id !== id) return m
         if (action === 'rotate') return rotateBy(m, a, ctx.cabinets)
-        const cur = resolvePlacements([m], ctx.cabinets, countertopThickness)[0]
+        const cur = placed.find(x => x.id === id) || m
         if (action === 'nudge' && !cur.attach) return { ...m, x: cur.x + a, y: cur.y + b }
         return placeAt(cur, action === 'nudge' ? { x: cur.x + a, y: cur.y + b } : a, action === 'move' && b != null ? { ...ctx, heightMm: b } : ctx)
       })
     })
-    if (action === 'delete') { setSelected(null); setSelectedType(null) }
-  }, [setPlacedModels, walls, countertopThickness])
+    if (action === 'delete' && !placedModelsRef.current.find(m => m.id === id)?.locked) { setSelected(null); setSelectedType(null) }
+  }, [setPlacedModels, walls, countertopThickness, roomHeight])
   const moveModel3D = useCallback((id, p, heightMm) => onPlacedModel('move', id, p, heightMm), [onPlacedModel])
   const bom    = aggregateBOM(cabinets)
 
@@ -1960,7 +1967,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
           <div id="onboarding-configurator-cabinets-properties" className="m-split-side" style={{ ...s.rightPanel, width: 280 }}>
             <SidebarBoundary resetKey={`${selected}|${bulkCount}`} onClose={() => { clearBulk(); setSelected(null) }}>{() => (selModel ? (
               <PlacedModelPanel key={selModel.id} item={selModel} raw={placedModels.find(m => m.id === selModel.id)} ctx={placeCtx} badges={badgeNums}
-                readOnly={readOnly} onChange={updatePlacedModel} onRemove={() => onPlacedModel('delete', selModel.id)} />
+                all={placedModels} readOnly={readOnly} onChange={updatePlacedModel} onReplace={replacePlacedModels} onRemove={() => onPlacedModel('delete', selModel.id)} />
             ) : bulkCount > 0 ? (
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 4 }}>

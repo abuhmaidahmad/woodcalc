@@ -73,6 +73,8 @@ import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBa
 import ShapedPanel3D from '../unitPanels/ShapedPanel3D'
 import { isFloating } from './floating'
 import PlacedModels3D from '../library/PlacedModels3D'
+import { fittedSlotsByCabinet } from '../library/fitting'
+import { visiblePlaced } from '../library/placement'
 import { ShapedPanelsContext, kitchenOrient, kitchenShapes } from '../unitPanels/shaped3d'
 
 const ALL_CT_MATS = [
@@ -429,6 +431,7 @@ const DOOR_OPEN_ANGLE = Math.PI / 2
 const L_DOOR_OPEN_ANGLE = 155 * Math.PI / 180
 const NO_OPEN_KEYS = []
 const NO_ITEMS = []
+const NO_SLOTS = []
 const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8', edgeColor: '#F0EDE8', drawerBoxColor: null })
 
 // Moves its children as one front: hinge 'left'/'right' swings around that
@@ -2296,7 +2299,7 @@ function FreestandingOvenAppliance({ W, H, D, finish = 'black' }) {
   )
 }
 
-function OvenTowerAppliance({ W, H, D, isDouble, shelves = { lower: 0, upper: 0 }, baseHeight, columns = 1, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, hingeSide = 'left', finish = 'black' }) {
+function OvenTowerAppliance({ W, H, D, isDouble, shelves = { lower: 0, upper: 0 }, baseHeight, columns = 1, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, hingeSide = 'left', finish = 'black', fitted = NO_SLOTS }) {
   const { body: bodyColor, hardware, glass: doorGlass } = applianceFinish(finish)
   const { enabled: openMode, openKeys } = useContext(CabinetFrontsContext)
   const showInterior = openMode && openKeys.length > 0
@@ -2364,15 +2367,15 @@ function OvenTowerAppliance({ W, H, D, isDouble, shelves = { lower: 0, upper: 0 
       {splitDoors('bottom', ovenBottom, ovenBottom / 2)}
       {isDouble ? (
         <>
-          {ovenDoor('door1', ovenBottom + ovenH * 1.5, ovenH)}
-          {ovenDoor('door2', ovenBottom + ovenH / 2, ovenH)}
+          {!fitted.includes('oven2') && ovenDoor('door1', ovenBottom + ovenH * 1.5, ovenH)}
+          {!fitted.includes('oven') && ovenDoor('door2', ovenBottom + ovenH / 2, ovenH)}
         </>
-      ) : ovenDoor('door', ovenBottom + ovenH / 2, ovenH)}
+      ) : !fitted.includes('oven') && ovenDoor('door', ovenBottom + ovenH / 2, ovenH)}
     </group>
   )
 }
 
-function OvenMicroTowerAppliance({ cab, W, H, D, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, doorStyle, handlePosition, finish = 'black' }) {
+function OvenMicroTowerAppliance({ cab, W, H, D, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, doorStyle, handlePosition, finish = 'black', fitted = NO_SLOTS }) {
   const { body: bodyColor, hardware, glass: doorGlass } = applianceFinish(finish)
   const spec = ovenMicroTowerSpec(cab)
   const m = (mm) => mm / 1000
@@ -2426,31 +2429,39 @@ function OvenMicroTowerAppliance({ cab, W, H, D, frontColor, frontMaterial, fron
         ))}
       </group>
 
-      <mesh position={[0, ovenCy, frontZ - 0.013]} castShadow>
-        <boxGeometry args={[applianceW, ovenH - 0.004, 0.03]} />
-        <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
-      </mesh>
-      <mesh position={[0, ovenCy - 0.02, frontZ + 0.0025]}>
-        <boxGeometry args={[applianceW - 0.06, ovenH - 0.14, 0.002]} />
-        <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
-      </mesh>
-      <mesh position={[0, ovenCy + ovenH / 2 - 0.055, frontZ + 0.016]}>
-        <boxGeometry args={[applianceW * 0.75, 0.02, 0.025]} />
-        <meshPhysicalMaterial color={hardware} metalness={0.85} roughness={0.2} />
-      </mesh>
+      {!fitted.includes('oven') && (
+        <>
+          <mesh position={[0, ovenCy, frontZ - 0.013]} castShadow>
+            <boxGeometry args={[applianceW, ovenH - 0.004, 0.03]} />
+            <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
+          </mesh>
+          <mesh position={[0, ovenCy - 0.02, frontZ + 0.0025]}>
+            <boxGeometry args={[applianceW - 0.06, ovenH - 0.14, 0.002]} />
+            <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
+          </mesh>
+          <mesh position={[0, ovenCy + ovenH / 2 - 0.055, frontZ + 0.016]}>
+            <boxGeometry args={[applianceW * 0.75, 0.02, 0.025]} />
+            <meshPhysicalMaterial color={hardware} metalness={0.85} roughness={0.2} />
+          </mesh>
+        </>
+      )}
 
-      <mesh position={[0, microCy, frontZ - 0.013]} castShadow>
-        <boxGeometry args={[microFaceW, microFaceH, 0.03]} />
-        <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
-      </mesh>
-      <mesh position={[-microFaceW / 2 + 0.02 + windowW / 2, microCy, frontZ + 0.0025]}>
-        <boxGeometry args={[windowW, microFaceH - 0.05, 0.002]} />
-        <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
-      </mesh>
-      <mesh position={[microFaceW / 2 - (microFaceW - windowW - 0.04) / 2 - 0.01, microCy, frontZ + 0.0025]}>
-        <boxGeometry args={[Math.max(0.02, microFaceW - windowW - 0.06), microFaceH - 0.05, 0.002]} />
-        <meshStandardMaterial color="#151515" roughness={0.6} />
-      </mesh>
+      {!fitted.includes('micro') && (
+        <>
+          <mesh position={[0, microCy, frontZ - 0.013]} castShadow>
+            <boxGeometry args={[microFaceW, microFaceH, 0.03]} />
+            <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
+          </mesh>
+          <mesh position={[-microFaceW / 2 + 0.02 + windowW / 2, microCy, frontZ + 0.0025]}>
+            <boxGeometry args={[windowW, microFaceH - 0.05, 0.002]} />
+            <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
+          </mesh>
+          <mesh position={[microFaceW / 2 - (microFaceW - windowW - 0.04) / 2 - 0.01, microCy, frontZ + 0.0025]}>
+            <boxGeometry args={[Math.max(0.02, microFaceW - windowW - 0.06), microFaceH - 0.05, 0.002]} />
+            <meshStandardMaterial color="#151515" roughness={0.6} />
+          </mesh>
+        </>
+      )}
 
       {spec.hasSides && [-1, 1].map(side => (
         <DoorPanel key={side} {...front} x={side * (W / 2 - sideW / 2)} y={(microBottom + microTop) / 2}
@@ -2472,7 +2483,7 @@ function OvenMicroTowerAppliance({ cab, W, H, D, frontColor, frontMaterial, fron
 // Base-height cooker cabinet: a control fascia band (hob knobs) at the top of
 // the front, with the built-in single oven door below it — the hob itself
 // sits on the countertop above (see HobPlate), not on this carcass front.
-function HobOvenAppliance({ W, H, D, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, finish = 'black', doorStyle, golaColor }) {
+function HobOvenAppliance({ W, H, D, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, finish = 'black', doorStyle, golaColor, fitted = NO_SLOTS }) {
   const { body: bodyColor, hardware, glass: doorGlass } = applianceFinish(finish)
   const matProps = getMaterialProps(frontMaterial)
   const texEntry = frontMaterialCode ? textureMap[frontMaterialCode] : null
@@ -2535,18 +2546,22 @@ function HobOvenAppliance({ W, H, D, frontColor, frontMaterial, frontMaterialCod
       )}
       {frontPiece('fascia', frontW, fasciaH, fasciaCenter)}
       {doorBottom > 0 && frontPiece('fill', frontW, doorBottom, doorBottom / 2)}
-      <mesh position={[0, doorCenter, doorZ0]} castShadow>
-        <boxGeometry args={[frontW, ovenH, 0.03]} />
-        <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
-      </mesh>
-      <mesh position={[0, doorCenter, doorZ1]}>
-        <boxGeometry args={[frontW - 0.06, ovenH - 0.06, 0.002]} />
-        <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
-      </mesh>
-      <mesh position={[0, doorCenter, doorZ2]}>
-        <boxGeometry args={[frontW * 0.75, 0.02, 0.025]} />
-        <meshPhysicalMaterial color={hardware} metalness={0.85} roughness={0.2} />
-      </mesh>
+      {!fitted.includes('oven') && (
+        <>
+          <mesh position={[0, doorCenter, doorZ0]} castShadow>
+            <boxGeometry args={[frontW, ovenH, 0.03]} />
+            <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
+          </mesh>
+          <mesh position={[0, doorCenter, doorZ1]}>
+            <boxGeometry args={[frontW - 0.06, ovenH - 0.06, 0.002]} />
+            <meshPhysicalMaterial color={doorGlass} metalness={0.3} roughness={0.15} />
+          </mesh>
+          <mesh position={[0, doorCenter, doorZ2]}>
+            <boxGeometry args={[frontW * 0.75, 0.02, 0.025]} />
+            <meshPhysicalMaterial color={hardware} metalness={0.85} roughness={0.2} />
+          </mesh>
+        </>
+      )}
     </group>
   )
 }
@@ -3063,7 +3078,7 @@ function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMate
   )
 }
 
-const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThickness = 30, textureMap = {}, roomHeightMm = 2800, openMode = false, openKeys = NO_OPEN_KEYS, onToggleFront = null }) {
+const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThickness = 30, textureMap = {}, roomHeightMm = 2800, openMode = false, openKeys = NO_OPEN_KEYS, onToggleFront = null, fitted = NO_SLOTS }) {
   const W = cab.width / 1000
   const H = cab.height / 1000
   const D = cab.depth / 1000
@@ -3167,34 +3182,34 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
           doorStyle={doorStyle} golaColor={cab.golaColor || 'black'} handlePosition={cab.handlePosition || 'bottom'}
           hingeSide={cab.hingeSide || 'left'} countertopMat={countertopMat} countertopThickness={countertopThickness} />
       ) : applianceKind === 'fridge' ? (
-        <FridgeAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
+        fitted.includes('fridge') ? null : <FridgeAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
       ) : applianceKind === 'ovenTower' ? (
         <OvenTowerAppliance W={W} H={H} D={D} isDouble={cab.subtype === 'Double Oven'} shelves={ovenTowerShelves(cab)} baseHeight={cab.baseHeight} columns={numDoors}
           frontColor={frontColor} frontMaterial={frontMaterial} frontMaterialCode={cab.frontMaterialCode} textureMap={textureMap}
           carcassColor={carcassColor} carcassMaterial={carcassMaterial} carcassMatProps={carcassMatProps}
-          hingeSide={cab.hingeSide || 'left'} finish={cab.applianceFinish} />
+          hingeSide={cab.hingeSide || 'left'} finish={cab.applianceFinish} fitted={fitted} />
       ) : applianceKind === 'ovenMicro' ? (
         <OvenMicroTowerAppliance cab={cab} W={W} H={H} D={D}
           frontColor={frontColor} frontMaterial={frontMaterial} frontMaterialCode={cab.frontMaterialCode} textureMap={textureMap}
           carcassColor={carcassColor} carcassMaterial={carcassMaterial} carcassMatProps={carcassMatProps}
-          doorStyle={doorStyle} handlePosition={cab.handlePosition} finish={cab.applianceFinish} />
+          doorStyle={doorStyle} handlePosition={cab.handlePosition} finish={cab.applianceFinish} fitted={fitted} />
       ) : applianceKind === 'hobOven' ? (
         <HobOvenAppliance W={W} H={H} D={D}
           frontColor={frontColor} frontMaterial={frontMaterial} frontMaterialCode={cab.frontMaterialCode} textureMap={textureMap}
           carcassColor={carcassColor} carcassMaterial={carcassMaterial} carcassMatProps={carcassMatProps} finish={cab.applianceFinish}
-          doorStyle={doorStyle} golaColor={cab.golaColor || 'black'} />
+          doorStyle={doorStyle} golaColor={cab.golaColor || 'black'} fitted={fitted} />
       ) : applianceKind === 'hood' ? (
-        <group position={[0, 0, -D / 2]}>
+        fitted.includes('hood') ? null : <group position={[0, 0, -D / 2]}>
           <ChimneyHood width={cab.width} ceilingHeight={roomHeightMm} mountHeight={elevation} finish={cab.applianceFinish} />
         </group>
       ) : applianceKind === 'freestandingOven' ? (
-        <FreestandingOvenAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
+        fitted.includes('oven') ? null : <FreestandingOvenAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
       ) : applianceKind === 'freestandingFridge' ? (
-        <FridgeAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
+        fitted.includes('fridge') ? null : <FridgeAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
       ) : applianceKind === 'freestandingDishwasher' ? (
-        <DishwasherAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
+        fitted.includes('dishwasher') ? null : <DishwasherAppliance W={W} H={H} D={D} finish={cab.applianceFinish} />
       ) : applianceKind === 'freestandingHood' ? (
-        cab.hoodMount === 'wall' ? (
+        fitted.includes('hood') ? null : cab.hoodMount === 'wall' ? (
           <group position={[0, 0, -D / 2]}>
             <ChimneyHood width={cab.width} ceilingHeight={roomHeightMm} mountHeight={elevation} finish={cab.applianceFinish} />
           </group>
@@ -3360,7 +3375,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
           <Countertop W={W} D={D} material={countertopMat} thickness={countertopThickness / 1000}
             {...sinkRenderProps(cab)}
             textureMap={textureMap} overhang={countertopOverhang(cab)} />
-          {hasHob(cab) && (
+          {hasHob(cab) && !fitted.includes('hob') && (
             <group position={[0, countertopThickness / 1000, 0]}>
               <HobPlate W={W} D={D} />
             </group>
@@ -3980,6 +3995,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
   }
   const userQuality = useRef(storedQuality())
   const [quality, setQualityState] = useState(() => userQuality.current || defaultQuality())
+  const fittedSlots = useMemo(() => fittedSlotsByCabinet(visiblePlaced(placedModels, { quality, share, view: '3d' })), [placedModels, quality, share])
   const wrapRef = useRef(null)
   const [fitH, setFitH] = useState(null)
   useEffect(() => {
@@ -4131,7 +4147,8 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         <StaticBatch enabled={!openMode && doorsSettled} version={batchVersion}>
         {cabinets.map(cab=>{
           return <Cabinet key={cab.id} cab={cab} countertopMat={countertopMat} countertopThickness={countertopThickness} textureMap={textureMap} roomHeightMm={ROOM_H * 1000}
-            openMode={openMode} openKeys={openCabs.find(e => e.id === cab.id)?.keys || NO_OPEN_KEYS} onToggleFront={toggleFront}/>
+            openMode={openMode} openKeys={openCabs.find(e => e.id === cab.id)?.keys || NO_OPEN_KEYS} onToggleFront={toggleFront}
+            fitted={fittedSlots.get(cab.id) || NO_SLOTS}/>
         })}
         {backsplashSegments.map(seg => (
           <Backsplash3D key={seg.id} seg={seg} cabinets={cabinets} countertopMat={countertopMat}

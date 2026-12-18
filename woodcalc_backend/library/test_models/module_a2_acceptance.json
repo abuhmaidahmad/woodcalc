@@ -1,0 +1,444 @@
+{
+  "description": "Module A part 2 acceptance: an oven fitted in an oven tower, a hob in the countertop, a row of three pendants 750 mm above the island, a table with four chairs, and a locked plant hidden from the plan and the customer view.",
+  "countertop_thickness": 30,
+  "room_height": 2700,
+  "expected": {
+    "items_subtotal": 1850,
+    "pendant_clearance_mm": 750
+  },
+  "planner_data": {
+    "room": {
+      "width": 4000,
+      "depth": 4500,
+      "ceilingHeight": 2700
+    },
+    "walls": [],
+    "cabinets": [
+      {
+        "id": 201,
+        "label": "T600",
+        "category": "tall",
+        "subtype": "Oven Tower",
+        "x": 0,
+        "y": 0,
+        "width": 600,
+        "depth": 560,
+        "height": 2200,
+        "rotation": 0,
+        "elevation": 0,
+        "baseHeight": 800
+      },
+      {
+        "id": 202,
+        "label": "B800",
+        "category": "base",
+        "subtype": "Drawers",
+        "hob": true,
+        "x": 600,
+        "y": 0,
+        "width": 800,
+        "depth": 560,
+        "height": 720,
+        "rotation": 0,
+        "elevation": 0
+      },
+      {
+        "id": 203,
+        "label": "B1800",
+        "category": "base",
+        "subtype": "Drawers",
+        "x": 1000,
+        "y": 1800,
+        "width": 1800,
+        "depth": 900,
+        "height": 720,
+        "rotation": 0,
+        "elevation": 0
+      }
+    ],
+    "countertopThickness": 30,
+    "placedModels": [
+      {
+        "id": "pm-oven",
+        "modelId": 11,
+        "snapshot": {
+          "name": "Oven 60",
+          "brand": "",
+          "category": "appliance",
+          "kind": "oven",
+          "mount_type": "floor",
+          "width_mm": 595,
+          "height_mm": 595,
+          "depth_mm": 560,
+          "file": "/media/models3d/m11.glb",
+          "thumbnail": null,
+          "unit_price": 650,
+          "mount_height_mm": null
+        },
+        "x": 300,
+        "y": 280,
+        "z": 880,
+        "rotation": 0,
+        "attach": {
+          "cabinetId": 201,
+          "slot": "oven"
+        },
+        "inProposal": true,
+        "hiddenInShare": false
+      },
+      {
+        "id": "pm-hob",
+        "modelId": 12,
+        "snapshot": {
+          "name": "Hob 78",
+          "brand": "",
+          "category": "appliance",
+          "kind": "hob",
+          "mount_type": "floor",
+          "width_mm": 780,
+          "height_mm": 50,
+          "depth_mm": 510,
+          "file": "/media/models3d/m12.glb",
+          "thumbnail": null,
+          "unit_price": 300,
+          "mount_height_mm": null
+        },
+        "x": 1000,
+        "y": 280,
+        "z": 830,
+        "rotation": 0,
+        "attach": {
+          "cabinetId": 202,
+          "slot": "hob"
+        },
+        "inProposal": true,
+        "hiddenInShare": false
+      },
+      {
+        "id": "pm-lamp-1",
+        "modelId": 13,
+        "snapshot": {
+          "name": "Pendant",
+          "brand": "",
+          "category": "light_pendant",
+          "kind": "pendant",
+          "mount_type": "ceiling",
+          "width_mm": 300,
+          "height_mm": 400,
+          "depth_mm": 300,
+          "file": "/media/models3d/m13.glb",
+          "thumbnail": null,
+          "unit_price": 80,
+          "mount_height_mm": null,
+          "drop_mm": 700,
+          "material_slots": [
+            {
+              "name": "Bulb",
+              "label": "Bulb",
+              "preset": "",
+              "color": ""
+            },
+            {
+              "name": "Shade",
+              "label": "Shade",
+              "preset": "gloss",
+              "color": "#1f3a5f"
+            }
+          ]
+        },
+        "x": 1300,
+        "y": 2250,
+        "z": 1580,
+        "rotation": 0,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false,
+        "drop": 720,
+        "rowId": "row-1"
+      },
+      {
+        "id": "pm-lamp-2",
+        "modelId": 13,
+        "snapshot": {
+          "name": "Pendant",
+          "brand": "",
+          "category": "light_pendant",
+          "kind": "pendant",
+          "mount_type": "ceiling",
+          "width_mm": 300,
+          "height_mm": 400,
+          "depth_mm": 300,
+          "file": "/media/models3d/m13.glb",
+          "thumbnail": null,
+          "unit_price": 80,
+          "mount_height_mm": null,
+          "drop_mm": 700,
+          "material_slots": [
+            {
+              "name": "Bulb",
+              "label": "Bulb",
+              "preset": "",
+              "color": ""
+            },
+            {
+              "name": "Shade",
+              "label": "Shade",
+              "preset": "gloss",
+              "color": "#1f3a5f"
+            }
+          ]
+        },
+        "x": 1900,
+        "y": 2250,
+        "z": 1580,
+        "rotation": 0,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false,
+        "drop": 720,
+        "rowId": "row-1"
+      },
+      {
+        "id": "pm-lamp-3",
+        "modelId": 13,
+        "snapshot": {
+          "name": "Pendant",
+          "brand": "",
+          "category": "light_pendant",
+          "kind": "pendant",
+          "mount_type": "ceiling",
+          "width_mm": 300,
+          "height_mm": 400,
+          "depth_mm": 300,
+          "file": "/media/models3d/m13.glb",
+          "thumbnail": null,
+          "unit_price": 80,
+          "mount_height_mm": null,
+          "drop_mm": 700,
+          "material_slots": [
+            {
+              "name": "Bulb",
+              "label": "Bulb",
+              "preset": "",
+              "color": ""
+            },
+            {
+              "name": "Shade",
+              "label": "Shade",
+              "preset": "gloss",
+              "color": "#1f3a5f"
+            }
+          ]
+        },
+        "x": 2500,
+        "y": 2250,
+        "z": 1580,
+        "rotation": 0,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false,
+        "drop": 720,
+        "rowId": "row-1"
+      },
+      {
+        "id": "pm-table",
+        "modelId": 14,
+        "snapshot": {
+          "name": "Table 160",
+          "brand": "",
+          "category": "table",
+          "kind": "table",
+          "mount_type": "floor",
+          "width_mm": 1600,
+          "height_mm": 750,
+          "depth_mm": 900,
+          "file": "/media/models3d/m14.glb",
+          "thumbnail": null,
+          "unit_price": 500,
+          "mount_height_mm": null
+        },
+        "x": 1900,
+        "y": 3800,
+        "z": 0,
+        "rotation": 0,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false
+      },
+      {
+        "id": "pm-chair-1",
+        "modelId": 15,
+        "snapshot": {
+          "name": "Chair",
+          "brand": "",
+          "category": "chair",
+          "kind": "chair",
+          "mount_type": "floor",
+          "width_mm": 450,
+          "height_mm": 900,
+          "depth_mm": 500,
+          "file": "/media/models3d/m15.glb",
+          "thumbnail": null,
+          "unit_price": 40,
+          "mount_height_mm": null,
+          "material_slots": [
+            {
+              "name": "Fabric",
+              "label": "Seat",
+              "preset": "fabric",
+              "color": "#7a5c3e"
+            }
+          ]
+        },
+        "x": 1900,
+        "y": 3050,
+        "z": 0,
+        "rotation": 0,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false,
+        "setId": "set-1",
+        "tableId": "pm-table",
+        "materials": {
+          "Fabric": {
+            "color": "#2e4a2e"
+          }
+        }
+      },
+      {
+        "id": "pm-chair-2",
+        "modelId": 15,
+        "snapshot": {
+          "name": "Chair",
+          "brand": "",
+          "category": "chair",
+          "kind": "chair",
+          "mount_type": "floor",
+          "width_mm": 450,
+          "height_mm": 900,
+          "depth_mm": 500,
+          "file": "/media/models3d/m15.glb",
+          "thumbnail": null,
+          "unit_price": 40,
+          "mount_height_mm": null,
+          "material_slots": [
+            {
+              "name": "Fabric",
+              "label": "Seat",
+              "preset": "fabric",
+              "color": "#7a5c3e"
+            }
+          ]
+        },
+        "x": 3000,
+        "y": 3800,
+        "z": 0,
+        "rotation": 90,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false,
+        "setId": "set-1",
+        "tableId": "pm-table"
+      },
+      {
+        "id": "pm-chair-3",
+        "modelId": 15,
+        "snapshot": {
+          "name": "Chair",
+          "brand": "",
+          "category": "chair",
+          "kind": "chair",
+          "mount_type": "floor",
+          "width_mm": 450,
+          "height_mm": 900,
+          "depth_mm": 500,
+          "file": "/media/models3d/m15.glb",
+          "thumbnail": null,
+          "unit_price": 40,
+          "mount_height_mm": null,
+          "material_slots": [
+            {
+              "name": "Fabric",
+              "label": "Seat",
+              "preset": "fabric",
+              "color": "#7a5c3e"
+            }
+          ]
+        },
+        "x": 1900,
+        "y": 4550,
+        "z": 0,
+        "rotation": 180,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false,
+        "setId": "set-1",
+        "tableId": "pm-table"
+      },
+      {
+        "id": "pm-chair-4",
+        "modelId": 15,
+        "snapshot": {
+          "name": "Chair",
+          "brand": "",
+          "category": "chair",
+          "kind": "chair",
+          "mount_type": "floor",
+          "width_mm": 450,
+          "height_mm": 900,
+          "depth_mm": 500,
+          "file": "/media/models3d/m15.glb",
+          "thumbnail": null,
+          "unit_price": 40,
+          "mount_height_mm": null,
+          "material_slots": [
+            {
+              "name": "Fabric",
+              "label": "Seat",
+              "preset": "fabric",
+              "color": "#7a5c3e"
+            }
+          ]
+        },
+        "x": 800,
+        "y": 3800,
+        "z": 0,
+        "rotation": 270,
+        "attach": null,
+        "inProposal": true,
+        "hiddenInShare": false,
+        "setId": "set-1",
+        "tableId": "pm-table"
+      },
+      {
+        "id": "pm-plant",
+        "modelId": 16,
+        "snapshot": {
+          "name": "Plant",
+          "brand": "",
+          "category": "plant",
+          "kind": "plant",
+          "mount_type": "floor",
+          "width_mm": 400,
+          "height_mm": 1200,
+          "depth_mm": 400,
+          "file": "/media/models3d/m16.glb",
+          "thumbnail": null,
+          "unit_price": 25,
+          "mount_height_mm": null
+        },
+        "x": 3600,
+        "y": 3800,
+        "z": 0,
+        "rotation": 0,
+        "attach": null,
+        "inProposal": false,
+        "hiddenInShare": true,
+        "hiddenIn": [
+          "plan"
+        ],
+        "locked": true
+      }
+    ]
+  }
+}

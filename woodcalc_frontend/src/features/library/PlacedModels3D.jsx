@@ -1,17 +1,18 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useThree } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 import { loadModel } from './modelLoader'
 import { cabinetSurfaces, itemSize, mountOf, visiblePlaced } from './placement'
-import { groupByFile, instanceMatrix, itemMatrix, sceneBounds, sceneMeshes, INSTANCE_FROM } from './instancing'
+import { centroid, groupByFile, instanceMatrix, itemMatrix, sceneBounds, sceneMeshes, wantsLod, INSTANCE_FROM } from './instancing'
+import { GLOW_COLOR, glowMode, glowsFor, lightSlots, looksKey, materialFor } from './materials'
 
 const boundsCache = new WeakMap()
 const boundsOf = (gltf) => {
-  if (!boundsCache.has(gltf)) boundsCache.set(gltf, { bbox: sceneBounds(gltf.scene), meshes: sceneMeshes(gltf.scene) })
+  if (!boundsCache.has(gltf)) boundsCache.set(gltf, { bbox: sceneBounds(gltf.scene), meshes: sceneMeshes(gltf.scene, gltf.parser?.associations) })
   return boundsCache.get(gltf)
 }
 
-function useGltf(url) {
+function useGltf(url, keepPrevious = false) {
   const [state, setState] = useState({ url: null, gltf: null, failed: false })
   const invalidate = useThree((s) => s.invalidate)
   useEffect(() => {
@@ -22,7 +23,8 @@ function useGltf(url) {
     )
     return () => { live = false }
   }, [url, invalidate])
-  return state.url === url ? state : { gltf: null, failed: false }
+  if (state.url === url) return state
+  return keepPrevious && state.gltf ? { gltf: state.gltf, failed: false } : { gltf: null, failed: false }
 }
 
 function Placeholder({ item, failed, onPointerDown }) {
@@ -38,8 +40,10 @@ function Placeholder({ item, failed, onPointerDown }) {
   )
 }
 
-function SingleModel({ item, gltf, shadows, onPointerDown }) {
+function SingleModel({ item, gltf, shadows, quality, onPointerDown }) {
   const { bbox, meshes } = boundsOf(gltf)
+  const glow = glowMode(meshes, glowsFor(item))
+  const mats = meshes.map(({ mesh, matIndex }) => materialFor(mesh.material, matIndex, item, quality, glow))
   const root = useMemo(() => {
     const g = new THREE.Group()
     for (const { mesh } of meshes) {
@@ -51,17 +55,19 @@ function SingleModel({ item, gltf, shadows, onPointerDown }) {
   }, [meshes])
   useLayoutEffect(() => {
     root.children.forEach((c, i) => {
+      c.material = mats[i]
       c.matrix.copy(instanceMatrix(item, bbox, meshes[i].local))
       c.castShadow = shadows
       c.receiveShadow = shadows
       c.userData.placedId = item.id
     })
-  }, [root, item, bbox, meshes, shadows])
+  }, [root, item, bbox, meshes, shadows, mats])
   return <primitive object={root} onPointerDown={(e) => onPointerDown(e, item.id)} />
 }
 
-function InstancedModel({ items, gltf, shadows, onPointerDown }) {
+function InstancedModel({ items, gltf, shadows, quality, onPointerDown }) {
   const { bbox, meshes } = boundsOf(gltf)
+  const glow = glowMode(meshes, glowsFor(items[0]))
   const refs = useRef([])
   const invalidate = useThree((s) => s.invalidate)
   useLayoutEffect(() => {
@@ -76,20 +82,36 @@ function InstancedModel({ items, gltf, shadows, onPointerDown }) {
   }, [items, bbox, meshes, invalidate])
   return (
     <group>
-      {meshes.map(({ mesh }, k) => (
+      {meshes.map(({ mesh, matIndex }, k) => (
         <instancedMesh key={`${k}-${items.length}`} ref={(el) => { refs.current[k] = el }}
-          args={[mesh.geometry, mesh.material, items.length]} castShadow={shadows} receiveShadow={shadows}
+          args={[mesh.geometry, materialFor(mesh.material, matIndex, items[0], quality, glow), items.length]} castShadow={shadows} receiveShadow={shadows}
           onPointerDown={(e) => { if (e.instanceId != null) onPointerDown(e, items[e.instanceId].id) }} />
       ))}
     </group>
   )
 }
 
-function ModelSet({ url, items, shadows, onPointerDown }) {
-  const { gltf, failed } = useGltf(url)
+function ModelSet({ items, shadows, quality, onPointerDown }) {
+  const file = items[0].snapshot.file
+  const lod = items[0].snapshot.lod_file || null
+  const [far, setFar] = useState(() => !!lod && quality === 'low')
+  const center = useMemo(() => new THREE.Vector3(...centroid(items)), [items])
+  useFrame(({ camera }) => {
+    if (!lod) return
+    const next = wantsLod(camera.position.distanceTo(center), far, quality)
+    if (next !== far) setFar(next)
+  })
+  const { gltf, failed } = useGltf(far && lod ? lod : file, true)
   if (!gltf) return items.map((it) => <Placeholder key={it.id} item={it} failed={failed} onPointerDown={onPointerDown} />)
-  if (items.length >= INSTANCE_FROM) return <InstancedModel items={items} gltf={gltf} shadows={shadows} onPointerDown={onPointerDown} />
-  return <SingleModel item={items[0]} gltf={gltf} shadows={shadows} onPointerDown={onPointerDown} />
+  if (items.length >= INSTANCE_FROM) return <InstancedModel items={items} gltf={gltf} shadows={shadows} quality={quality} onPointerDown={onPointerDown} />
+  return <SingleModel item={items[0]} gltf={gltf} shadows={shadows} quality={quality} onPointerDown={onPointerDown} />
+}
+
+function PendantLights({ items, quality }) {
+  return lightSlots(items, quality).map((it) => (
+    <pointLight key={it.id} position={[(Number(it.x) || 0) / 1000, (Number(it.z) || 0) / 1000 - 0.05, (Number(it.y) || 0) / 1000]}
+      color={GLOW_COLOR} intensity={1.6} distance={3.5} decay={2} castShadow={false} />
+  ))
 }
 
 function SelectionBox({ item }) {
@@ -133,8 +155,8 @@ function surfaceHit(camera, cabinets, countertopThickness) {
 }
 
 export default function PlacedModels3D({ items, cabinets, countertopThickness = 30, quality = 'standard', share = false, selectedId = null, onSelect = null, onMove = null }) {
-  const shown = useMemo(() => visiblePlaced(items, { quality, share }), [items, quality, share])
-  const groups = useMemo(() => [...groupByFile(shown).entries()], [shown])
+  const shown = useMemo(() => visiblePlaced(items, { quality, share, view: '3d' }), [items, quality, share])
+  const groups = useMemo(() => [...groupByFile(shown, (it) => looksKey(it, { glow: glowsFor(it) })).entries()], [shown])
   const shadows = quality !== 'low'
   const { camera, gl, controls, invalidate } = useThree()
   const drag = useRef(null)
@@ -152,8 +174,8 @@ export default function PlacedModels3D({ items, cabinets, countertopThickness = 
       const it = cur.find((m) => m.id === d.id)
       if (!it || !mv) return
       const mount = mountOf(it)
-      const s = mount === 'surface' ? surfaceHit(camera, cabs, ct) : null
-      const p = s || planeHit(camera, mount === 'wall' ? (Number(it.z) || 0) / 1000 : 0)
+      const s = mount === 'surface' && !it.fitted ? surfaceHit(camera, cabs, ct) : null
+      const p = s || planeHit(camera, (mount === 'wall' || mount === 'ceiling') && !it.fitted ? (Number(it.z) || 0) / 1000 : 0)
       if (!p) return
       mv(d.id, { x: p.x, y: p.y }, s ? s.z : null)
       invalidate()
@@ -172,7 +194,7 @@ export default function PlacedModels3D({ items, cabinets, countertopThickness = 
     if (!onSelect) return
     e.stopPropagation()
     onSelect(id)
-    if (!onMove) return
+    if (!onMove || shown.find((m) => m.id === id)?.locked) return
     drag.current = { id }
     if (controls) controls.enabled = false
   }
@@ -180,7 +202,8 @@ export default function PlacedModels3D({ items, cabinets, countertopThickness = 
   const selected = shown.find((m) => m.id === selectedId)
   return (
     <group name="placed-models">
-      {groups.map(([url, list]) => <ModelSet key={url} url={url} items={list} shadows={shadows} onPointerDown={onPointerDown} />)}
+      {groups.map(([key, list]) => <ModelSet key={key} items={list} shadows={shadows} quality={quality} onPointerDown={onPointerDown} />)}
+      <PendantLights items={shown} quality={quality} />
       {selected && <SelectionBox item={selected} />}
     </group>
   )

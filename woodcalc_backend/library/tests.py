@@ -1,3 +1,4 @@
+import json
 import shutil
 import tempfile
 
@@ -30,6 +31,15 @@ class InspectGlbTests(SimpleTestCase):
         m = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 5, 0, 0, 1]
         r = inspect_glb(box_glb((0.3, 0.3, 0.3), node={'matrix': m}))
         self.assertEqual([round(v, 4) for v in r['bbox_m']], [0.3, 0.3, 0.3])
+
+    def test_meshopt_file_keeps_its_real_size(self):
+        from pathlib import Path
+        r = inspect_glb((Path(__file__).parent / 'test_models' / 'fridge_meshopt.glb').read_bytes())
+        self.assertEqual(r['compression'], ['EXT_meshopt_compression'])
+        self.assertEqual([round(v * 1000) for v in r['bbox_m']], [600, 850, 600])
+
+    def test_names_unnamed_materials_by_position(self):
+        self.assertEqual(inspect_glb(box_glb())['materials'], ['Material 1'])
 
     def test_embedded_textures_pass(self):
         self.assertEqual(inspect_glb(box_glb(texture='embedded'))['textures'], 1)
@@ -182,6 +192,97 @@ class LibraryApiTests(LibraryApiTestBase):
         self.assertEqual(self.upload(user=self.member(self.company, 'auditor')).status_code, 403)
 
 
+class LibraryPart2Tests(LibraryApiTestBase):
+    def staff(self):
+        return User.objects.create_user(username='staff@woodcalc.com', email='staff@woodcalc.com', password='pass12345', is_staff=True)
+
+    def global_upload(self, user, **fields):
+        body = {
+            'name': 'Pendant', 'category': 'light_pendant', 'kind': 'pendant', 'width_mm': 300, 'height_mm': 400, 'depth_mm': 300,
+            'file': SimpleUploadedFile('p.glb', box_glb((0.3, 0.4, 0.3)), content_type='model/gltf-binary'), **fields,
+        }
+        return self.api(user).post('/api/library/global-models/', body, format='multipart')
+
+    def test_new_categories_get_their_default_mount_and_proposal_flag(self):
+        cases = [
+            ('light_pendant', 'pendant', 'ceiling', True), ('table', 'table', 'floor', True), ('plant', 'plant', 'floor', False),
+            ('tableware', 'fruit_bowl', 'surface', False), ('small_appliance', 'kettle', 'surface', True),
+        ]
+        for category, kind, mount, in_proposal in cases:
+            res = self.upload(category=category, kind=kind, name=kind, depth_mm=600)
+            self.assertEqual(res.status_code, 201, res.content)
+            self.assertEqual((res.data['mount_type'], res.data['in_proposal']), (mount, in_proposal), category)
+
+    def test_ceiling_item_keeps_its_drop(self):
+        res = self.upload(category='light_pendant', kind='pendant', drop_mm=700)
+        self.assertEqual((res.data['mount_type'], res.data['drop_mm']), ('ceiling', 700))
+
+    def test_material_slots_are_cleaned_and_checked(self):
+        slots = [{'name': ' Fabric ', 'label': 'Seat', 'preset': 'fabric', 'color': '#A1B2C3'}, {'name': 'Legs', 'preset': 'chrome'}]
+        res = self.upload(material_slots=json.dumps(slots))
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.data['material_slots'], [
+            {'name': 'Fabric', 'label': 'Seat', 'preset': 'fabric', 'color': '#a1b2c3'},
+            {'name': 'Legs', 'label': 'Legs', 'preset': 'chrome', 'color': ''},
+        ])
+        item = res.data['id']
+        bad = lambda slots: self.api().patch(f'/api/library/models/{item}/', {'material_slots': slots}, format='json')
+        self.assertIn('not a material type', str(bad([{'name': 'a', 'preset': 'gold'}]).data))
+        self.assertIn('not a colour', str(bad([{'name': 'a', 'color': 'red'}]).data))
+        self.assertIn('listed twice', str(bad([{'name': 'a'}, {'name': 'a'}]).data))
+        self.assertIn('material name', str(bad([{'label': 'x'}]).data))
+
+    def test_low_detail_copy_is_checked(self):
+        res = self.upload(lod_file=SimpleUploadedFile('lod.glb', box_glb()[:-20]))
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('Low-detail copy', str(res.data['lod_file'][0]))
+        res = self.upload(lod_file=SimpleUploadedFile('lod.glb', box_glb((0.6, 0.85, 0.6))))
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertTrue(res.data['lod_file'])
+
+    def test_recently_used_is_per_user_and_newest_first(self):
+        a = self.upload(name='A').data['id']
+        b = self.upload(name='B').data['id']
+        get = lambda user=None: [m['name'] for m in self.api(user).get('/api/library/models/?recent=1').data]
+        self.assertEqual(get(), [])
+        self.api().post(f'/api/library/models/{a}/used/')
+        self.api().post(f'/api/library/models/{b}/used/')
+        self.assertEqual(get(), ['B', 'A'])
+        self.api().post(f'/api/library/models/{a}/used/')
+        self.assertEqual(get(), ['A', 'B'])
+        self.assertTrue(self.api().get(f'/api/library/models/{a}/').data['is_recent'])
+        self.assertEqual(get(self.member(self.company, 'admin')), [])
+
+    def test_only_staff_manage_the_global_library(self):
+        self.assertEqual(self.global_upload(self.owner).status_code, 403)
+        res = self.global_upload(self.staff())
+        self.assertEqual(res.status_code, 201, res.content)
+        item = Model3D.objects.get(pk=res.data['id'])
+        self.assertIsNone(item.tenant)
+        self.assertTrue(res.data['is_global'])
+        for user in (self.owner, self.other_owner):
+            listed = self.api(user).get('/api/library/models/?scope=global').data
+            self.assertEqual([m['name'] for m in listed], ['Pendant'])
+        self.assertEqual(self.api().patch(f'/api/library/models/{item.id}/', {'name': 'x'}, format='json').status_code, 404)
+        self.assertEqual(self.api().delete(f'/api/library/models/{item.id}/').status_code, 404)
+
+    def test_copying_a_global_item_makes_one_editable_company_copy(self):
+        glob = self.global_upload(self.staff(), unit_price='55.00').data['id']
+        res = self.api().post(f'/api/library/models/{glob}/copy/')
+        self.assertEqual(res.status_code, 201, res.content)
+        copy = Model3D.objects.get(pk=res.data['id'])
+        self.assertEqual((copy.tenant, copy.copied_from_id, str(copy.unit_price), copy.file.name), (self.company, glob, '55.00', Model3D.objects.get(pk=glob).file.name))
+        self.assertEqual(self.api().post(f'/api/library/models/{glob}/copy/').data['id'], copy.id)
+        self.assertEqual(self.api().patch(f'/api/library/models/{copy.id}/', {'unit_price': '60.00'}, format='json').data['unit_price'], '60.00')
+        self.assertEqual(str(Model3D.objects.get(pk=glob).unit_price), '55.00')
+        self.assertEqual([m['id'] for m in self.api().get('/api/library/models/?scope=company').data], [copy.id])
+        self.assertEqual([m['id'] for m in self.api().get('/api/library/models/').data], [copy.id])
+        self.assertEqual([m['id'] for m in self.api().get('/api/library/models/?scope=global').data], [glob])
+        self.assertEqual([m['id'] for m in self.api(self.other_owner).get('/api/library/models/').data], [glob])
+        self.assertEqual(self.api(self.other_owner).get(f'/api/library/models/{copy.id}/').status_code, 404)
+        self.assertEqual(self.api().post(f'/api/library/models/{copy.id}/copy/').status_code, 400)
+
+
 class ShareViewTests(TestCase):
     def setUp(self):
         import json
@@ -210,3 +311,26 @@ class ShareViewTests(TestCase):
     def test_room_without_models_keeps_its_payload(self):
         res = self.client.get(f'/api/crm/rooms/shared/{self.plain_token}/')
         self.assertNotIn('placedModels', res.json())
+
+    def test_part2_room_keeps_fit_rows_sets_and_looks_without_prices(self):
+        import json
+        import uuid
+        from pathlib import Path
+
+        from crm.models import Room
+
+        fixture = json.loads((Path(__file__).parent / 'test_models' / 'module_a2_acceptance.json').read_text())
+        token = uuid.uuid4()
+        Room.objects.create(project=Room.objects.first().project, name='Part 2', share_token=token, planner_data=fixture['planner_data'])
+        items = {i['id']: i for i in self.client.get(f'/api/crm/rooms/shared/{token}/').json()['placedModels']}
+        self.assertNotIn('pm-plant', items)
+        self.assertEqual(len(items), 10)
+        self.assertEqual(items['pm-oven']['attach'], {'cabinetId': 201, 'slot': 'oven'})
+        self.assertEqual(items['pm-lamp-2']['drop'], fixture['planner_data']['placedModels'][3]['drop'])
+        self.assertEqual(items['pm-lamp-2']['rowId'], 'row-1')
+        self.assertEqual(items['pm-lamp-2']['snapshot']['material_slots'][1]['preset'], 'gloss')
+        self.assertEqual(items['pm-chair-1']['setId'], 'set-1')
+        self.assertEqual(items['pm-chair-1']['materials'], {'Fabric': {'color': '#2e4a2e'}})
+        for item in items.values():
+            self.assertNotIn('unit_price', item['snapshot'])
+            self.assertNotIn('locked', item)

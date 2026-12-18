@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react'
 import { useTranslation } from '../../i18n/LanguageContext'
-import { listModels } from '../../api/library'
+import { listModels, markUsed } from '../../api/library'
 import { CATEGORIES } from './categories'
 
 const ACCENT = '#C8902A'
 const TOUCH = 44
+const RECENT = '__recent'
 
 export function PickerList({ items, onAdd }) {
   const { t } = useTranslation()
@@ -19,7 +20,7 @@ export function PickerList({ items, onAdd }) {
             <div style={{ fontSize: 12, fontWeight: 700, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.name}</div>
             <div style={{ fontSize: 10, color: '#7a6d5f' }}>{m.width_mm}x{m.height_mm}x{m.depth_mm} · {t(`modelLibrary.mount.${m.mount_type}`)}</div>
           </div>
-          <button type="button" onClick={() => onAdd(m)} data-add-placed={m.id}
+          <button type="button" onClick={() => { onAdd(m); markUsed(m.id).catch(() => {}) }} data-add-placed={m.id}
             style={{ minWidth: TOUCH, minHeight: TOUCH, borderRadius: 8, border: `1px solid ${ACCENT}`, background: ACCENT, color: '#fff', fontSize: 12, fontWeight: 700, cursor: 'pointer' }}>
             {t('modelLibrary.add')}
           </button>
@@ -39,7 +40,7 @@ export default function LibraryPicker({ onAdd }) {
   useEffect(() => {
     let live = true
     const id = setTimeout(() => {
-      listModels({ search, category })
+      listModels(category === RECENT ? { search, recent: true } : { search, category })
         .then((rows) => { if (live) { setItems(rows); setError('') } })
         .catch((e) => { if (live) { setItems([]); setError(e.message || String(e)) } })
     }, 250)
@@ -53,6 +54,7 @@ export default function LibraryPicker({ onAdd }) {
       <select value={category} onChange={(e) => setCategory(e.target.value)}
         style={{ minHeight: TOUCH, padding: '0 8px', borderRadius: 8, border: '1px solid #ddd6cc', fontSize: 13, background: '#fff' }} data-picker-category>
         <option value="">{t('modelLibrary.all')}</option>
+        <option value={RECENT}>{t('modelLibrary.view.recent')}</option>
         {CATEGORIES.map((c) => <option key={c} value={c}>{t(`modelLibrary.category.${c}`)}</option>)}
       </select>
       {error && <div style={{ fontSize: 12, color: '#b3261e' }}>{error}</div>}
