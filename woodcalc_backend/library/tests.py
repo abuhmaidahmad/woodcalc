@@ -276,6 +276,9 @@ class LibraryPart2Tests(LibraryApiTestBase):
         self.assertEqual(self.api().patch(f'/api/library/models/{copy.id}/', {'unit_price': '60.00'}, format='json').data['unit_price'], '60.00')
         self.assertEqual(str(Model3D.objects.get(pk=glob).unit_price), '55.00')
         self.assertEqual([m['id'] for m in self.api().get('/api/library/models/?scope=company').data], [copy.id])
+        self.assertEqual([m['id'] for m in self.api().get('/api/library/models/').data], [copy.id])
+        self.assertEqual([m['id'] for m in self.api().get('/api/library/models/?scope=global').data], [glob])
+        self.assertEqual([m['id'] for m in self.api(self.other_owner).get('/api/library/models/').data], [glob])
         self.assertEqual(self.api(self.other_owner).get(f'/api/library/models/{copy.id}/').status_code, 404)
         self.assertEqual(self.api().post(f'/api/library/models/{copy.id}/copy/').status_code, 400)
 

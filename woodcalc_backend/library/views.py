@@ -56,6 +56,9 @@ class Model3DViewSet(ModelViewSet):
             qs = qs.filter(tenant__isnull=True)
         elif params.get('scope') == 'company':
             qs = qs.filter(tenant=company)
+        elif self.action == 'list':
+            copied = Model3D.objects.filter(tenant=company, is_active=True, copied_from__isnull=False).values('copied_from')
+            qs = qs.exclude(tenant__isnull=True, pk__in=copied)
         if params.get('recent') in ('1', 'true'):
             qs = qs.filter(used_at__isnull=False).order_by('-used_at')[:RECENT_LIMIT]
         return qs
