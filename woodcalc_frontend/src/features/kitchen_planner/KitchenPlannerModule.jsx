@@ -48,6 +48,7 @@ import LibraryPicker from '../library/LibraryPicker'
 import PlacedItemsBom from '../library/PlacedItemsBom'
 import PlacedModelPanel from '../library/PlacedModelPanel'
 import { newPlacedModel, placeAt, resolvePlacements, rotateBy } from '../library/placement'
+import Dxf2020Preview from './Dxf2020Preview'
 
 // Numeric dimension input that keeps its own local text while typing.
 // A plain controlled <input value={number}> fights the user: clearing the
@@ -738,6 +739,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
   const [projectId, setProjectId] = useState(initialProjectId)
   const [showLinkModal, setShowLinkModal] = useState(false)
   const [showLeadModal, setShowLeadModal] = useState(false)
+  const [showDxf2020Import, setShowDxf2020Import] = useState(false)
   const [pendingSave, setPendingSave] = useState(false)
   const [projectName, setProjectNameState]         = useState(initialRoomName || t('kitchenPlannerModule.untitledKitchen'))
   const [editingName, setEditingName]         = useState(false)
@@ -1225,6 +1227,28 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
     setRoomId(newRoomId)
   }
 
+  // Apply a planner_data blob returned by the backend (e.g. after DXF import)
+  // directly to the live planner state so the canvas updates without a page reload.
+  function applyImportedPlannerData(pd) {
+    if (!pd) return
+    if (pd.walls)              setWallsState(migrateLegacyWalls(pd.walls, pd.wallThickness || 120, SCALE))
+    if (pd.stairs)             setStairsState(pd.stairs)
+    if (pd.wallThickness)      setWallThicknessState(pd.wallThickness)
+    if (pd.room)               setRoomState(r => ({ ...r, ...pd.room }))
+    if (pd.elements)           setElementsState(pd.elements)
+    if (pd.cabinets)           setCabinetsState(backfillOverrideFlags(pd.cabinets.map(syncLabelToWidth), pd.projectDefaults))
+    if (pd.baseHeight)         setBaseHeightState(pd.baseHeight)
+    if (pd.projectDefaults)    setProjectDefaultsState(pd.projectDefaults)
+    if (pd.countertopThickness) setCountertopThicknessState(pd.countertopThickness)
+  }
+
+  function handleDxfImportDone(room) {
+    setShowDxf2020Import(false)
+    applyImportedPlannerData(room?.planner_data)
+    setSavedMsg('Imported')
+    setTimeout(() => setSavedMsg(''), 3000)
+  }
+
   // Before confirming (or submitting a revision): drawer systems missing sizes,
   // and what a re-confirmation changes versus the last snapshot. Shown only
   // when there's something to show; false = the user backed out.
@@ -1405,6 +1429,11 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
           ))}
         </div>
         <div style={s.topRight}>
+          {!locked && !readOnly && roomId && (
+            <button onClick={() => setShowDxf2020Import(true)} style={{ ...s.saveBtn, fontSize: 11, color: '#8899CC' }}>
+              ⬆ Import 2020
+            </button>
+          )}
           {baseHeight && (
             <button onClick={() => { setProjectDefaults(p => p ? { ...p, baseHeight } : p); setBaseHeight(null) }}
               style={{ ...s.saveBtn, fontSize: 11, color: '#888' }}>
@@ -1513,6 +1542,15 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
       )}
 
       {showHistory && <RoomHistoryPanel roomId={roomId} onClose={() => setShowHistory(false)} />}
+
+      {showDxf2020Import && roomId && (
+        <Dxf2020Preview
+          roomId={roomId}
+          projectDefaults={projectDefaults}
+          onDone={handleDxfImportDone}
+          onCancel={() => setShowDxf2020Import(false)}
+        />
+      )}
 
       {showLinkModal && (
         <LinkProjectModal

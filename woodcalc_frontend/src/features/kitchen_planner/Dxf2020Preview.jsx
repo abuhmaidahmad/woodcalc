@@ -1,0 +1,566 @@
+import React, { useEffect, useRef, useState } from 'react'
+import { analyze, DEFAULT_CODE_MAPS, mapCode } from './dxf2020Analyze'
+import { postImport2020 } from '../../api/dxf2020'
+
+// ── Styles ────────────────────────────────────────────────────────────────
+
+const ACCENT = '#5B8DEF'
+const WARN   = '#E8A83A'
+const DARK   = '#1A1A2E'
+
+const s = {
+  overlay: {
+    position: 'fixed', inset: 0, zIndex: 2000,
+    background: 'rgba(0,0,0,0.75)',
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
+  },
+  modal: {
+    background: '#1E2235', borderRadius: 12, width: '92vw', maxWidth: 1100,
+    maxHeight: '90vh', display: 'flex', flexDirection: 'column',
+    boxShadow: '0 20px 60px rgba(0,0,0,0.6)',
+    color: '#DDE1F0', fontSize: 13,
+  },
+  header: {
+    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+    padding: '14px 20px', borderBottom: '1px solid rgba(255,255,255,0.1)',
+    fontWeight: 700, fontSize: 15,
+  },
+  body: { flex: 1, overflowY: 'auto', padding: '16px 20px' },
+  footer: {
+    padding: '12px 20px', borderTop: '1px solid rgba(255,255,255,0.1)',
+    display: 'flex', gap: 10, justifyContent: 'flex-end', alignItems: 'center',
+  },
+  btn: {
+    padding: '8px 18px', borderRadius: 7, cursor: 'pointer', fontWeight: 600,
+    fontSize: 13, border: 'none',
+  },
+  primary: { background: ACCENT, color: '#fff' },
+  secondary: { background: 'rgba(255,255,255,0.1)', color: '#ccc' },
+  danger: { background: '#E74C3C', color: '#fff' },
+  section: { marginBottom: 20 },
+  label: { fontSize: 11, color: '#8899BB', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 },
+  summaryGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(130px, 1fr))', gap: 10, marginBottom: 20 },
+  summaryCard: { background: 'rgba(255,255,255,0.05)', borderRadius: 8, padding: '10px 14px' },
+  summaryVal: { fontSize: 22, fontWeight: 700 },
+  summaryKey: { fontSize: 11, color: '#8899BB', marginTop: 2 },
+  table: { width: '100%', borderCollapse: 'collapse', fontSize: 12 },
+  th: { textAlign: 'left', padding: '6px 8px', borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#8899BB', fontWeight: 600, whiteSpace: 'nowrap' },
+  td: { padding: '5px 8px', borderBottom: '1px solid rgba(255,255,255,0.05)', verticalAlign: 'middle' },
+  unmapped: { background: 'rgba(232,168,58,0.12)', borderLeft: '3px solid ' + WARN },
+  warnChip: { background: 'rgba(232,168,58,0.2)', color: WARN, borderRadius: 4, padding: '1px 6px', fontSize: 11 },
+  select: { background: '#2A2F4A', color: '#DDE1F0', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 5, padding: '3px 6px', fontSize: 12, cursor: 'pointer' },
+  progressBar: { height: 6, background: 'rgba(255,255,255,0.1)', borderRadius: 3, overflow: 'hidden', marginTop: 12 },
+  progressFill: { height: '100%', background: ACCENT, transition: 'width 0.3s' },
+  matRow: { display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 16 },
+  matGroup: { display: 'flex', flexDirection: 'column', gap: 4, minWidth: 160 },
+  input: { background: '#2A2F4A', color: '#DDE1F0', border: '1px solid rgba(255,255,255,0.15)', borderRadius: 5, padding: '5px 8px', fontSize: 12 },
+}
+
+// ── WoodCalc cabinet types (category + subtype pairs) ─────────────────────
+
+const WOODCALC_TYPES = [
+  { value: 'base|Standard',      label: 'Base – Standard' },
+  { value: 'base|Drawers',       label: 'Base – Drawers' },
+  { value: 'base|Sink',          label: 'Base – Sink' },
+  { value: 'base|Hob + Oven',    label: 'Base – Hob + Oven' },
+  { value: 'corner|Blind',       label: 'Corner – Blind' },
+  { value: 'wall|Standard',      label: 'Wall – Standard' },
+  { value: 'wall|Appliance',     label: 'Wall – Appliance' },
+  { value: 'tall|Standard',      label: 'Tall – Standard' },
+  { value: 'accessories|Side Panel', label: 'Accessory – Side Panel' },
+  { value: 'accessories|Filler', label: 'Accessory – Filler' },
+]
+
+function typeValue(cat, sub) { return `${cat}|${sub}` }
+function typeFromValue(v) {
+  const [cat, sub] = v.split('|')
+  return { category: cat, subtype: sub }
+}
+
+// ── Material Picker ───────────────────────────────────────────────────────
+
+function MaterialRow({ label, field, value, onChange }) {
+  return (
+    <div style={s.matGroup}>
+      <div style={s.label}>{label}</div>
+      <input
+        style={s.input}
+        value={value || ''}
+        placeholder="e.g. White Matt"
+        onChange={e => onChange(field, e.target.value)}
+      />
+    </div>
+  )
+}
+
+// ── Summary cards ─────────────────────────────────────────────────────────
+
+function SummaryCard({ value, label }) {
+  return (
+    <div style={s.summaryCard}>
+      <div style={s.summaryVal}>{value}</div>
+      <div style={s.summaryKey}>{label}</div>
+    </div>
+  )
+}
+
+// ── Cabinet table ─────────────────────────────────────────────────────────
+
+function CabinetTable({ cabinets, typeOverrides, onTypeChange }) {
+  const byWall = {}
+  for (const c of cabinets) {
+    const wall = c.wall || '?'
+    if (!byWall[wall]) byWall[wall] = []
+    byWall[wall].push(c)
+  }
+
+  return (
+    <div style={s.section}>
+      <div style={s.label}>Cabinets by wall</div>
+      <table style={s.table}>
+        <thead>
+          <tr>
+            <th style={s.th}>Wall</th>
+            <th style={s.th}>2020 Code</th>
+            <th style={s.th}>WoodCalc Type</th>
+            <th style={s.th}>W × H × D</th>
+            <th style={s.th}>Elev.</th>
+            <th style={s.th}>Doors</th>
+            <th style={s.th}>Drawers</th>
+            <th style={s.th}>Glass</th>
+            <th style={s.th}>Shelves</th>
+            <th style={s.th}>Warn</th>
+          </tr>
+        </thead>
+        <tbody>
+          {Object.entries(byWall).sort(([a], [b]) => a.localeCompare(b)).map(([wall, cabs]) =>
+            cabs.map((c, i) => {
+              const override = typeOverrides[c.blockName]
+              const hasOverride = !!override
+              const mapping = hasOverride ? typeFromValue(override) : { category: c.mappedCategory, subtype: c.mappedSubtype }
+              const isUnmapped = !mapping.category
+              const currentVal = hasOverride ? override : (mapping.category ? typeValue(mapping.category, mapping.subtype) : '')
+
+              return (
+                <tr key={c.blockName} style={isUnmapped ? s.unmapped : {}}>
+                  <td style={s.td}>{i === 0 ? <strong>Wall {wall}</strong> : ''}</td>
+                  <td style={s.td}><code>{c.code}</code></td>
+                  <td style={s.td}>
+                    <select
+                      style={{ ...s.select, borderColor: isUnmapped ? WARN : 'rgba(255,255,255,0.15)' }}
+                      value={currentVal}
+                      onChange={e => onTypeChange(c.blockName, e.target.value)}
+                    >
+                      {!currentVal && <option value="">— select type —</option>}
+                      {WOODCALC_TYPES.map(t => (
+                        <option key={t.value} value={t.value}>{t.label}</option>
+                      ))}
+                    </select>
+                  </td>
+                  <td style={s.td}>{c.W} × {c.H} × {c.D}</td>
+                  <td style={s.td}>{c.z0}</td>
+                  <td style={s.td}>{c.doorCount}</td>
+                  <td style={s.td}>{c.drawerCount}</td>
+                  <td style={s.td}>{c.glassDoorCount}</td>
+                  <td style={s.td}>{c.shelfCount}</td>
+                  <td style={s.td}>
+                    {c.warnings.map((w, j) => (
+                      <span key={j} style={s.warnChip} title={w}>⚠</span>
+                    ))}
+                  </td>
+                </tr>
+              )
+            })
+          )}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+// ── Main component ────────────────────────────────────────────────────────
+
+export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCancel }) {
+  // States: idle | parsing | error | previewing | importing | done
+  const [phase, setPhase]         = useState('idle')
+  const [progress, setProgress]   = useState(0)        // 0–1
+  const [errorMsg, setErrorMsg]   = useState('')
+  const [layout, setLayout]       = useState(null)     // {cabinets, walls, openings, ...}
+  const [fileName, setFileName]   = useState('')
+  const [fileSize, setFilesSize]  = useState(0)
+  const [sha256, setSha256]       = useState('')
+  const [typeOverrides, setTypeOverrides] = useState({}) // blockName → 'cat|sub'
+  const [materials, setMaterials] = useState(() => ({
+    carcassColor:        projectDefaults?.carcassColor        || '#F5F0E8',
+    carcassMaterial:     projectDefaults?.carcassMaterial     || 'matt',
+    carcassMaterialCode: projectDefaults?.carcassMaterialCode || null,
+    carcassMaterialName: projectDefaults?.carcassMaterialName || null,
+    carcassTextureUrl:   projectDefaults?.carcassTextureUrl   || null,
+    frontColor:          projectDefaults?.frontColor          || '#FFFFFF',
+    frontMaterial:       projectDefaults?.frontFinish         || 'matt',
+    frontMaterialCode:   projectDefaults?.frontMaterialCode   || null,
+    frontMaterialName:   projectDefaults?.frontMaterialName   || null,
+    frontMaterialThickness: projectDefaults?.frontMaterialThickness || 18,
+    frontTextureUrl:     projectDefaults?.frontTextureUrl     || null,
+  }))
+
+  const workerRef = useRef(null)
+  const fileRef   = useRef(null)
+  const fileInputRef = useRef(null)
+
+  // Clean up worker on unmount
+  useEffect(() => () => { workerRef.current?.terminate() }, [])
+
+  // ── Trigger file picker ──
+
+  function pickFile() {
+    fileInputRef.current?.click()
+  }
+
+  // ── Handle file selection → kick off worker ──
+
+  async function onFileChosen(e) {
+    const file = e.target.files?.[0]
+    if (!file) return
+    e.target.value = ''
+
+    setFileName(file.name)
+    setFilesSize(file.size)
+    setPhase('parsing')
+    setProgress(0)
+    setErrorMsg('')
+
+    // Compute SHA-256 in parallel (small cost — file is in memory already)
+    computeSha256(file).then(setSha256).catch(() => setSha256(''))
+
+    // Spin up the worker
+    const worker = new Worker(
+      new URL('./dxf2020Worker.js', import.meta.url),
+      { type: 'module' },
+    )
+    workerRef.current = worker
+
+    worker.onmessage = ({ data }) => {
+      if (data.type === 'progress') {
+        setProgress(Math.min(data.bytes / data.total, 1))
+      } else if (data.type === 'done') {
+        worker.terminate()
+        workerRef.current = null
+        setProgress(1)
+        const result = analyze(data.blocks, data.inserts)
+        setLayout(result)
+        setPhase('previewing')
+      } else if (data.type === 'error') {
+        worker.terminate()
+        workerRef.current = null
+        setErrorMsg(data.message)
+        setPhase('error')
+      } else if (data.type === 'cancelled') {
+        worker.terminate()
+        workerRef.current = null
+        setPhase('idle')
+      }
+    }
+    worker.onerror = err => {
+      worker.terminate()
+      workerRef.current = null
+      setErrorMsg(err.message || 'Unknown worker error')
+      setPhase('error')
+    }
+
+    fileRef.current = file
+    worker.postMessage({ type: 'parse', file })
+  }
+
+  function cancelParse() {
+    workerRef.current?.postMessage({ type: 'cancel' })
+  }
+
+  // ── Type override handling ──
+
+  function onTypeChange(blockName, value) {
+    setTypeOverrides(prev => ({ ...prev, [blockName]: value }))
+  }
+
+  function onMaterialChange(field, value) {
+    setMaterials(prev => ({ ...prev, [field]: value }))
+  }
+
+  // ── Build POST payload ──
+
+  function buildPayload() {
+    const cabinets = layout.cabinets.map(c => {
+      const override = typeOverrides[c.blockName]
+      const { category, subtype } = override
+        ? typeFromValue(override)
+        : { category: c.mappedCategory, subtype: c.mappedSubtype }
+      return {
+        code:          c.code,
+        blockName:     c.blockName,
+        category,
+        subtype,
+        W: c.W, H: c.H, D: c.D, z0: c.z0,
+        cx: c.cx, cy: c.cy,
+        px: c.px, py: c.py,
+        rotation:      c.rotation,
+        wall:          c.wall,
+        doorCount:     c.doorCount,
+        drawerCount:   c.drawerCount,
+        glassDoorCount: c.glassDoorCount,
+        shelfCount:    c.shelfCount,
+        frontSizes:    c.frontSizes,
+        warnings:      c.warnings,
+      }
+    })
+
+    const mappingUsed = {}
+    for (const c of layout.cabinets) {
+      mappingUsed[c.code] = typeOverrides[c.blockName] ||
+        (c.mappedCategory ? typeValue(c.mappedCategory, c.mappedSubtype) : 'unmapped')
+    }
+
+    return {
+      file_name:      fileName,
+      file_size:      fileSize,
+      sha256,
+      parser_version: '1.0',
+      cabinets,
+      walls:    layout.walls,
+      openings: layout.openings,
+      appliances: layout.appliances,
+      plinth:   { height: layout.plinthHeight },
+      skipped_count: layout.stats.skippedCount,
+      warnings: layout.warnings,
+      mapping_used: mappingUsed,
+      materials,
+    }
+  }
+
+  // ── Import ──
+
+  async function doImport() {
+    setPhase('importing')
+    try {
+      const payload = buildPayload()
+      const room = await postImport2020(roomId, payload)
+      setPhase('done')
+      onDone(room)
+    } catch (err) {
+      setErrorMsg(err.message)
+      setPhase('error')
+    }
+  }
+
+  // ── Render ────────────────────────────────────────────────────────────────
+
+  return (
+    <div style={s.overlay}>
+      <div style={s.modal}>
+        {/* Header */}
+        <div style={s.header}>
+          <span>Import from 2020 Design (DXF)</span>
+          <button onClick={onCancel} style={{ ...s.btn, ...s.secondary, padding: '4px 10px' }}>✕</button>
+        </div>
+
+        {/* Body */}
+        <div style={s.body}>
+
+          {/* IDLE: file pick */}
+          {phase === 'idle' && (
+            <div style={{ textAlign: 'center', padding: '40px 20px' }}>
+              <div style={{ fontSize: 15, marginBottom: 10 }}>
+                Choose the <strong>.dxf</strong> file exported from 2020 Design.
+              </div>
+              <div style={{ color: '#7788AA', fontSize: 12, marginBottom: 24 }}>
+                The file is parsed in your browser — it is never uploaded to the server.
+              </div>
+              <button style={{ ...s.btn, ...s.primary, fontSize: 14, padding: '10px 28px' }} onClick={pickFile}>
+                Choose DXF file…
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept=".dxf"
+                style={{ display: 'none' }}
+                onChange={onFileChosen}
+              />
+            </div>
+          )}
+
+          {/* PARSING: progress */}
+          {phase === 'parsing' && (
+            <div style={{ padding: '30px 10px' }}>
+              <div style={{ marginBottom: 8 }}>{fileName}</div>
+              <div style={{ color: '#8899BB', fontSize: 12, marginBottom: 16 }}>
+                Parsing {(fileSize / 1_048_576).toFixed(0)} MB in browser — do not close this tab…
+              </div>
+              <div style={s.progressBar}>
+                <div style={{ ...s.progressFill, width: `${Math.round(progress * 100)}%` }} />
+              </div>
+              <div style={{ textAlign: 'right', fontSize: 11, color: '#8899BB', marginTop: 6 }}>
+                {Math.round(progress * 100)}%
+              </div>
+              <div style={{ marginTop: 20, textAlign: 'center' }}>
+                <button style={{ ...s.btn, ...s.secondary }} onClick={cancelParse}>Cancel</button>
+              </div>
+            </div>
+          )}
+
+          {/* ERROR */}
+          {phase === 'error' && (
+            <div style={{ padding: 20, color: '#E74C3C' }}>
+              <strong>Error:</strong> {errorMsg}
+              <div style={{ marginTop: 16 }}>
+                <button style={{ ...s.btn, ...s.secondary }} onClick={() => setPhase('idle')}>← Back</button>
+              </div>
+            </div>
+          )}
+
+          {/* PREVIEWING */}
+          {(phase === 'previewing' || phase === 'importing') && layout && (
+            <>
+              {/* Summary */}
+              <div style={s.summaryGrid}>
+                <SummaryCard value={layout.stats.cabinetCount}  label="Cabinets" />
+                <SummaryCard value={layout.stats.wallCount}     label="Walls" />
+                <SummaryCard value={layout.stats.openingCount}  label="Openings" />
+                <SummaryCard value={layout.stats.applianceCount} label="Appliances" />
+                <SummaryCard value={layout.stats.skippedCount}  label="Skipped (decor)" />
+                <SummaryCard value={layout.stats.warningCount}  label="Warnings" />
+              </div>
+
+              {/* Global warnings */}
+              {layout.warnings.length > 0 && (
+                <div style={{ background: 'rgba(232,168,58,0.1)', border: `1px solid ${WARN}`, borderRadius: 7, padding: '10px 14px', marginBottom: 16 }}>
+                  {layout.warnings.map((w, i) => <div key={i}>⚠ {w}</div>)}
+                </div>
+              )}
+
+              {/* Materials */}
+              <div style={s.section}>
+                <div style={s.label}>Materials for imported cabinets</div>
+                <div style={s.matRow}>
+                  <MaterialRow label="Carcass colour" field="carcassColor" value={materials.carcassColor} onChange={onMaterialChange} />
+                  <MaterialRow label="Carcass material name" field="carcassMaterialName" value={materials.carcassMaterialName} onChange={onMaterialChange} />
+                  <MaterialRow label="Carcass finish" field="carcassMaterial" value={materials.carcassMaterial} onChange={onMaterialChange} />
+                  <MaterialRow label="Front colour" field="frontColor" value={materials.frontColor} onChange={onMaterialChange} />
+                  <MaterialRow label="Front material name" field="frontMaterialName" value={materials.frontMaterialName} onChange={onMaterialChange} />
+                  <MaterialRow label="Front finish" field="frontMaterial" value={materials.frontMaterial} onChange={onMaterialChange} />
+                </div>
+              </div>
+
+              {/* Cabinet table */}
+              {layout.cabinets.length > 0 && (
+                <CabinetTable
+                  cabinets={layout.cabinets}
+                  typeOverrides={typeOverrides}
+                  onTypeChange={onTypeChange}
+                />
+              )}
+
+              {/* Openings */}
+              {layout.openings.length > 0 && (
+                <div style={s.section}>
+                  <div style={s.label}>Openings</div>
+                  <table style={s.table}>
+                    <thead>
+                      <tr>
+                        <th style={s.th}>Type</th>
+                        <th style={s.th}>Code</th>
+                        <th style={s.th}>Wall</th>
+                        <th style={s.th}>W × H</th>
+                        <th style={s.th}>Sill</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {layout.openings.map(o => (
+                        <tr key={o.blockName}>
+                          <td style={s.td}>{o.openingType}</td>
+                          <td style={s.td}><code>{o.code}</code></td>
+                          <td style={s.td}>{o.wall || '?'}</td>
+                          <td style={s.td}>{o.W} × {o.H}</td>
+                          <td style={s.td}>{o.sill}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {/* Appliances */}
+              {layout.appliances.length > 0 && (
+                <div style={s.section}>
+                  <div style={s.label}>Appliances</div>
+                  <table style={s.table}>
+                    <thead>
+                      <tr>
+                        <th style={s.th}>Type</th>
+                        <th style={s.th}>Code</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {layout.appliances.map(a => (
+                        <tr key={a.blockName}>
+                          <td style={s.td}>{a.appType}</td>
+                          <td style={s.td}><code>{a.code}</code></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+
+          {/* DONE */}
+          {phase === 'done' && (
+            <div style={{ padding: 30, textAlign: 'center', color: '#2AC87A', fontSize: 15 }}>
+              ✓ Import complete — kitchen planner populated.
+            </div>
+          )}
+
+        </div>
+
+        {/* Footer */}
+        <div style={s.footer}>
+          {phase === 'idle' && (
+            <button style={{ ...s.btn, ...s.secondary }} onClick={onCancel}>Cancel</button>
+          )}
+          {phase === 'error' && (
+            <button style={{ ...s.btn, ...s.secondary }} onClick={onCancel}>Close</button>
+          )}
+          {phase === 'previewing' && (
+            <>
+              <button style={{ ...s.btn, ...s.secondary }} onClick={onCancel}>Cancel</button>
+              <button
+                style={{ ...s.btn, ...s.primary }}
+                onClick={doImport}
+                disabled={layout.cabinets.some(c => {
+                  const ov = typeOverrides[c.blockName]
+                  return !ov && !c.mappedCategory
+                })}
+              >
+                Import into Kitchen Planner
+              </button>
+            </>
+          )}
+          {phase === 'importing' && (
+            <span style={{ color: '#8899BB' }}>Saving…</span>
+          )}
+          {phase === 'done' && (
+            <button style={{ ...s.btn, ...s.primary }} onClick={onCancel}>Close</button>
+          )}
+        </div>
+
+      </div>
+    </div>
+  )
+}
+
+// ── SHA-256 helper (browser SubtleCrypto) ─────────────────────────────────
+
+async function computeSha256(file) {
+  const buf = await file.arrayBuffer()
+  const digest = await crypto.subtle.digest('SHA-256', buf)
+  return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, '0')).join('')
+}
