@@ -1,3 +1,4 @@
+import json
 import shutil
 import tempfile
 
@@ -180,6 +181,94 @@ class LibraryApiTests(LibraryApiTestBase):
 
     def test_auditors_cannot_upload(self):
         self.assertEqual(self.upload(user=self.member(self.company, 'auditor')).status_code, 403)
+
+
+class LibraryPart2Tests(LibraryApiTestBase):
+    def staff(self):
+        return User.objects.create_user(username='staff@woodcalc.com', email='staff@woodcalc.com', password='pass12345', is_staff=True)
+
+    def global_upload(self, user, **fields):
+        body = {
+            'name': 'Pendant', 'category': 'light_pendant', 'kind': 'pendant', 'width_mm': 300, 'height_mm': 400, 'depth_mm': 300,
+            'file': SimpleUploadedFile('p.glb', box_glb((0.3, 0.4, 0.3)), content_type='model/gltf-binary'), **fields,
+        }
+        return self.api(user).post('/api/library/global-models/', body, format='multipart')
+
+    def test_new_categories_get_their_default_mount_and_proposal_flag(self):
+        cases = [
+            ('light_pendant', 'pendant', 'ceiling', True), ('table', 'table', 'floor', True), ('plant', 'plant', 'floor', False),
+            ('tableware', 'fruit_bowl', 'surface', False), ('small_appliance', 'kettle', 'surface', True),
+        ]
+        for category, kind, mount, in_proposal in cases:
+            res = self.upload(category=category, kind=kind, name=kind, depth_mm=600)
+            self.assertEqual(res.status_code, 201, res.content)
+            self.assertEqual((res.data['mount_type'], res.data['in_proposal']), (mount, in_proposal), category)
+
+    def test_ceiling_item_keeps_its_drop(self):
+        res = self.upload(category='light_pendant', kind='pendant', drop_mm=700)
+        self.assertEqual((res.data['mount_type'], res.data['drop_mm']), ('ceiling', 700))
+
+    def test_material_slots_are_cleaned_and_checked(self):
+        slots = [{'name': ' Fabric ', 'label': 'Seat', 'preset': 'fabric', 'color': '#A1B2C3'}, {'name': 'Legs', 'preset': 'chrome'}]
+        res = self.upload(material_slots=json.dumps(slots))
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertEqual(res.data['material_slots'], [
+            {'name': 'Fabric', 'label': 'Seat', 'preset': 'fabric', 'color': '#a1b2c3'},
+            {'name': 'Legs', 'label': 'Legs', 'preset': 'chrome', 'color': ''},
+        ])
+        item = res.data['id']
+        bad = lambda slots: self.api().patch(f'/api/library/models/{item}/', {'material_slots': slots}, format='json')
+        self.assertIn('not a material type', str(bad([{'name': 'a', 'preset': 'gold'}]).data))
+        self.assertIn('not a colour', str(bad([{'name': 'a', 'color': 'red'}]).data))
+        self.assertIn('listed twice', str(bad([{'name': 'a'}, {'name': 'a'}]).data))
+        self.assertIn('material name', str(bad([{'label': 'x'}]).data))
+
+    def test_low_detail_copy_is_checked(self):
+        res = self.upload(lod_file=SimpleUploadedFile('lod.glb', box_glb()[:-20]))
+        self.assertEqual(res.status_code, 400)
+        self.assertIn('Low-detail copy', str(res.data['lod_file'][0]))
+        res = self.upload(lod_file=SimpleUploadedFile('lod.glb', box_glb((0.6, 0.85, 0.6))))
+        self.assertEqual(res.status_code, 201, res.content)
+        self.assertTrue(res.data['lod_file'])
+
+    def test_recently_used_is_per_user_and_newest_first(self):
+        a = self.upload(name='A').data['id']
+        b = self.upload(name='B').data['id']
+        get = lambda user=None: [m['name'] for m in self.api(user).get('/api/library/models/?recent=1').data]
+        self.assertEqual(get(), [])
+        self.api().post(f'/api/library/models/{a}/used/')
+        self.api().post(f'/api/library/models/{b}/used/')
+        self.assertEqual(get(), ['B', 'A'])
+        self.api().post(f'/api/library/models/{a}/used/')
+        self.assertEqual(get(), ['A', 'B'])
+        self.assertTrue(self.api().get(f'/api/library/models/{a}/').data['is_recent'])
+        self.assertEqual(get(self.member(self.company, 'admin')), [])
+
+    def test_only_staff_manage_the_global_library(self):
+        self.assertEqual(self.global_upload(self.owner).status_code, 403)
+        res = self.global_upload(self.staff())
+        self.assertEqual(res.status_code, 201, res.content)
+        item = Model3D.objects.get(pk=res.data['id'])
+        self.assertIsNone(item.tenant)
+        self.assertTrue(res.data['is_global'])
+        for user in (self.owner, self.other_owner):
+            listed = self.api(user).get('/api/library/models/?scope=global').data
+            self.assertEqual([m['name'] for m in listed], ['Pendant'])
+        self.assertEqual(self.api().patch(f'/api/library/models/{item.id}/', {'name': 'x'}, format='json').status_code, 404)
+        self.assertEqual(self.api().delete(f'/api/library/models/{item.id}/').status_code, 404)
+
+    def test_copying_a_global_item_makes_one_editable_company_copy(self):
+        glob = self.global_upload(self.staff(), unit_price='55.00').data['id']
+        res = self.api().post(f'/api/library/models/{glob}/copy/')
+        self.assertEqual(res.status_code, 201, res.content)
+        copy = Model3D.objects.get(pk=res.data['id'])
+        self.assertEqual((copy.tenant, copy.copied_from_id, str(copy.unit_price), copy.file.name), (self.company, glob, '55.00', Model3D.objects.get(pk=glob).file.name))
+        self.assertEqual(self.api().post(f'/api/library/models/{glob}/copy/').data['id'], copy.id)
+        self.assertEqual(self.api().patch(f'/api/library/models/{copy.id}/', {'unit_price': '60.00'}, format='json').data['unit_price'], '60.00')
+        self.assertEqual(str(Model3D.objects.get(pk=glob).unit_price), '55.00')
+        self.assertEqual([m['id'] for m in self.api().get('/api/library/models/?scope=company').data], [copy.id])
+        self.assertEqual(self.api(self.other_owner).get(f'/api/library/models/{copy.id}/').status_code, 404)
+        self.assertEqual(self.api().post(f'/api/library/models/{copy.id}/copy/').status_code, 400)
 
 
 class ShareViewTests(TestCase):
