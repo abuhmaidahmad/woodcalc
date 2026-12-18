@@ -476,7 +476,9 @@
   },
   "trialBanner": {
     "suspended": "Your subscription has been suspended. Contact us to restore access.",
-    "pastDue": "Payment past due — update billing to avoid losing access.",
+    "pastDue": "Your subscription renewal is past due — {{days}} day(s) left before access is paused. Pay now to keep access.",
+    "subscriptionEnded": "Your subscription has ended and the grace period is over. Renew your subscription to restore access.",
+    "noCompany": "Your account isn't linked to a company. Ask your company owner to invite you, or contact us for help.",
     "expired": "Your free trial has expired. Contact us to activate a subscription and keep using WoodCalc.",
     "endingSoon": "Your trial ends in {{days}} day(s) — contact us to activate a paid plan.",
     "trialLeft": "Free trial: {{days}} days left.",

@@ -53,18 +53,37 @@ class CanManageFieldOps(BasePermission):
         return can_manage_field_ops(request.user, company)
 
 
+COMPANY_INACTIVE_MESSAGE = "No active company subscription."
+
+
+class CompanyAccessDenied(PermissionDenied):
+    """403 whose body carries a machine-readable `code` ("company_inactive" or
+    "no_company") and the company's subscription status. The frontend raises its
+    billing banner only for these codes; every other 403 (role, permission,
+    read-only) is a plain {"detail": ...} without them. The detail is set as-is,
+    bypassing DRF's string coercion, so dates stay ISO strings and None stays null."""
+
+    def __init__(self, code, company=None):
+        payload = {"detail": COMPANY_INACTIVE_MESSAGE, "code": code}
+        if company is not None:
+            payload["company"] = company.status_payload()
+        self.detail = payload
+
+
 class HasActiveCompany(BasePermission):
-    message = "No active company subscription."
+    message = COMPANY_INACTIVE_MESSAGE
     field_roles_allowed = ()
 
     def has_permission(self, request, view):
+        if not (request.user and request.user.is_authenticated):
+            return False  # let DRF answer 401, not a company lockout
         membership = get_membership_for_user(request.user)
         if membership is None:
-            return False
+            raise CompanyAccessDenied("no_company")
         request.company = membership.company
         request.membership = membership
         if not membership.company.is_in_good_standing:
-            return False
+            raise CompanyAccessDenied("company_inactive", membership.company)
         deny_auditor_writes(request, view)
         deny_field_roles(request, view, self.field_roles_allowed)
         return True
