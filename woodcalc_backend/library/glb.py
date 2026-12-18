@@ -13,6 +13,7 @@ MAX_EXTENT_M = 20.0
 GLB_MAGIC = b'glTF'
 CHUNK_JSON = 0x4E4F534A
 CHUNK_BIN = 0x004E4942
+NORMALIZED_MAX = {5120: 127, 5121: 255, 5122: 32767, 5123: 65535}
 SUPPORTED_EXTENSIONS = {
     'KHR_draco_mesh_compression', 'EXT_meshopt_compression', 'KHR_mesh_quantization',
     'KHR_materials_transmission', 'KHR_materials_clearcoat', 'KHR_materials_ior', 'KHR_materials_specular',
@@ -201,6 +202,10 @@ def _bounds(doc, per_mesh):
             amin, amax = acc.get('min'), acc.get('max')
             if not (isinstance(amin, list) and isinstance(amax, list) and len(amin) >= 3 and len(amax) >= 3):
                 raise GlbError('no_bounds', 'The model geometry has no size information (POSITION min/max). Export it again from a standard glTF exporter.')
+            unit = NORMALIZED_MAX.get(acc.get('componentType')) if acc.get('normalized') else None
+            if unit:
+                amin = [max(v / unit, -1.0) for v in amin]
+                amax = [max(v / unit, -1.0) for v in amax]
             for corner in ((x, y, z) for x in (amin[0], amax[0]) for y in (amin[1], amax[1]) for z in (amin[2], amax[2])):
                 p = _transform(world, corner)
                 for k in range(3):
@@ -209,6 +214,16 @@ def _bounds(doc, per_mesh):
     if triangles == 0 or lo[0] == math.inf:
         raise GlbError('empty_model', 'The model has no visible geometry.')
     return lo, hi, triangles
+
+
+def _material_names(doc):
+    names = []
+    for i, m in enumerate(doc.get('materials') or []):
+        name = m.get('name') if isinstance(m, dict) else None
+        name = name.strip() if isinstance(name, str) and name.strip() else f'Material {i + 1}'
+        if name not in names:
+            names.append(name)
+    return names
 
 
 def inspect_glb(data):
@@ -233,6 +248,7 @@ def inspect_glb(data):
         'triangles': triangles,
         'bbox_m': size,
         'textures': len(doc.get('images') or []),
+        'materials': _material_names(doc),
         'compression': sorted(set(doc.get('extensionsUsed') or []) & {'KHR_draco_mesh_compression', 'EXT_meshopt_compression'}),
         'warnings': warnings,
     }

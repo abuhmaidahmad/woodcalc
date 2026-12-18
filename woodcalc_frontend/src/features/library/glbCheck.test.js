@@ -38,3 +38,9 @@ describe('GLB checks in the browser', () => {
     expect(suggestedSize([600, 850, 600])).toEqual([600, 850, 600])
   })
 })
+
+describe('material names', () => {
+  it('names unnamed materials by position like the server', () => {
+    expect(inspectGlb(glb('fridge.glb')).materials).toEqual(['Material 1'])
+  })
+})

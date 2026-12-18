@@ -32,6 +32,15 @@ class InspectGlbTests(SimpleTestCase):
         r = inspect_glb(box_glb((0.3, 0.3, 0.3), node={'matrix': m}))
         self.assertEqual([round(v, 4) for v in r['bbox_m']], [0.3, 0.3, 0.3])
 
+    def test_meshopt_file_keeps_its_real_size(self):
+        from pathlib import Path
+        r = inspect_glb((Path(__file__).parent / 'test_models' / 'fridge_meshopt.glb').read_bytes())
+        self.assertEqual(r['compression'], ['EXT_meshopt_compression'])
+        self.assertEqual([round(v * 1000) for v in r['bbox_m']], [600, 850, 600])
+
+    def test_names_unnamed_materials_by_position(self):
+        self.assertEqual(inspect_glb(box_glb())['materials'], ['Material 1'])
+
     def test_embedded_textures_pass(self):
         self.assertEqual(inspect_glb(box_glb(texture='embedded'))['textures'], 1)
 

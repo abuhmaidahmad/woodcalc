@@ -158,7 +158,10 @@ function bounds(doc, perMesh) {
       if (!(Array.isArray(a.min) && Array.isArray(a.max) && a.min.length >= 3 && a.max.length >= 3)) {
         throw new GlbError('no_bounds', 'The model geometry has no size information (POSITION min/max). Export it again from a standard glTF exporter.')
       }
-      for (const x of [a.min[0], a.max[0]]) for (const y of [a.min[1], a.max[1]]) for (const z of [a.min[2], a.max[2]]) {
+      const unit = a.normalized ? NORMALIZED_MAX[a.componentType] : null
+      const lo3 = unit ? a.min.map((v) => Math.max(v / unit, -1)) : a.min
+      const hi3 = unit ? a.max.map((v) => Math.max(v / unit, -1)) : a.max
+      for (const x of [lo3[0], hi3[0]]) for (const y of [lo3[1], hi3[1]]) for (const z of [lo3[2], hi3[2]]) {
         const p = [m[0] * x + m[1] * y + m[2] * z + m[3], m[4] * x + m[5] * y + m[6] * z + m[7], m[8] * x + m[9] * y + m[10] * z + m[11]]
         for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]) }
       }
@@ -168,6 +171,7 @@ function bounds(doc, perMesh) {
   return { lo, hi, triangles }
 }
 
+const NORMALIZED_MAX = { 5120: 127, 5121: 255, 5122: 32767, 5123: 65535 }
 const r6 = (v) => Math.round(v * 1e6) / 1e6
 
 export function inspectGlb(buffer) {
@@ -189,6 +193,7 @@ export function inspectGlb(buffer) {
     triangles,
     bbox_m: size,
     textures: (doc.images || []).length,
+    materials: [...new Set((doc.materials || []).map((m, i) => (typeof m?.name === 'string' && m.name.trim() ? m.name.trim() : `Material ${i + 1}`)))],
     compression: ['EXT_meshopt_compression', 'KHR_draco_mesh_compression'].filter((e) => used.has(e)).sort(),
     warnings,
   }
