@@ -308,3 +308,26 @@ class ShareViewTests(TestCase):
     def test_room_without_models_keeps_its_payload(self):
         res = self.client.get(f'/api/crm/rooms/shared/{self.plain_token}/')
         self.assertNotIn('placedModels', res.json())
+
+    def test_part2_room_keeps_fit_rows_sets_and_looks_without_prices(self):
+        import json
+        import uuid
+        from pathlib import Path
+
+        from crm.models import Room
+
+        fixture = json.loads((Path(__file__).parent / 'test_models' / 'module_a2_acceptance.json').read_text())
+        token = uuid.uuid4()
+        Room.objects.create(project=Room.objects.first().project, name='Part 2', share_token=token, planner_data=fixture['planner_data'])
+        items = {i['id']: i for i in self.client.get(f'/api/crm/rooms/shared/{token}/').json()['placedModels']}
+        self.assertNotIn('pm-plant', items)
+        self.assertEqual(len(items), 10)
+        self.assertEqual(items['pm-oven']['attach'], {'cabinetId': 201, 'slot': 'oven'})
+        self.assertEqual(items['pm-lamp-2']['drop'], fixture['planner_data']['placedModels'][3]['drop'])
+        self.assertEqual(items['pm-lamp-2']['rowId'], 'row-1')
+        self.assertEqual(items['pm-lamp-2']['snapshot']['material_slots'][1]['preset'], 'gloss')
+        self.assertEqual(items['pm-chair-1']['setId'], 'set-1')
+        self.assertEqual(items['pm-chair-1']['materials'], {'Fabric': {'color': '#2e4a2e'}})
+        for item in items.values():
+            self.assertNotIn('unit_price', item['snapshot'])
+            self.assertNotIn('locked', item)
