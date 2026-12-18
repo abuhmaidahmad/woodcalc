@@ -3,7 +3,7 @@ import { cabinetHeights } from '../kitchen_planner/elevations'
 import { hasCountertop, countertopOverhang } from '../kitchen_planner/countertopOverhang'
 import { shelfCountFor, shelfThicknessFor } from '../kitchen_planner/formulaEngine'
 import { isFloating } from '../kitchen_planner/floating'
-import { DEFAULT_WALL_HEIGHT_MM } from './categories'
+import { DEFAULT_WALL_HEIGHT_MM, defaultInProposal, isDecor } from './categories'
 
 export const SNAP_MM = 150
 export const BOARD_MM = 18
@@ -232,7 +232,7 @@ export function newPlacedModel(model, p, ctx = {}) {
   const base = {
     id: `pm-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
     modelId: model.id, snapshot, x: p.x, y: p.y, z: 0, rotation: 0, attach: null,
-    inProposal: model.in_proposal ?? model.category !== 'decor', hiddenInShare: false,
+    inProposal: model.in_proposal ?? defaultInProposal(model.category), hiddenInShare: false,
   }
   return placeAt(base, p, ctx)
 }
@@ -269,7 +269,7 @@ export function placedFootprint(item) {
 export function visiblePlaced(items, { quality = 'standard', share = false } = {}) {
   return (items || []).filter((it) => {
     if (share && it.hiddenInShare) return false
-    if (quality === 'low' && it.snapshot?.category === 'decor') return false
+    if (quality === 'low' && isDecor(it.snapshot)) return false
     return true
   })
 }

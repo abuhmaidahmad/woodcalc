@@ -60,6 +60,7 @@ const AdminCompanies = lazy(() => import('./pages/AdminCompanies'));
 const AdminCompanyDetail = lazy(() => import('./pages/AdminCompanyDetail'));
 const AdminFeedback = lazy(() => import('./pages/AdminFeedback'));
 const AdminPricing = lazy(() => import('./pages/AdminPricing'));
+const AdminModelLibrary = lazy(() => import('./pages/AdminModelLibrary'));
 const InstallerJobs = lazy(() => import('./pages/field_ops/InstallerJobs'));
 const InstallerJobDetail = lazy(() => import('./pages/field_ops/InstallerJobDetail'));
 const FieldOpsDashboard = lazy(() => import('./pages/field_ops/FieldOpsDashboard'));
@@ -166,6 +167,9 @@ export default function App() {
         } />
         <Route path="/admin/feedback" element={
           <AdminRoute><AdminFeedback /></AdminRoute>
+        } />
+        <Route path="/admin/library" element={
+          <AdminRoute><AdminModelLibrary /></AdminRoute>
         } />
 
         {/* CRM */}

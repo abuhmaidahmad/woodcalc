@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from '../../i18n/LanguageContext'
-import { createModel, replaceModelFile, updateModel } from '../../api/library'
-import { CATEGORIES, CATEGORY_KINDS, DEFAULT_MOUNT, DEFAULT_WALL_HEIGHT_MM, MOUNT_TYPES, defaultInProposal } from './categories'
+import { companyModels } from '../../api/library'
+import { CATEGORIES, CATEGORY_KINDS, DEFAULT_DROP_MM, DEFAULT_MOUNT, DEFAULT_WALL_HEIGHT_MM, MATERIAL_PRESETS, MOUNT_TYPES, defaultInProposal } from './categories'
 import { GlbError, inspectGlb, proportionWarnings, suggestedSize } from './glbCheck'
 import { renderThumbnail } from './thumbnail'
-import { formProblems, formToFields } from './modelFields'
+import { fieldsToFormData, formProblems, formToFields, slotsFromNames } from './modelFields'
+import { compressGlb } from './compress'
 
 const ACCENT = '#C8902A'
 const TOUCH = 44
@@ -17,19 +18,25 @@ const primary = { ...button, background: ACCENT, borderColor: ACCENT, color: '#f
 
 const blank = (category = 'appliance') => ({
   name: '', brand: '', category, kind: CATEGORY_KINDS[category][0], width_mm: '', height_mm: '', depth_mm: '',
-  mount_type: DEFAULT_MOUNT[category], mount_height_mm: '', unit_price: '0', in_proposal: defaultInProposal(category), licence: '', source: '',
+  mount_type: DEFAULT_MOUNT[category], mount_height_mm: '', drop_mm: '', material_slots: [], unit_price: '0', in_proposal: defaultInProposal(category), licence: '', source: '',
 })
 
 const fromItem = (item) => ({
   name: item.name, brand: item.brand || '', category: item.category, kind: item.kind || '', width_mm: item.width_mm, height_mm: item.height_mm,
-  depth_mm: item.depth_mm, mount_type: item.mount_type, mount_height_mm: item.mount_height_mm ?? '', unit_price: item.unit_price,
+  depth_mm: item.depth_mm, mount_type: item.mount_type, mount_height_mm: item.mount_height_mm ?? '', drop_mm: item.drop_mm ?? '',
+  material_slots: [
+    ...(item.material_slots || []).map((s) => ({ ...s, enabled: true })),
+    ...slotsFromNames(item.checks?.materials || []).filter((s) => !(item.material_slots || []).some((x) => x.name === s.name)).map((s) => ({ ...s, enabled: false })),
+  ], unit_price: item.unit_price,
   in_proposal: item.in_proposal, licence: item.licence || '', source: item.source || '',
 })
 
-export default function ModelForm({ item = null, onSaved, onCancel }) {
+export default function ModelForm({ item = null, onSaved, onCancel, api = companyModels }) {
   const { t } = useTranslation()
   const [form, setForm] = useState(() => (item ? fromItem(item) : blank()))
   const [file, setFile] = useState(null)
+  const [lod, setLod] = useState(null)
+  const [packing, setPacking] = useState(null)
   const [check, setCheck] = useState(item?.checks?.bbox_m ? item.checks : null)
   const [fileError, setFileError] = useState(null)
   const [thumb, setThumb] = useState(null)
@@ -45,7 +52,7 @@ export default function ModelForm({ item = null, onSaved, onCancel }) {
   }))
 
   const pickFile = async (f) => {
-    setFile(null); setCheck(null); setFileError(null); setThumb(null); setSaveError(null)
+    setFile(null); setLod(null); setCheck(null); setFileError(null); setThumb(null); setSaveError(null); setPacking(null)
     if (!f) return
     let result
     const buffer = await f.arrayBuffer()
@@ -57,6 +64,17 @@ export default function ModelForm({ item = null, onSaved, onCancel }) {
     }
     setFile(f)
     setCheck(result)
+    setForm((prev) => ({ ...prev, material_slots: slotsFromNames(result.materials, prev.material_slots).map((s) => ({ enabled: prev.material_slots.some((p) => p.name === s.name && p.enabled !== false), ...s })) }))
+    setPacking({ state: 'running' })
+    compressGlb(buffer).then((packed) => {
+      const base = f.name.replace(/\.glb$/i, '') || 'model'
+      if (packed.compressed) {
+        setFile(new File([packed.buffer], `${base}.glb`, { type: 'model/gltf-binary' }))
+        setCheck(packed.check)
+      }
+      if (packed.lod) setLod(new File([packed.lod.buffer], `${base}-lod.glb`, { type: 'model/gltf-binary' }))
+      setPacking({ state: 'done', before: packed.before, after: packed.check.file_size, compressed: packed.compressed, lodTriangles: packed.lod?.check.triangles || 0 })
+    }).catch(() => setPacking({ state: 'failed' }))
     if (!item) {
       const [w, h, d] = suggestedSize(result.bbox_m)
       setForm((prev) => ({ ...prev, name: prev.name || f.name.replace(/\.glb$/i, '').replace(/[_-]+/g, ' '), width_mm: w, height_mm: h, depth_mm: d }))
@@ -67,7 +85,7 @@ export default function ModelForm({ item = null, onSaved, onCancel }) {
   const stretch = check?.bbox_m ? proportionWarnings(check.bbox_m, Number(form.width_mm), Number(form.height_mm), Number(form.depth_mm)) : []
   const warnings = [...(check?.warnings || []).filter((w) => w.code !== 'proportions'), ...stretch]
   const problems = formProblems(form)
-  const canSave = !saving && !problems.length && (item || file)
+  const canSave = !saving && packing?.state !== 'running' && !problems.length && (item || file)
 
   const save = async () => {
     setSaving(true)
@@ -76,17 +94,13 @@ export default function ModelForm({ item = null, onSaved, onCancel }) {
       const fields = formToFields(form)
       let saved
       if (item && !file) {
-        saved = await updateModel(item.id, fields)
+        saved = await api.update(item.id, fields)
       } else {
-        const data = new FormData()
-        Object.entries(fields).forEach(([k, v]) => { if (v !== null) data.append(k, typeof v === 'boolean' ? (v ? 'true' : 'false') : v) })
+        const data = fieldsToFormData(fields)
         data.append('file', file, file.name)
+        if (lod) data.append('lod_file', lod, lod.name)
         if (thumb) data.append('thumbnail', thumb, 'thumbnail.png')
-        if (item) {
-          saved = await replaceModelFile(item.id, data)
-        } else {
-          saved = await createModel(data)
-        }
+        saved = item ? await api.replaceFile(item.id, data) : await api.create(data)
       }
       onSaved(saved)
     } catch (e) {
@@ -116,6 +130,15 @@ export default function ModelForm({ item = null, onSaved, onCancel }) {
             <input type="file" accept=".glb,model/gltf-binary" onChange={(e) => pickFile(e.target.files?.[0] || null)} data-file-input="1" style={{ ...input, padding: 8 }} />
           </label>
           <div style={{ fontSize: 12, color: '#888', marginTop: 6 }}>{t('modelLibrary.fileHint')}</div>
+          {packing && (
+            <div style={{ fontSize: 12, color: packing.state === 'failed' ? '#8a4b0f' : '#2a7a4a', marginTop: 6 }} data-compress-status={packing.state}>
+              {packing.state === 'running' ? t('modelLibrary.compressing')
+                : packing.state === 'failed' ? t('modelLibrary.compressFailed')
+                : packing.compressed ? t('modelLibrary.compressed', { before: Math.round(packing.before / 1024), after: Math.round(packing.after / 1024) })
+                : t('modelLibrary.alreadyCompact')}
+              {packing.lodTriangles > 0 && ` ${t('modelLibrary.lodMade', { triangles: packing.lodTriangles.toLocaleString('en-US') })}`}
+            </div>
+          )}
           {check && (
             <div style={{ fontSize: 12, color: '#555', marginTop: 6 }} data-check-summary="1">
               {t('modelLibrary.checkSummary', { size: Math.round((check.file_size || 0) / 1024), triangles: (check.triangles || 0).toLocaleString('en-US'), textures: check.textures || 0 })}
@@ -155,12 +178,35 @@ export default function ModelForm({ item = null, onSaved, onCancel }) {
           </select>
         </label>
         {form.mount_type === 'wall' && field('mount_height_mm', 'number', { min: 0, placeholder: String(DEFAULT_WALL_HEIGHT_MM), inputMode: 'numeric' })}
+        {form.mount_type === 'ceiling' && field('drop_mm', 'number', { min: 0, placeholder: String(DEFAULT_DROP_MM), inputMode: 'numeric' })}
         {field('unit_price', 'number', { min: 0, step: '0.01', inputMode: 'decimal' })}
         <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: TOUCH, marginTop: 18, cursor: 'pointer' }}>
           <input type="checkbox" checked={!!form.in_proposal} onChange={(e) => set('in_proposal', e.target.checked)} data-field="in_proposal" style={{ width: 24, height: 24 }} />
           <span style={{ fontSize: 14 }}>{t('modelLibrary.field.in_proposal')}</span>
         </label>
       </div>
+      {form.material_slots.length > 0 && (
+        <div style={{ marginBottom: 12 }} data-material-slots="1">
+          <div style={{ fontSize: 12, fontWeight: 700, color: '#5c4a33', margin: '6px 0' }}>{t('modelLibrary.materialSlots')}</div>
+          <div style={{ fontSize: 12, color: '#888', marginBottom: 6 }}>{t('modelLibrary.materialSlotsHint')}</div>
+          {form.material_slots.map((slot, i) => {
+            const patch = (p) => set('material_slots', form.material_slots.map((s, k) => (k === i ? { ...s, ...p } : s)))
+            const on = slot.enabled !== false
+            return (
+              <div key={slot.name} style={{ display: 'grid', gridTemplateColumns: 'auto minmax(100px, 1fr) minmax(100px, 1fr) 140px 56px', gap: 8, alignItems: 'center', marginBottom: 6 }} data-material-slot={slot.name}>
+                <input type="checkbox" checked={on} onChange={(e) => patch({ enabled: e.target.checked })} style={{ width: 24, height: 24 }} aria-label={slot.name} data-slot-enabled={slot.name} />
+                <span style={{ fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={slot.name}>{slot.name}</span>
+                <input value={slot.label} disabled={!on} onChange={(e) => patch({ label: e.target.value })} placeholder={t('modelLibrary.slotLabel')} style={input} data-slot-label={slot.name} />
+                <select value={slot.preset} disabled={!on} onChange={(e) => patch({ preset: e.target.value })} style={input} data-slot-preset={slot.name}>
+                  <option value="">{t('modelLibrary.presetAsModelled')}</option>
+                  {MATERIAL_PRESETS.map((p) => <option key={p} value={p}>{t(`modelLibrary.preset.${p}`)}</option>)}
+                </select>
+                <input type="color" value={slot.color || '#ffffff'} disabled={!on} onChange={(e) => patch({ color: e.target.value })} style={{ ...input, padding: 4 }} aria-label={t('modelLibrary.slotColor')} data-slot-color={slot.name} />
+              </div>
+            )
+          })}
+        </div>
+      )}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10, marginBottom: 12 }}>
         {field('licence')}
         {field('source')}

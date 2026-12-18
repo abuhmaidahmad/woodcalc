@@ -3948,13 +3948,20 @@
       "unit_price": "Unit price (JD)",
       "in_proposal": "Include in the proposal",
       "licence": "Licence",
-      "source": "Source (link or supplier)"
+      "source": "Source (link or supplier)",
+      "drop_mm": "Drop below the ceiling (mm)"
     },
     "category": {
       "appliance": "Appliances",
       "sink_tap": "Sinks and taps",
       "chair": "Chairs and stools",
-      "decor": "Decor"
+      "decor": "Decor",
+      "table": "Tables",
+      "plant": "Plants",
+      "tableware": "Tableware",
+      "small_appliance": "Small appliances",
+      "light_pendant": "Pendant lights",
+      "handle": "Handles"
     },
     "kind": {
       "fridge": "Fridge",
@@ -3969,12 +3976,58 @@
       "vase": "Vase",
       "flowers": "Flowers",
       "bowl": "Bowl",
-      "books": "Books"
+      "books": "Books",
+      "microwave": "Microwave",
+      "table": "Table",
+      "bar_table": "Bar table",
+      "plant": "Plant",
+      "fruit_bowl": "Fruit bowl",
+      "cutting_board": "Cutting board",
+      "dish_rack": "Dish rack",
+      "plates": "Plates",
+      "toaster": "Toaster",
+      "kettle": "Kettle",
+      "coffee_machine": "Coffee machine",
+      "pendant": "Pendant",
+      "pull": "Pull handle",
+      "knob": "Knob"
     },
     "mount": {
       "floor": "Floor",
       "wall": "Wall",
-      "surface": "Surface (countertop or shelf)"
+      "surface": "Surface (countertop or shelf)",
+      "ceiling": "Ceiling"
+    },
+    "compressing": "Compressing the model (Meshopt)…",
+    "compressFailed": "The model could not be compressed here; the original file will be uploaded.",
+    "compressed": "Compressed from {{before}} KB to {{after}} KB.",
+    "alreadyCompact": "The file is already compact; it is uploaded as it is.",
+    "lodMade": "A low-detail copy ({{triangles}} triangles) is made for far views.",
+    "materialSlots": "Changeable materials",
+    "materialSlotsHint": "Tick the materials the designer may change in a room, such as chair fabric or vase colour, and set their look.",
+    "slotLabel": "Name shown to the designer",
+    "slotColor": "Default colour",
+    "presetAsModelled": "As modelled",
+    "preset": {
+      "steel": "Stainless steel",
+      "chrome": "Chrome",
+      "glass": "Glass",
+      "gloss": "Gloss paint",
+      "fabric": "Fabric",
+      "leather": "Leather",
+      "wood": "Wood",
+      "matte": "Matte paint"
+    },
+    "copyToMine": "Copy to my library",
+    "copied": "{{name}} is now in your library. Set your own price there.",
+    "globalTitle": "Shared model library",
+    "globalSubtitle": "Models every company sees. Companies copy them into their own library to set prices.",
+    "view": {
+      "all": "All",
+      "company": "My library",
+      "global": "Shared",
+      "recent": "Recently used",
+      "favorites": "Favorites"
     }
   }
 }
