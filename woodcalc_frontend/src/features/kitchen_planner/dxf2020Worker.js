@@ -23,7 +23,7 @@ function wantOutline(blockName) {
   return (
     code === 'WT' || code.startsWith('WT-') ||
     code === 'PLS' || code.startsWith('PLS-') ||
-    code === 'WALL' || code.startsWith('WALL-') ||
+    code.startsWith('WALL') ||  // matches WALL, WALL1, WALL-2, WALL1-3, etc.
     code.startsWith('WIN-') ||
     code.startsWith('DOOR-')
   )
@@ -102,7 +102,11 @@ async function parseDxf(file) {
 
   function commitMesh() {
     if (!blockName || !meshBbox) return
-    // Discard degenerate meshes (all Inf = no actual mesh vertices)
+    // For outline-only polylines (walls), synthesise bbox from the outline points
+    // so the mesh is committed and the outline reaches the analyzer.
+    if (meshBbox.minX === Infinity && meshOutline?.length > 0) {
+      for (const [ox, oy, oz] of meshOutline) expandBbox(meshBbox, ox, oy, oz || 0)
+    }
     if (!skipMesh && meshBbox.minX < Infinity) {
       if (!blocks[blockName]) blocks[blockName] = { meshes: [] }
       blocks[blockName].meshes.push({

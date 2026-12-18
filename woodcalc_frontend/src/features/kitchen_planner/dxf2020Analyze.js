@@ -140,13 +140,23 @@ function isFrontPanel(bb) {
 
 // Which outer face of blockBbox does meshBb sit on?
 // Returns 'minX'|'maxX'|'minY'|'maxY' or null.
+// Only considers a face if the mesh is thin (≤ PANEL_MAX mm) in that face's
+// normal direction — this excludes horizontal top/bottom/shelf panels (thin in Z)
+// and panels that span the full block extent in XY.
+const PANEL_MAX = 25  // max panel thickness we recognise as a face panel (mm)
+
 function outerFace(meshBb, blockBb, tol = 8) {
-  const checks = [
-    ['minX', Math.abs(meshBb.minX - blockBb.minX)],
-    ['maxX', Math.abs(meshBb.maxX - blockBb.maxX)],
-    ['minY', Math.abs(meshBb.minY - blockBb.minY)],
-    ['maxY', Math.abs(meshBb.maxY - blockBb.maxY)],
-  ]
+  const { dx, dy } = bboxDims(meshBb)
+  const checks = []
+  if (dx <= PANEL_MAX) {
+    checks.push(['minX', Math.abs(meshBb.minX - blockBb.minX)])
+    checks.push(['maxX', Math.abs(meshBb.maxX - blockBb.maxX)])
+  }
+  if (dy <= PANEL_MAX) {
+    checks.push(['minY', Math.abs(meshBb.minY - blockBb.minY)])
+    checks.push(['maxY', Math.abs(meshBb.maxY - blockBb.maxY)])
+  }
+  if (!checks.length) return null
   checks.sort((a, b) => a[1] - b[1])
   return checks[0][1] <= tol ? checks[0][0] : null
 }
@@ -287,8 +297,11 @@ function analyzeItem(blockData, ins, blockName) {
 
   // ── Wall segment ──
   if (category === 'wall_line') {
-    const outline = meshes.find(m => m.outline?.length > 0)?.outline || null
-    return { kind: 'wall_line', code, blockName, ins, outline, bbox: blockBbox }
+    // Collect outlines from every mesh — each polyline is typically one wall panel.
+    const outlines = meshes
+      .filter(m => m.outline?.length >= 4)
+      .map(m => m.outline)
+    return { kind: 'wall_line', code, blockName, ins, outlines, bbox: blockBbox }
   }
 
   // ── Opening (window / door) ──
@@ -334,20 +347,40 @@ function analyzeItem(blockData, ins, blockName) {
     return null  // skip items in other categories
   }
 
-  // Find front panels
-  const fronts = validWorld.filter(m => isFrontPanel(m.wbbox))
+  // Hob: lives on 3D-BASE CABINETS layer but is an appliance, not a cabinet
+  if (blockName.toUpperCase().includes('KOOKPLAAT')) {
+    const { dx, dy, dz } = bboxDims(blockBbox)
+    return {
+      kind: 'appliance', appType: 'hob', code, blockName,
+      W: Math.round(Math.max(dx, dy)), D: Math.round(Math.min(dx, dy)), H: Math.round(dz),
+      cx: (blockBbox.minX + blockBbox.maxX) / 2,
+      cy: (blockBbox.minY + blockBbox.maxY) / 2,
+      z0: Math.round(blockBbox.minZ),
+    }
+  }
 
-  // Determine facing
+  // Find front panel candidates: thin panels (≈ front thickness) that sit on an outer XY face.
+  // Note: outerFace() already requires the mesh to be thin (≤ PANEL_MAX) in the face-normal
+  // direction, so horizontal top/bottom/shelf panels (thin in Z only) are excluded automatically.
+  const frontCandidates = validWorld.filter(m => isFrontPanel(m.wbbox))
+
+  // Determine facing from which outer XY face has the most thin panels
   let facing = null
-  if (fronts.length > 0) {
+  if (frontCandidates.length > 0) {
     const faceCounts = {}
-    for (const f of fronts) {
+    for (const f of frontCandidates) {
       const face = outerFace(f.wbbox, blockBbox)
       if (face) faceCounts[face] = (faceCounts[face] || 0) + 1
     }
     const best = Object.entries(faceCounts).sort((a, b) => b[1] - a[1])
     facing = best[0]?.[0] || null
   }
+
+  // Actual fronts = thin panels that are ON the facing outer face only.
+  // This excludes carcass side panels (also ~18-19mm) which sit on perpendicular faces.
+  const fronts = facing
+    ? frontCandidates.filter(m => outerFace(m.wbbox, blockBbox) === facing)
+    : frontCandidates
 
   const rotation = facing != null ? (FACE_TO_ROTATION[facing] ?? 0) : 0
 
@@ -433,6 +466,10 @@ function wallFromOutline(outline, ins) {
   const minY = Math.min(...ys), maxY = Math.max(...ys)
   const dx = maxX - minX, dy = maxY - minY
 
+  // Skip very short segments — likely door/window reveals, not room walls
+  const length = Math.max(dx, dy)
+  if (length < 300) return null
+
   // The longer dimension is the wall direction
   if (dx >= dy) {
     return { from: [minX, (minY + maxY) / 2], to: [maxX, (minY + maxY) / 2], thickness: dy }
@@ -481,6 +518,55 @@ function assignWall(item, walls) {
   return best
 }
 
+// Merge wall segments that run in the same direction and are close in position.
+// Groups: same direction, within perpTol mm in the perpendicular axis.
+// Also filters out segments shorter than minLen or thinner than minThick.
+function mergeWallSegments(segs, perpTol = 200, minLen = 1000, minThick = 50) {
+  const used = new Set()
+  const out = []
+
+  for (let i = 0; i < segs.length; i++) {
+    if (used.has(i)) continue
+    const s = segs[i]
+    const isH = Math.abs(s.to[0] - s.from[0]) >= Math.abs(s.to[1] - s.from[1])
+    const cross = isH
+      ? (s.from[1] + s.to[1]) / 2
+      : (s.from[0] + s.to[0]) / 2
+    let minMain = isH ? Math.min(s.from[0], s.to[0]) : Math.min(s.from[1], s.to[1])
+    let maxMain = isH ? Math.max(s.from[0], s.to[0]) : Math.max(s.from[1], s.to[1])
+    let thickness = s.thickness
+    used.add(i)
+
+    for (let j = i + 1; j < segs.length; j++) {
+      if (used.has(j)) continue
+      const t = segs[j]
+      const isHt = Math.abs(t.to[0] - t.from[0]) >= Math.abs(t.to[1] - t.from[1])
+      if (isHt !== isH) continue
+      const crossT = isHt
+        ? (t.from[1] + t.to[1]) / 2
+        : (t.from[0] + t.to[0]) / 2
+      if (Math.abs(crossT - cross) > perpTol) continue
+      const minMainT = isHt ? Math.min(t.from[0], t.to[0]) : Math.min(t.from[1], t.to[1])
+      const maxMainT = isHt ? Math.max(t.from[0], t.to[0]) : Math.max(t.from[1], t.to[1])
+      minMain = Math.min(minMain, minMainT)
+      maxMain = Math.max(maxMain, maxMainT)
+      thickness = Math.max(thickness, t.thickness)
+      used.add(j)
+    }
+
+    const len = maxMain - minMain
+    if (len < minLen || thickness < minThick) continue
+
+    if (isH) {
+      out.push({ from: [minMain, cross], to: [maxMain, cross], thickness })
+    } else {
+      out.push({ from: [cross, minMain], to: [cross, maxMain], thickness })
+    }
+  }
+
+  return out
+}
+
 // Assign a letter label (A/B/C/…) to each wall by their order in the layout
 function labelWalls(walls) {
   return walls.map((w, i) => ({ ...w, id: String.fromCharCode(65 + i) }))
@@ -509,7 +595,8 @@ export function analyze(blocks, inserts, companyMaps) {
     if (!meshes.length) { skippedCount++; continue }
 
     const cat = categoryFromLayers(meshes)
-    if (cat === 'decor') { skippedCount++; continue }
+    // Skip decor and blocks whose layer we don't recognise (construction lines, etc.)
+    if (cat === 'decor' || cat === 'unknown') { skippedCount++; continue }
 
     const result = analyzeItem(blockData, ins, ins.blockRef)
     if (!result) { skippedCount++; continue }
@@ -528,17 +615,25 @@ export function analyze(blocks, inserts, companyMaps) {
   }
 
   // ── Reconstruct walls ──
+  // Each wall block may contain multiple polyline meshes, one per wall panel.
   const rawWalls = []
   for (const wl of wallLines) {
-    const seg = wl.outline ? wallFromOutline(wl.outline, wl.ins) : null
-    if (seg) rawWalls.push(seg)
+    const outlines = wl.outlines?.length > 0 ? wl.outlines : (wl.outline ? [wl.outline] : [])
+    for (const outline of outlines) {
+      const seg = wallFromOutline(outline, wl.ins)
+      if (seg) rawWalls.push(seg)
+    }
   }
 
-  if (!rawWalls.length && cabinets.length) {
+  // Merge collinear segments (window/door reveals appear as short parallel pieces)
+  // and filter out very short or very thin segments (construction lines, reveals).
+  const mergedWalls = mergeWallSegments(rawWalls)
+
+  if (!mergedWalls.length && cabinets.length) {
     warnings.push('Could not reconstruct walls from WALL-* blocks — cabinets placed by coordinates. Draw walls manually or verify the DXF export settings.')
   }
 
-  const walls = labelWalls(rawWalls)
+  const walls = labelWalls(mergedWalls)
 
   // ── Assign cabinets/openings to walls ──
   for (const cab of cabinets) {
