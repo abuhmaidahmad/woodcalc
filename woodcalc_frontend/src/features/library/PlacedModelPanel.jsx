@@ -4,7 +4,7 @@ import { listModels } from '../../api/library'
 import {
   chairSet, dropForClearance, dropOf, fitToSlot, fittableCabinets, mountOf, pendantRow, placeAt, rotateBy, rowMembers, surfaceBelow,
 } from './placement'
-import { isDecor } from './categories'
+import { MATERIAL_PRESETS, isDecor } from './categories'
 import { isFittable } from './fitting'
 
 const TOUCH = 44
@@ -164,6 +164,46 @@ function ChairSetControls({ raw, item, onReplace, disabled }) {
   )
 }
 
+function LookControls({ raw, onChange, disabled }) {
+  const { t } = useTranslation()
+  const slots = raw.snapshot?.material_slots || []
+  if (!slots.length) return null
+  const set = (name, patch) => {
+    const cur = raw.materials?.[name] || {}
+    onChange({ ...raw, materials: { ...(raw.materials || {}), [name]: { ...cur, ...patch } } })
+  }
+  const reset = (name) => {
+    const { [name]: _gone, ...rest } = raw.materials || {}
+    onChange({ ...raw, materials: rest })
+  }
+  return (
+    <>
+      <div style={label}>{t('modelLibrary.materials')}</div>
+      {slots.map((slot) => {
+        const own = raw.materials?.[slot.name] || {}
+        const preset = own.preset ?? slot.preset ?? ''
+        const color = own.color ?? slot.color ?? ''
+        return (
+          <div key={slot.name} style={{ marginBottom: 6 }} data-look={slot.name}>
+            <div style={{ fontSize: 12, fontWeight: 600, marginBottom: 2 }}>{slot.label || slot.name}</div>
+            <div style={{ display: 'flex', gap: 6 }}>
+              <select value={preset} disabled={disabled} onChange={(e) => set(slot.name, { preset: e.target.value })} style={{ ...input, flex: 1 }} data-look-preset={slot.name}>
+                <option value="">{t('modelLibrary.presetAsModelled')}</option>
+                {MATERIAL_PRESETS.map((p) => <option key={p} value={p}>{t(`modelLibrary.preset.${p}`)}</option>)}
+              </select>
+              <input type="color" value={color || '#ffffff'} disabled={disabled} onChange={(e) => set(slot.name, { color: e.target.value })}
+                style={{ ...input, width: 56, padding: 4 }} aria-label={t('modelLibrary.slotColor')} data-look-color={slot.name} />
+              {raw.materials?.[slot.name] && (
+                <button type="button" style={btn} disabled={disabled} onClick={() => reset(slot.name)} data-look-reset={slot.name} aria-label={t('modelLibrary.resetLook')}>↺</button>
+              )}
+            </div>
+          </div>
+        )
+      })}
+    </>
+  )
+}
+
 export default function PlacedModelPanel({ item, raw, ctx, badges, all = [], onChange, onReplace = () => {}, onRemove, readOnly }) {
   const { t } = useTranslation()
   if (!item || !raw) return null
@@ -222,6 +262,14 @@ export default function PlacedModelPanel({ item, raw, ctx, badges, all = [], onC
       {mount === 'ceiling' && !item.fitted && <CeilingControls item={item} raw={raw} ctx={ctx} all={all} onReplace={onReplace} disabled={frozen} />}
       {isFittable(raw) && <FitControls item={item} raw={raw} ctx={ctx} badges={badges} onChange={onChange} disabled={frozen} />}
       {category === 'table' && <ChairSetControls raw={raw} item={item} onReplace={onReplace} disabled={frozen} />}
+      {category === 'light_pendant' && (
+        <label style={check}>
+          <input type="checkbox" checked={raw.lightOn !== false} disabled={readOnly} style={box} data-placed-light
+            onChange={(e) => onChange({ ...raw, lightOn: e.target.checked })} />
+          {t('modelLibrary.lightOn')}
+        </label>
+      )}
+      <LookControls raw={raw} onChange={onChange} disabled={readOnly} />
       <div style={label}>{t('modelLibrary.unitPrice')}</div>
       <div style={{ fontSize: 13, fontWeight: 700 }}>{price > 0 ? `${price.toFixed(2)} JD` : t('modelLibrary.noPrice')}</div>
       <label style={check}>

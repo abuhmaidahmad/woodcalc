@@ -22,12 +22,14 @@ export function sceneBounds(scene) {
   return { min: box.min.toArray(), max: box.max.toArray() }
 }
 
-export function sceneMeshes(scene) {
+export function sceneMeshes(scene, associations = null) {
   scene.updateMatrixWorld(true)
   const inv = new THREE.Matrix4().copy(scene.matrixWorld).invert()
   const out = []
   scene.traverse((o) => {
-    if (o.isMesh && !o.isSkinnedMesh) out.push({ mesh: o, local: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld) })
+    if (!o.isMesh || o.isSkinnedMesh) return
+    const matIndex = associations?.get?.(o.material)?.materials ?? out.length
+    out.push({ mesh: o, local: new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld), matIndex })
   })
   return out
 }
@@ -36,13 +38,29 @@ export function instanceMatrix(item, bbox, local) {
   return new THREE.Matrix4().multiplyMatrices(itemMatrix(item), fitMatrix(bbox, item)).multiply(local)
 }
 
-export function groupByFile(items) {
+export function groupByFile(items, keyOf = () => '') {
   const groups = new Map()
   for (const it of items) {
     const url = it.snapshot?.file
     if (!url) continue
-    if (!groups.has(url)) groups.set(url, [])
-    groups.get(url).push(it)
+    const extra = keyOf(it)
+    const key = extra ? `${url}#${extra}` : url
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(it)
   }
   return groups
+}
+
+export const LOD_DISTANCE_M = 7
+export const LOD_HYSTERESIS_M = 0.5
+
+export function wantsLod(distance, wasFar, quality) {
+  if (quality === 'low') return true
+  return distance > LOD_DISTANCE_M + (wasFar ? -LOD_HYSTERESIS_M : LOD_HYSTERESIS_M)
+}
+
+export function centroid(items) {
+  const n = items.length || 1
+  const c = items.reduce((a, it) => [a[0] + (Number(it.x) || 0), a[1] + (Number(it.z) || 0), a[2] + (Number(it.y) || 0)], [0, 0, 0])
+  return c.map((v) => v / n / 1000)
 }

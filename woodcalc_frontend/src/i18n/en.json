@@ -4061,6 +4061,9 @@
     "noChairs": "Upload a chair to the library to add a set.",
     "lock": "Lock in place",
     "hideIn_plan": "Hide in the plan",
-    "hideIn_3d": "Hide in 3D"
+    "hideIn_3d": "Hide in 3D",
+    "materials": "Materials",
+    "resetLook": "Back to the library look",
+    "lightOn": "Light on"
   }
 }
