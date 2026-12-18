@@ -9,12 +9,13 @@ from crm.models import Client
 
 class AdminCompanySerializer(serializers.ModelSerializer):
     member_count = serializers.SerializerMethodField()
+    grace_ends_at = serializers.DateTimeField(read_only=True)
 
     class Meta:
         model = Company
         fields = [
             'id', 'name', 'slug', 'plan', 'status', 'trial_ends_at',
-            'subscription_ends_at', 'max_users', 'member_count', 'created_at', 'updated_at',
+            'subscription_ends_at', 'grace_ends_at', 'max_users', 'member_count', 'created_at', 'updated_at',
         ]
         extra_kwargs = {
             'id': {'read_only': True},

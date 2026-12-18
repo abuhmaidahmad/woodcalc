@@ -19,7 +19,9 @@ class Command(BaseCommand):
         for company in due_companies:
             payment_method = PaymentMethod.objects.filter(company=company, is_active=True).first()
             if payment_method is None:
-                self.stdout.write(self.style.WARNING(f"{company}: no saved card, marking past_due"))
+                # past_due keeps access until subscription_ends_at + BillingSettings.grace_days
+                # (Company.is_in_good_standing), so cash and bank-transfer customers have time to pay.
+                self.stdout.write(self.style.WARNING(f"{company}: no saved card, marking past_due (grace period starts)"))
                 company.status = Company.Status.PAST_DUE
                 company.save(update_fields=["status"])
                 continue

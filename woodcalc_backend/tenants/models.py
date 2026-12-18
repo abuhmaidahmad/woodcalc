@@ -43,12 +43,34 @@ class Company(models.Model):
         self.save(update_fields=["status", "trial_ends_at"])
 
     @property
+    def grace_ends_at(self):
+        """When a past_due company loses access: subscription_ends_at plus the
+        platform's BillingSettings.grace_days. None for any other status, or when
+        there is no subscription end date to count from."""
+        if self.status != self.Status.PAST_DUE or self.subscription_ends_at is None:
+            return None
+        from billing.models import BillingSettings
+        return self.subscription_ends_at + timedelta(days=BillingSettings.load().grace_days)
+
+    @property
     def is_in_good_standing(self):
         if self.status == self.Status.ACTIVE:
             return True
         if self.status == self.Status.TRIALING:
             return self.trial_ends_at is None or timezone.now() <= self.trial_ends_at
+        if self.status == self.Status.PAST_DUE:
+            grace_ends_at = self.grace_ends_at
+            return grace_ends_at is not None and timezone.now() <= grace_ends_at
         return False
+
+    def status_payload(self):
+        """The subscription fields the frontend banner needs to explain a lockout."""
+        return {
+            "status": self.status,
+            "trial_ends_at": self.trial_ends_at,
+            "subscription_ends_at": self.subscription_ends_at,
+            "grace_ends_at": self.grace_ends_at,
+        }
 
 
 class CompanyMembership(models.Model):
