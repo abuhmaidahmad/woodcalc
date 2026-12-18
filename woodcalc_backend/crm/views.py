@@ -22,14 +22,15 @@ from .construction_snapshot import snapshot as construction_snapshot
 from .wardrobe_share import public_design, public_standard, share_finishes
 from .revisions import (OPEN_STATUSES, recompute_project_total, retire_earlier_work_orders, revision_chain,
                         started_work_orders)
-from .models import PaymentTransaction, Client, Lead, Quotation, QuotationItem, Project, Room, Payment, RoomChangeLog
+from .models import PaymentTransaction, Client, Lead, Quotation, QuotationItem, Project, Room, Payment, RoomChangeLog, ImportJob
 from .serializers import (
     PaymentTransactionSerializer,
     ClientSerializer, ClientDetailSerializer,
     LeadSerializer, QuotationSerializer, QuotationItemSerializer,
     ProjectSerializer, ProjectListSerializer, RoomSerializer, RoomLiteSerializer, PaymentSerializer,
-    RoomChangeLogSerializer,
+    RoomChangeLogSerializer, ImportJobSerializer,
 )
+from .dxf2020_importer import dxf_summary_to_planner_data
 
 
 def freeze_on_lock(room, fresh):
@@ -552,6 +553,60 @@ class RoomViewSet(TenantScopedMixin, ModelViewSet):
         )
         copy_room_designs(room, copy)
         return Response(RoomSerializer(copy).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='import-2020')
+    def import_2020(self, request, pk=None):
+        """
+        Accepts the JSON summary produced by the browser-side DXF parser,
+        converts it to planner_data, saves the room, and creates an ImportJob.
+        """
+        room = self.get_object()
+        if room.is_locked:
+            raise ValidationError('Room is locked — unlock before importing.')
+
+        payload = request.data
+        if not isinstance(payload, dict):
+            raise ValidationError('Expected a JSON object.')
+
+        # Resolve the company's height standard (same as the rest of the app)
+        from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS
+        company = room.project.client.tenant
+        standard = None
+        try:
+            from tenants.models import Company
+            cs = getattr(company, 'construction_settings', None) or {}
+            height_id = cs.get('heightStandardId') if isinstance(cs, dict) else None
+            if height_id:
+                standard = next((s for s in BUILTIN_HEIGHT_STANDARDS if s['id'] == height_id), None)
+        except Exception:
+            pass
+        if standard is None:
+            standard = BUILTIN_HEIGHT_STANDARDS[0]
+
+        try:
+            planner_data, stats, warnings_out = dxf_summary_to_planner_data(payload, standard)
+        except Exception as exc:
+            raise ValidationError(f'Import conversion failed: {exc}')
+
+        with transaction.atomic():
+            room.planner_data = planner_data
+            room.save(update_fields=['planner_data', 'updated_at'])
+
+            ImportJob.objects.create(
+                tenant=company,
+                room=room,
+                source='2020-dxf',
+                file_name=payload.get('file_name', ''),
+                file_size=payload.get('file_size', 0),
+                sha256=payload.get('sha256', ''),
+                parser_version=payload.get('parser_version', ''),
+                counts=stats,
+                warnings=warnings_out,
+                mapping_used=payload.get('mapping_used', {}),
+                created_by=request.user,
+            )
+
+        return Response(RoomSerializer(room).data, status=status.HTTP_200_OK)
 
 
 class PaymentViewSet(TenantScopedMixin, ModelViewSet):
