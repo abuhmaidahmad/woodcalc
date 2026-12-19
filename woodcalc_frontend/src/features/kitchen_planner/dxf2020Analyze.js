@@ -206,10 +206,12 @@ function mergeFronts(fronts, facing) {
 function checkDrawer(front, carcassMeshes) {
   // Drawer box bottom: horizontal panel ~13mm Z-thick, inside carcass,
   // mid-Z within the front's Z range.
+  // Tolerance ±2 (not ±3) so that 16mm shelves are excluded — only 13mm
+  // drawer-box bottoms match [11,15].
   const fz0 = front.wbbox.minZ, fz1 = front.wbbox.maxZ
   for (const m of carcassMeshes) {
     const { dx, dy, dz } = bboxDims(m.wbbox)
-    if (dz >= DRAWERBOX_THICK - 3 && dz <= DRAWERBOX_THICK + 3 &&
+    if (dz >= DRAWERBOX_THICK - 2 && dz <= DRAWERBOX_THICK + 2 &&
         dx > dz * 3 && dy > dz * 3) {           // horizontal, wider than thick
       const midZ = (m.wbbox.minZ + m.wbbox.maxZ) / 2
       if (midZ >= fz0 && midZ <= fz1) return true
@@ -242,8 +244,9 @@ function countShelves(carcassMeshes, carcassBbox) {
   let count = 0
   for (const m of carcassMeshes) {
     const { dx, dy, dz } = bboxDims(m.wbbox)
-    // Horizontal shelf: Z is the thinnest dimension, ≈ carcass thickness (16mm)
-    if (dz >= CARCASS_THICK - 3 && dz <= CARCASS_THICK + 3 &&
+    // Horizontal shelf: Z is the thinnest dimension, ≈ carcass thickness (16mm).
+    // Lower bound -2 (not -3) so that 13mm drawer-box bottoms are excluded [14,19].
+    if (dz >= CARCASS_THICK - 2 && dz <= CARCASS_THICK + 3 &&
         dx > dz * 3 && dy > dz * 3) {
       const relZ = (m.wbbox.minZ - carcassBbox.minZ) / H
       if (relZ > 0.08 && relZ < 0.92) count++  // not the bottom or top panel
@@ -633,7 +636,21 @@ export function analyze(blocks, inserts, companyMaps) {
     warnings.push('Could not reconstruct walls from WALL-* blocks — cabinets placed by coordinates. Draw walls manually or verify the DXF export settings.')
   }
 
-  const walls = labelWalls(mergedWalls)
+  // Order walls: H south-first, V east-first, interleaved so that
+  // A=southernmost horizontal, B=easternmost vertical, C=northernmost horizontal.
+  // This matches the spec's A=sink wall, B=fridge/oven wall, C=hob wall for a
+  // typical U-shaped kitchen.
+  const hW = mergedWalls.filter(w => Math.abs(w.to[0]-w.from[0]) >= Math.abs(w.to[1]-w.from[1]))
+    .sort((a,b) => (b.from[1]+b.to[1]) - (a.from[1]+a.to[1]))   // south first (high Y first)
+  const vW = mergedWalls.filter(w => Math.abs(w.to[1]-w.from[1]) > Math.abs(w.to[0]-w.from[0]))
+    .sort((a,b) => (b.from[0]+b.to[0]) - (a.from[0]+a.to[0]))   // east first (high X first)
+  const interleavedWalls = []
+  const wMax = Math.max(hW.length, vW.length)
+  for (let wi = 0; wi < wMax; wi++) {
+    if (wi < hW.length) interleavedWalls.push(hW[wi])
+    if (wi < vW.length) interleavedWalls.push(vW[wi])
+  }
+  const walls = labelWalls(interleavedWalls)
 
   // ── Assign cabinets/openings to walls ──
   for (const cab of cabinets) {
