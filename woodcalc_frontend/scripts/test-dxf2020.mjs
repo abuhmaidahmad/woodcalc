@@ -161,77 +161,106 @@ async function parseDxf(filePath) {
 }
 
 // ── Acceptance table ──────────────────────────────────────────────────────
-// Columns: [#, code, W, H, D, wall, doors, glass, drawers, shelves]
-// Tolerances used: W/H/D ±60mm, door/drawer/shelf counts exact (tol=0 or 1).
+// From docs/2020-dxf-import-spec.md.
+// Columns: [#, code, W, H, D, wall, offset, elev, doors, glass, drawers, shelves, fixedShelves]
+// `shelves` = adjustable shelves only (spec total 48); fixed shelves separate.
+// Corner (#4): footprint is 900 × 900, D = leg depth (590); wall A or C.
 
 const SPEC = [
   // ── Wall A: sink ──────────────────────────────────────────────────────
-  [ 1, 'BF90',    700,  740, 590, 'A', 2, 0, 0, 2],
-  [ 2, 'BF90',    900,  740, 590, 'A', 2, 0, 0, 2],
-  [ 3, 'BF90',   1200,  740, 590, 'A', 2, 0, 0, 2],
-  [ 4, 'BFC90',   900,  740, 590, 'A', 2, 0, 0, 2],  // corner: D tolerance relaxed
+  [ 1, 'BF90',     700,  740, 590, 'A',    28,  130, 2, 0, 0, 2, 0],
+  [ 2, 'BF90',     900,  740, 590, 'A',   728,  130, 2, 0, 0, 2, 0],
+  [ 3, 'BF90',    1200,  740, 590, 'A',  2268,  130, 2, 0, 0, 2, 0],
+  [ 4, 'BFC90',    900,  740, 590, 'A|C', 3468, 130, 2, 0, 0, 2, 0],
   // ── Wall B: fridge/oven ───────────────────────────────────────────────
-  [ 5, 'BF90',   1000,  740, 443, 'B', 2, 0, 0, 2],
+  [ 5, 'BF90',    1000,  740, 443, 'B',    20,  130, 2, 0, 0, 2, 0],
   // ── Wall C: hob ──────────────────────────────────────────────────────
-  [ 6, 'BF90',    580,  740, 590, 'C', 1, 0, 0, 2],
-  [ 7, 'BO90',    900,  740, 590, 'C', 0, 0, 1, 0],
-  [ 8, 'BF60',    450,  370, 590, 'C', 1, 0, 0, 1],
-  [ 9, 'BF60',    450,  180, 590, 'C', 1, 0, 0, 0],
-  [10, 'BF60',    450,  190, 590, 'C', 1, 0, 0, 0],
-  [11, 'BP90',    900,  740, 590, 'C', 0, 0, 2, 0],
+  [ 6, 'BF90',     580,  740, 590, 'C',   900,  130, 1, 0, 0, 2, 0],
+  [ 7, 'BO90',     900,  740, 590, 'C',  1480,  130, 0, 0, 1, 0, 0],
+  [ 8, 'BF60',     450,  370, 590, 'C',  2380,  130, 1, 0, 0, 1, 0],
+  [ 9, 'BF60',     450,  180, 590, 'C',  2380,  500, 1, 0, 0, 0, 0],
+  [10, 'BF60',     450,  190, 590, 'C',  2380,  680, 1, 0, 0, 0, 0],
+  [11, 'BP90',     900,  740, 590, 'C',  2830,  130, 0, 0, 2, 0, 0],
   // ── Wall B: tall ─────────────────────────────────────────────────────
-  [12, 'TAS60-OV',600, 1500, 590, 'B', 1, 0, 0, 2],
-  // ── Wall B: wall cabinets (over fridge/oven) ──────────────────────────
-  [13, 'WE60',   1000, 1080, 300, 'B', 2, 0, 0, 3],
-  [14, 'WE60',   1000,  500, 300, 'B', 2, 0, 0, 3],
+  [12, 'TAS60-OV', 600, 1500, 590, 'B',  1040,  130, 1, 0, 0, 2, 2],
+  // ── Wall B: wall cabinets ─────────────────────────────────────────────
+  [13, 'WE60',    1000, 1080, 300, 'B',    20, 1470, 2, 0, 0, 3, 0],
+  [14, 'WE60',    1000,  500, 300, 'B',    20, 2550, 2, 0, 0, 3, 0],
   // ── Wall C: wall cabinets lower row ──────────────────────────────────
-  [15, 'WE60',    900, 1080, 450, 'C', 2, 0, 0, 3],
-  [16, 'WE60',    450, 1080, 450, 'C', 1, 1, 0, 3],
-  [17, 'WE60',    900, 1080, 450, 'C', 2, 0, 0, 3],
-  [18, 'WE60',    450, 1080, 450, 'C', 1, 1, 0, 3],
-  [19, 'WE60',    900, 1080, 450, 'C', 2, 0, 0, 3],
-  // ── Wall C: wall cabinets upper row ──────────────────────────────────
-  [20, 'WE60',    900,  500, 450, 'C', 2, 0, 0, 3],
-  [21, 'WE60',    450,  500, 450, 'C', 1, 1, 0, 0],
-  [22, 'WE60',    450,  500, 280, 'C', 2, 2, 0, 0],
-  [23, 'WE60',    450,  500, 450, 'C', 1, 1, 0, 0],
-  [24, 'WE60',    900,  500, 450, 'C', 2, 0, 0, 3],
-  // ── Wall B: wall over fridge/oven tower ──────────────────────────────
-  [25, 'WM30',    920,  720, 300, 'B', 2, 0, 0, 2],
-  [26, 'WM90',    600,  920, 590, 'B', 1, 0, 0, 2],
-  [27, 'WM30',    920,  500, 300, 'B', 2, 0, 0, 1],
-  [28, 'WM90',    600,  500, 590, 'B', 1, 0, 0, 1],
+  [15, 'WE60',     900, 1080, 450, 'C',   130, 1470, 2, 0, 0, 3, 0],
+  [16, 'WE60',     450, 1080, 450, 'C',  1030, 1470, 1, 1, 0, 3, 0],
+  [17, 'WE60',     900, 1080, 450, 'C',  1480, 1470, 2, 0, 0, 3, 0],
+  [18, 'WE60',     450, 1080, 450, 'C',  2380, 1470, 1, 1, 0, 3, 0],
+  [19, 'WE60',     900, 1080, 450, 'C',  2830, 1470, 2, 0, 0, 3, 0],
+  // ── Wall C: wall cabinets top boxes ──────────────────────────────────
+  [20, 'WE60',     900,  500, 450, 'C',   130, 2550, 2, 0, 0, 3, 0],
+  [21, 'WE60',     450,  500, 450, 'C',  1030, 2550, 1, 1, 0, 0, 0],
+  [22, 'WE60',     900,  500, 280, 'C',  1480, 2550, 2, 2, 0, 0, 0],
+  [23, 'WE60',     450,  500, 450, 'C',  2380, 2550, 1, 1, 0, 0, 0],
+  [24, 'WE60',     900,  500, 450, 'C',  2830, 2550, 2, 0, 0, 3, 0],
+  // ── Wall B: over fridge / oven tower ─────────────────────────────────
+  [25, 'WM30',     920,  720, 300, 'B',  1640, 1830, 2, 0, 0, 2, 0],
+  [26, 'WM90',     600,  920, 590, 'B',  1040, 1630, 1, 0, 0, 2, 0],
+  [27, 'WM30',     920,  500, 300, 'B',  1640, 2550, 2, 0, 0, 1, 0],
+  [28, 'WM90',     600,  500, 590, 'B',  1040, 2550, 1, 0, 0, 1, 0],
 ]
 
-// ── Greedy matcher ────────────────────────────────────────────────────────
+const EXPECTED = { doors: 41, glass: 6, drawers: 3, shelves: 48, fixedShelves: 2,
+                   panels: 18, appliances: 4, openings: 2, walls: 3 }
+const DIM_TOL = 2  // mm, W/H/D
 
-function score(cab, specW, specH, specD, specWall) {
-  const wallPenalty = cab.wall === specWall ? 0 : 500
-  return wallPenalty + Math.abs(cab.W - specW) + Math.abs(cab.H - specH) + Math.abs(cab.D - specD)
+// ── Offsets along each wall ───────────────────────────────────────────────
+// Spec convention: walls along X (A, B) are measured from their west end
+// (lowest X of the run), wall C (along Y) from its corner with wall A (highest Y).
+// Run = all cabinets and panels assigned to that wall.
+
+function computeOffsets(items, walls) {
+  const byId = Object.fromEntries(walls.map(w => [w.id, w]))
+  const start = {}
+  for (const it of items) {
+    const w = byId[it.wall]
+    if (!w || !it.bbox) continue
+    const alongX = Math.abs(w.to[0] - w.from[0]) >= Math.abs(w.to[1] - w.from[1])
+    const v = alongX ? it.bbox.minX : it.bbox.maxY
+    start[it.wall] = start[it.wall] === undefined ? v
+      : alongX ? Math.min(start[it.wall], v) : Math.max(start[it.wall], v)
+  }
+  for (const it of items) {
+    const w = byId[it.wall]
+    if (!w || !it.bbox || start[it.wall] === undefined) { it.offset = null; continue }
+    const alongX = Math.abs(w.to[0] - w.from[0]) >= Math.abs(w.to[1] - w.from[1])
+    it.offset = Math.round(alongX ? it.bbox.minX - start[it.wall] : start[it.wall] - it.bbox.maxY)
+  }
 }
 
-function matchCabinets(allCabs, specRows) {
-  const unmatched = new Set(allCabs.map((_, i) => i))
-  const matches = []
+// ── Matcher: same code + wall, nearest by offset and elevation ────────────
 
-  for (const row of specRows) {
-    const [num, code, specW, specH, specD, specWall] = row
-    // Candidates: same code, not yet matched
-    const candidates = [...unmatched]
-      .map(i => ({ i, cab: allCabs[i], s: score(allCabs[i], specW, specH, specD, specWall) }))
-      .filter(({ cab }) => cab.code === code)
-      .sort((a, b) => a.s - b.s)
+function wallOk(cab, specWall) {
+  const allowed = specWall.split('|')
+  if (allowed.includes(cab.wall)) return true
+  return !!cab.cornerWalls?.some(w => allowed.includes(w))
+}
 
-    if (candidates.length) {
-      const { i, cab } = candidates[0]
-      unmatched.delete(i)
-      matches.push({ row, cab })
-    } else {
-      matches.push({ row, cab: null })
-    }
+function matchCabinets(cabs, specRows) {
+  const pairs = []
+  specRows.forEach((row, ri) => {
+    const [, code, , , , specWall, specOff, specElev] = row
+    cabs.forEach((cab, ci) => {
+      if (cab.code !== code || !wallOk(cab, specWall)) return
+      const cost = Math.abs((cab.offset ?? 1e6) - specOff) + Math.abs(cab.z0 - specElev)
+      pairs.push({ ri, ci, cost })
+    })
+  })
+  pairs.sort((a, b) => a.cost - b.cost)
+  const rowTaken = new Map(), cabTaken = new Set()
+  for (const p of pairs) {
+    if (rowTaken.has(p.ri) || cabTaken.has(p.ci)) continue
+    rowTaken.set(p.ri, p.ci); cabTaken.add(p.ci)
   }
-
-  return { matches, leftover: [...unmatched].map(i => allCabs[i]) }
+  return {
+    matches: specRows.map((row, ri) => ({ row, cab: rowTaken.has(ri) ? cabs[rowTaken.get(ri)] : null })),
+    leftover: cabs.filter((_, ci) => !cabTaken.has(ci)),
+  }
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────
@@ -242,7 +271,10 @@ const { blocks, inserts } = await parseDxf(DXF_PATH)
 const elapsed = ((Date.now() - t0) / 1000).toFixed(1)
 console.log(`Parsed in ${elapsed}s — ${Object.keys(blocks).length} blocks, ${inserts.length} inserts\n`)
 
-const { cabinets, walls, openings, appliances, stats } = analyze(blocks, inserts)
+const { cabinets: items, walls, openings, appliances } = analyze(blocks, inserts)
+computeOffsets(items, walls)
+const cabinets = items.filter(c => !c.panel)
+const panels   = items.filter(c => c.panel)
 
 console.log(`Walls (${walls.length}):`)
 for (const w of walls) {
@@ -251,103 +283,110 @@ for (const w of walls) {
   const cross = Math.round(isH ? (w.from[1]+w.to[1])/2 : (w.from[0]+w.to[0])/2)
   console.log(`  ${w.id}: ${isH?'H':'V'} len=${len} cross=${cross} thick=${Math.round(w.thickness)}`)
 }
-console.log(`Cabinets: ${cabinets.length}  Appliances: ${appliances.length}  Openings: ${openings.length}`)
+console.log(`Cabinets: ${cabinets.length}  Panels: ${panels.length}  Appliances: ${appliances.length}  Openings: ${openings.length}`)
 console.log()
 
 const { matches, leftover } = matchCabinets(cabinets, SPEC)
 
-// ── Print comparison table ──────────────────────────────────────────────
+// ── Comparison table ──────────────────────────────────────────────────────
 
-const DIM_TOL  = 60  // mm — W/H/D
-const SHF_TOL  = 1   // ± 1 shelf (top/bottom panel detection varies)
-
-function ck(got, exp, tol) {
-  if (exp === null || exp === undefined) return '—  '
-  return Math.abs(got - exp) <= tol ? '✓  ' : `✗(${got})`
-}
-function ckExact(got, exp) {
-  return got === exp ? '✓  ' : `✗(${got})`
+function ck(got, exp, tol = 0) {
+  if (got === null || got === undefined) return `✗(—)`
+  return Math.abs(got - exp) <= tol ? '✓' : `✗(${got})`
 }
 
 console.log(
-  '#'.padStart(2), 'Code'.padEnd(10), 'Wall',
-  'W'.padEnd(10), 'H'.padEnd(10), 'D'.padEnd(10),
-  'Doors'.padEnd(7), 'Glass'.padEnd(7), 'Drawers'.padEnd(8), 'Shelves'
+  ' #'.padEnd(4), 'Code'.padEnd(10), 'Wall'.padEnd(6), 'Off'.padEnd(6), 'Elev'.padEnd(6),
+  'W'.padEnd(8), 'H'.padEnd(8), 'D'.padEnd(8),
+  'Doors'.padEnd(7), 'Glass'.padEnd(7), 'Drw'.padEnd(6), 'Shelf'.padEnd(7), 'Fixed'
 )
-console.log('─'.repeat(90))
+console.log('─'.repeat(100))
 
 let rowMismatches = 0
-let totalDoors = 0, totalGlass = 0, totalDrawers = 0, totalShelves = 0
+const tot = { doors: 0, glass: 0, drawers: 0, shelves: 0, fixedShelves: 0 }
 
 for (const { row, cab: c } of matches) {
-  const [num, code, specW, specH, specD, specWall, specDoors, specGlass, specDrawers, specShelves] = row
-
+  const [num, code, sW, sH, sD, sWall, sOff, sElev, sDoors, sGlass, sDrawers, sShelves, sFixed] = row
   if (!c) {
-    const [num2, code2] = row
-    console.log(`! ${String(num2).padStart(2)} ${code2.padEnd(10)} —    MISSING`)
+    console.log(`!${String(num).padStart(2)} ${code.padEnd(10)} MISSING`)
     rowMismatches++
     continue
   }
 
-  const wOk  = ck(c.W, specW, DIM_TOL)
-  const hOk  = ck(c.H, specH, DIM_TOL)
-  const dOk  = code === 'BFC90' ? ck(c.D, specD, 350) : ck(c.D, specD, DIM_TOL)
-  const wallOk = c.wall === specWall ? '✓' : `✗(${c.wall})`
-  const doorsOk   = ckExact(c.doorCount,    specDoors)
-  const glassOk   = ckExact(c.glassDoorCount, specGlass)
-  const drawersOk = ckExact(c.drawerCount,  specDrawers)
-  const shelvesOk = ck(c.shelfCount, specShelves, SHF_TOL)
-
-  const anyMiss = [wOk, hOk, dOk, wallOk, doorsOk, glassOk, drawersOk, shelvesOk].some(v => v.startsWith('✗'))
+  const D = c.corner ? (c.legDepth ?? c.D) : c.D
+  const cells = [
+    wallOk(c, sWall) ? '✓' : `✗(${c.wall})`,
+    String(c.offset ?? '—'),
+    String(c.z0),
+    ck(c.W, sW, DIM_TOL),
+    ck(c.H, sH, DIM_TOL),
+    ck(D, sD, DIM_TOL),
+    ck(c.doorCount, sDoors),
+    ck(c.glassDoorCount, sGlass),
+    ck(c.drawerCount, sDrawers),
+    ck(c.shelfCount, sShelves),
+    ck(c.fixedShelfCount ?? 0, sFixed),
+  ]
+  const anyMiss = cells.some(v => v.startsWith('✗'))
   if (anyMiss) rowMismatches++
 
-  totalDoors   += c.doorCount
-  totalGlass   += c.glassDoorCount
-  totalDrawers += c.drawerCount
-  totalShelves += c.shelfCount
+  tot.doors        += c.doorCount
+  tot.glass        += c.glassDoorCount
+  tot.drawers      += c.drawerCount
+  tot.shelves      += c.shelfCount
+  tot.fixedShelves += c.fixedShelfCount ?? 0
 
-  const mark = anyMiss ? '!' : ' '
+  const [cw, co, ce, ...rest] = cells
   console.log(
-    `${mark}${String(num).padStart(2)} ${c.code.padEnd(10)} ${wallOk.padEnd(5)}` +
-    ` ${wOk.padEnd(10)} ${hOk.padEnd(10)} ${dOk.padEnd(10)}` +
-    ` ${doorsOk.padEnd(7)} ${glassOk.padEnd(7)} ${drawersOk.padEnd(8)} ${shelvesOk}`
+    `${anyMiss ? '!' : ' '}${String(num).padStart(2)} ${c.code.padEnd(10)} ${cw.padEnd(6)} ${co.padEnd(6)} ${ce.padEnd(6)} ` +
+    rest.map((v, i) => v.padEnd(i < 3 ? 8 : i < 5 ? 7 : i < 6 ? 6 : 7)).join(' ')
   )
 }
 
-console.log('─'.repeat(90))
+console.log('─'.repeat(100))
 console.log()
 
-// ── Totals ──────────────────────────────────────────────────────────────
+// ── Totals ────────────────────────────────────────────────────────────────
 
-console.log('Totals (matched rows only):')
-console.log(`  Doors:   ${String(totalDoors).padStart(3)}  (spec 41)  ${totalDoors   === 41 ? '✓' : '✗'}`)
-console.log(`  Glass:   ${String(totalGlass).padStart(3)}  (spec  6)  ${totalGlass   ===  6 ? '✓' : '✗'}`)
-console.log(`  Drawers: ${String(totalDrawers).padStart(3)}  (spec  3)  ${totalDrawers ===  3 ? '✓' : '✗'}`)
-console.log(`  Shelves: ${String(totalShelves).padStart(3)}  (spec 48)  ${totalShelves === 48 ? '✓' : '✗'}`)
+const totals = [
+  ['Doors',         tot.doors,          EXPECTED.doors],
+  ['Glass doors',   tot.glass,          EXPECTED.glass],
+  ['Drawers',       tot.drawers,        EXPECTED.drawers],
+  ['Shelves (adj)', tot.shelves,        EXPECTED.shelves],
+  ['Fixed shelves', tot.fixedShelves,   EXPECTED.fixedShelves],
+  ['Panels',        panels.length,      EXPECTED.panels],
+  ['Appliances',    appliances.length,  EXPECTED.appliances],
+  ['Openings',      openings.length,    EXPECTED.openings],
+  ['Walls',         walls.length,       EXPECTED.walls],
+]
+let totalMismatches = 0
+console.log('Totals (matched rows; panels/appliances/openings/walls overall):')
+for (const [label, got, exp] of totals) {
+  const ok = got === exp
+  if (!ok) totalMismatches++
+  console.log(`  ${label.padEnd(14)} ${String(got).padStart(3)}  (spec ${String(exp).padStart(2)})  ${ok ? '✓' : '✗'}`)
+}
 console.log()
-console.log(`Rows with mismatches: ${rowMismatches} / ${SPEC.length}`)
+console.log(`Rows passing: ${SPEC.length - rowMismatches} / ${SPEC.length}`)
 
 if (leftover.length) {
   console.log(`\nUnmatched cabinets (${leftover.length}):`)
   for (const c of leftover) {
-    console.log(`  ${c.code.padEnd(14)} wall=${c.wall||'?'} W=${c.W} H=${c.H} D=${c.D} z0=${c.z0} doors=${c.doorCount} dr=${c.drawerCount} sh=${c.shelfCount}`)
+    console.log(`  ${c.blockName.padEnd(14)} wall=${c.wall||'?'} off=${c.offset} W=${c.W} H=${c.H} D=${c.D} z0=${c.z0} doors=${c.doorCount} dr=${c.drawerCount} sh=${c.shelfCount}`)
   }
 }
 
-console.log('\nAll cabinets (sorted wall/z0/offset):')
-const wallOrder = { A:0, B:1, C:2 }
-const all = [...cabinets].sort((a,b) => {
-  const wd = (wallOrder[a.wall]??9) - (wallOrder[b.wall]??9)
-  if (wd) return wd
-  const zd = a.z0 - b.z0
-  if (Math.abs(zd) > 50) return zd
-  return a.cx - b.cx
-})
-for (const c of all) {
-  console.log(
-    `  ${c.code.padEnd(14)} wall=${c.wall||'?'} W=${String(c.W).padStart(4)} H=${String(c.H).padStart(4)}` +
-    ` D=${String(c.D).padStart(4)} z0=${String(c.z0).padStart(4)} rot=${c.rotation}` +
-    ` doors=${c.doorCount} gl=${c.glassDoorCount} dr=${c.drawerCount} sh=${c.shelfCount}` +
-    ` cx=${Math.round(c.cx)} cy=${Math.round(c.cy)}`
-  )
+console.log(`\nPanels (${panels.length}):`)
+for (const p of [...panels].sort((a, b) => (a.wall || '').localeCompare(b.wall || '') || a.z0 - b.z0)) {
+  console.log(`  ${p.blockName.padEnd(10)} ${p.panelKind.padEnd(10)} wall=${p.wall||'?'} off=${String(p.offset).padStart(5)} W=${p.W} H=${p.H} D=${p.D} z0=${p.z0}`)
 }
+
+const warned = items.filter(c => c.warnings.length)
+if (warned.length) {
+  console.log('\nWarnings:')
+  for (const c of warned) for (const w of c.warnings) console.log(`  ${c.blockName}: ${w}`)
+}
+
+const failed = rowMismatches > 0 || totalMismatches > 0 || leftover.length > 0
+console.log(failed ? '\nFAIL' : '\nPASS')
+process.exitCode = failed ? 1 : 0

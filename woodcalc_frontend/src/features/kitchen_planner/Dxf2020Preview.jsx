@@ -162,7 +162,7 @@ function CabinetTable({ cabinets, typeOverrides, onTypeChange }) {
                   <td style={s.td}>{c.doorCount}</td>
                   <td style={s.td}>{c.drawerCount}</td>
                   <td style={s.td}>{c.glassDoorCount}</td>
-                  <td style={s.td}>{c.shelfCount}</td>
+                  <td style={s.td}>{c.shelfCount}{c.fixedShelfCount ? ` + ${c.fixedShelfCount} fixed` : ''}</td>
                   <td style={s.td}>
                     {c.warnings.map((w, j) => (
                       <span key={j} style={s.warnChip} title={w}>⚠</span>
@@ -308,6 +308,10 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
         drawerCount:   c.drawerCount,
         glassDoorCount: c.glassDoorCount,
         shelfCount:    c.shelfCount,
+        fixedShelfCount: c.fixedShelfCount ?? 0,
+        fixedPanelCount: c.fixedPanelCount ?? 0,
+        ...(c.corner ? { corner: true, cornerWalls: c.cornerWalls, legDepth: c.legDepth } : {}),
+        ...(c.panel ? { panel: true, panelKind: c.panelKind } : {}),
         frontSizes:    c.frontSizes,
         warnings:      c.warnings,
       }

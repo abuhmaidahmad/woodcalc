@@ -125,142 +125,418 @@ function unionBbox(bboxes) {
   return { minX, maxX, minY, maxY, minZ, maxZ }
 }
 
-// ── Front / drawer / glass / shelf detection ──────────────────────────────
+// ── Panel classification ──────────────────────────────────────────────────
+// In a 2020 export every board is its own mesh, so a mesh's thinnest dimension
+// says what it is. Only meshes with a known panel thickness count as panels;
+// anything else is appliance / handle / trim geometry ("other") and is kept out
+// of the carcass bbox, facing, fronts, drawers, shelves and glass.
+// See docs/2020-dxf-import-fixes.md.
 
-const FRONT_THICK = 19   // mm nominal front thickness
-const FRONT_TOL   = 4    // ± tolerance
-const CARCASS_THICK = 16
-const DRAWERBOX_THICK = 13
-const GLASS_MAX_THICK = 4
-
-function isFrontPanel(bb) {
-  const t = minDim(bb)
-  return t >= FRONT_THICK - FRONT_TOL && t <= FRONT_THICK + FRONT_TOL
+export const PANEL_THICKNESS = {
+  front:   { t: 19, tol: 1.5 },
+  carcass: { t: 16, tol: 1 },
+  back:    { t: 13, tol: 1 },   // backs and drawer-box bottoms
+  glass:   { t: 3,  tol: 0.5 },
 }
 
-// Which outer face of blockBbox does meshBb sit on?
-// Returns 'minX'|'maxX'|'minY'|'maxY' or null.
-// Only considers a face if the mesh is thin (≤ PANEL_MAX mm) in that face's
-// normal direction — this excludes horizontal top/bottom/shelf panels (thin in Z)
-// and panels that span the full block extent in XY.
-const PANEL_MAX = 25  // max panel thickness we recognise as a face panel (mm)
+const MIN_MESH_THICK     = 1    // thinner = a 2D surface, not a board → ignored
+const APPLIANCE_ZONE_MIN = 100  // "other" mesh with every dim ≥ this = appliance body
+const GLASS_MIN_SIZE     = 200  // glass pane: both face dims at least this
+const GLASS_MAX_BEHIND   = 30   // glass sits at most this far behind the front
+const STRIP_MAX_H        = 60   // front piece this low = handle/profile strip
+const STRIP_MERGE_GAP    = 1    // strip merges into a main panel it touches
+const SPAN_TOL           = 2    // same horizontal span tolerance
+const WALL_CHECK_DIST    = 400  // back of a carcass is within this of its wall
+const FIXED_SHELF_RATIO  = 0.95 // shelf depth ≥ 95 % of bottom depth = fixed shelf
+const FIXED_PANEL_MAX_H  = 200  // oven units: front without drawer box below this = fixed panel
+const DRAWER_SIDE_SHORT  = 20   // drawer-box side is at least this shorter than the carcass
 
-function outerFace(meshBb, blockBb, tol = 8) {
-  const { dx, dy } = bboxDims(meshBb)
-  const checks = []
-  if (dx <= PANEL_MAX) {
-    checks.push(['minX', Math.abs(meshBb.minX - blockBb.minX)])
-    checks.push(['maxX', Math.abs(meshBb.maxX - blockBb.maxX)])
-  }
-  if (dy <= PANEL_MAX) {
-    checks.push(['minY', Math.abs(meshBb.minY - blockBb.minY)])
-    checks.push(['maxY', Math.abs(meshBb.maxY - blockBb.maxY)])
-  }
-  if (!checks.length) return null
-  checks.sort((a, b) => a[1] - b[1])
-  return checks[0][1] <= tol ? checks[0][0] : null
-}
+const AXES = ['X', 'Y', 'Z']
+const OPPOSITE = { minX: 'maxX', maxX: 'minX', minY: 'maxY', maxY: 'minY' }
 
 // Planner rotation from which face the fronts appear on.
 // rotation 0 = facing +Y (south), 90 = facing -X (west),
 // 180 = facing -Y (north), 270 = facing +X (east).
 const FACE_TO_ROTATION = { maxY: 0, minY: 180, maxX: 270, minX: 90 }
 
-// Merge front meshes that share the same horizontal span (±2mm) and
-// touch vertically (gap ≤ 2mm), combining the 679+51 handle-strip pattern.
-function mergeFronts(fronts, facing) {
-  if (!fronts.length) return []
+const faceAxis  = face => face.slice(3)                 // 'minX' → 'X'
+const alongAxis = axis => (axis === 'X' ? 'Y' : 'X')    // horizontal axis in the face plane
+const extent    = (bb, axis) => bb['max' + axis] - bb['min' + axis]
+const midOf     = (bb, axis) => (bb['min' + axis] + bb['max' + axis]) / 2
 
-  // Sort bottom → top
-  const sorted = [...fronts].sort((a, b) => a.wbbox.minZ - b.wbbox.minZ)
+function classifyMesh(bb) {
+  const d = [bb.maxX - bb.minX, bb.maxY - bb.minY, bb.maxZ - bb.minZ]
+  let ai = 0
+  if (d[1] < d[ai]) ai = 1
+  if (d[2] < d[ai]) ai = 2
+  const t = d[ai], axis = AXES[ai]
+  if (t < MIN_MESH_THICK) return { cls: 'junk', axis, t }
+  for (const cls of ['front', 'carcass', 'back', 'glass']) {
+    const spec = PANEL_THICKNESS[cls]
+    if (Math.abs(t - spec.t) <= spec.tol) return { cls, axis, t }
+  }
+  return { cls: 'other', axis, t }
+}
 
-  function hSpan(m) {
-    if (facing === 'maxX' || facing === 'minX') return [m.wbbox.minY, m.wbbox.maxY]
-    return [m.wbbox.minX, m.wbbox.maxX]
+function containsBbox(outer, inner, tol = 2) {
+  return inner.minX >= outer.minX - tol && inner.maxX <= outer.maxX + tol &&
+         inner.minY >= outer.minY - tol && inner.maxY <= outer.maxY + tol &&
+         inner.minZ >= outer.minZ - tol && inner.maxZ <= outer.maxZ + tol
+}
+
+// ── Walls behind a carcass side ───────────────────────────────────────────
+
+function isHorizontalWall(w) {
+  return Math.abs(w.to[0] - w.from[0]) >= Math.abs(w.to[1] - w.from[1])
+}
+
+// Nearest wall behind `side` of bbox (side = the carcass side that would be the
+// back). Distance is measured from that side to the wall's inner face. The
+// cabinet must overlap the wall along its length.
+function wallBehind(bb, side, walls) {
+  const axis = faceAxis(side)
+  const along = alongAxis(axis)
+  const ai = axis === 'X' ? 0 : 1, bi = 1 - ai
+  let best = null
+  for (const w of walls) {
+    if ((isHorizontalWall(w) ? 'Y' : 'X') !== axis) continue
+    const cross = (w.from[ai] + w.to[ai]) / 2
+    const wLo = Math.min(w.from[bi], w.to[bi]), wHi = Math.max(w.from[bi], w.to[bi])
+    if (bb['max' + along] < wLo - 50 || bb['min' + along] > wHi + 50) continue
+    const half = (w.thickness || 0) / 2
+    let dist
+    if (side.startsWith('max')) {
+      if (cross < midOf(bb, axis)) continue
+      dist = Math.abs((cross - half) - bb['max' + axis])
+    } else {
+      if (cross > midOf(bb, axis)) continue
+      dist = Math.abs(bb['min' + axis] - (cross + half))
+    }
+    if (!best || dist < best.dist) best = { wall: w, dist }
+  }
+  return best
+}
+
+// Wall within WALL_CHECK_DIST behind any side → the facing that implies.
+function facingFromWalls(bb, walls) {
+  let hit = null
+  for (const side of ['minX', 'maxX', 'minY', 'maxY']) {
+    const r = wallBehind(bb, side, walls)
+    if (r && r.dist <= WALL_CHECK_DIST && (!hit || r.dist < hit.dist)) hit = { ...r, side }
+  }
+  return hit ? { facing: OPPOSITE[hit.side], wall: hit.wall, dist: hit.dist } : null
+}
+
+// ── Fronts ────────────────────────────────────────────────────────────────
+
+// Which outer face of the unit a vertical front mesh is on.
+function frontFace(m, unitBb) {
+  const axis = m.axis
+  return (midOf(m.wbbox, axis) < midOf(unitBb, axis) ? 'min' : 'max') + axis
+}
+
+function frontArea(m) {
+  const along = alongAxis(m.axis)
+  return extent(m.wbbox, along) * extent(m.wbbox, 'Z')
+}
+
+// Merge handle/profile strips (≤ STRIP_MAX_H high) into the main panel they
+// touch with the same horizontal span. Two main panels are never merged: the
+// 2 mm gap between stacked drawer fronts must keep them apart.
+function mergeFronts(fronts, face) {
+  const along = alongAxis(faceAxis(face))
+  const h = m => m.wbbox.maxZ - m.wbbox.minZ
+  const sameSpan = (a, b) =>
+    Math.abs(a['min' + along] - b['min' + along]) <= SPAN_TOL &&
+    Math.abs(a['max' + along] - b['max' + along]) <= SPAN_TOL
+
+  const mains = fronts.filter(m => h(m) > STRIP_MAX_H)
+    .map(m => ({ wbbox: { ...m.wbbox }, main: m.wbbox, parts: [m], face }))
+  const out = [...mains]
+  for (const s of fronts.filter(m => h(m) <= STRIP_MAX_H)) {
+    let best = null, bestGap = Infinity
+    for (const g of mains) {
+      if (!sameSpan(g.main, s.wbbox)) continue
+      const gap = Math.max(s.wbbox.minZ - g.main.maxZ, g.main.minZ - s.wbbox.maxZ)
+      if (gap <= STRIP_MERGE_GAP && gap < bestGap) { best = g; bestGap = gap }
+    }
+    if (best) {
+      best.parts.push(s)
+      best.wbbox = unionBbox(best.parts.map(p => p.wbbox))
+    } else {
+      out.push({ wbbox: { ...s.wbbox }, main: s.wbbox, parts: [s], face })
+    }
+  }
+  return out.sort((a, b) => a.wbbox.minZ - b.wbbox.minZ)
+}
+
+// A drawer has a box behind the front: a horizontal 13 mm bottom inside the
+// carcass within the front's z-range, and a 16 mm box side (parallel to the
+// carcass sides) shorter than the carcass depth.
+function hasDrawerBox(front, panels, carcBb) {
+  const depthAxis = faceAxis(front.face)
+  const widthAxis = alongAxis(depthAxis)
+  const D = extent(carcBb, depthAxis)
+  const fz0 = front.wbbox.minZ, fz1 = front.wbbox.maxZ
+  const inRange = bb => { const z = midOf(bb, 'Z'); return z >= fz0 && z <= fz1 }
+
+  const bottom = panels.some(p =>
+    p.cls === 'back' && p.axis === 'Z' &&
+    containsBbox(carcBb, p.wbbox) && inRange(p.wbbox))
+  if (!bottom) return false
+
+  return panels.some(p =>
+    p.cls === 'carcass' && p.axis === widthAxis &&
+    extent(p.wbbox, depthAxis) < D - DRAWER_SIDE_SHORT &&
+    containsBbox(carcBb, p.wbbox) && inRange(p.wbbox))
+}
+
+// Glass: 3 mm pane parallel to the front, ≥ 200 × 200, within 30 mm behind
+// it and inside its outline.
+function hasGlass(front, glassParts) {
+  const n = faceAxis(front.face), along = alongAxis(n)
+  const fb = front.wbbox
+  const atMin = front.face.startsWith('min')
+  for (const g of glassParts) {
+    if (g.axis !== n) continue
+    const gb = g.wbbox
+    if (extent(gb, along) < GLASS_MIN_SIZE || extent(gb, 'Z') < GLASS_MIN_SIZE) continue
+    const behind = atMin
+      ? gb['min' + n] >= fb['min' + n] - 0.5 && gb['max' + n] <= fb['max' + n] + GLASS_MAX_BEHIND
+      : gb['max' + n] <= fb['max' + n] + 0.5 && gb['min' + n] >= fb['min' + n] - GLASS_MAX_BEHIND
+    if (!behind) continue
+    if (gb['min' + along] < fb['min' + along] - 2 || gb['max' + along] > fb['max' + along] + 2) continue
+    if (gb.minZ < fb.minZ - 2 || gb.maxZ > fb.maxZ + 2) continue
+    return true
+  }
+  return false
+}
+
+// Shelves: horizontal 16 mm panels strictly between bottom and top. Depth
+// ≥ 95 % of the bottom panel's depth = fixed shelf, shallower = adjustable.
+// Corner units: shelves are L/square, depth means nothing → all adjustable.
+function countShelves(parts, carcBb, depthAxis, corner) {
+  const horiz = parts.filter(p => p.cls === 'carcass' && p.axis === 'Z')
+  const bottoms = horiz.filter(p => p.wbbox.minZ <= carcBb.minZ + 2)
+    .sort((a, b) => extent(b.wbbox, 'X') * extent(b.wbbox, 'Y') - extent(a.wbbox, 'X') * extent(a.wbbox, 'Y'))
+  const bottomDepth = bottoms.length ? extent(bottoms[0].wbbox, depthAxis) : extent(carcBb, depthAxis)
+  const widthAxis = alongAxis(depthAxis)
+
+  let adjustable = 0, fixed = 0
+  for (const p of horiz) {
+    const bb = p.wbbox
+    if (bb.minZ <= carcBb.minZ + 2 || bb.maxZ >= carcBb.maxZ - 2) continue  // bottom / top / rails
+    if (extent(bb, depthAxis) < 150 || extent(bb, widthAxis) < 150) continue  // rails, strips
+    if (!corner && extent(bb, depthAxis) >= FIXED_SHELF_RATIO * bottomDepth) fixed++
+    else adjustable++
+  }
+  return { adjustable, fixed }
+}
+
+function isOvenUnit(code, mapping) {
+  return mapping?.subtype === 'Hob + Oven' || /^TAS.*-OV/.test(code) || /^BO/.test(code)
+}
+
+// ── Cabinet analysis ──────────────────────────────────────────────────────
+
+function analyzeWtesp(validWorld, code, blockName, blockBbox) {
+  const { dx, dy, dz } = bboxDims(blockBbox)
+  const t = Math.min(dx, dy, dz)
+  let panelKind, W, D, H = Math.round(dz), rotation = 0
+  if (t >= 100) {
+    panelKind = 'bulkhead'
+    W = Math.round(Math.max(dx, dy)); D = Math.round(Math.min(dx, dy))
+  } else if (t === dz) {
+    panelKind = 'shelf'
+    W = Math.round(Math.max(dx, dy)); D = Math.round(Math.min(dx, dy))
+  } else {
+    panelKind = 'side_panel'
+    if (t === dx) { W = Math.round(dy); D = Math.round(dx); rotation = 90 }
+    else          { W = Math.round(dx); D = Math.round(dy) }
+  }
+  return {
+    kind: 'cabinet', panel: true, panelKind,
+    code, blockName, category: 'accessories',
+    W, H, D, z0: Math.round(blockBbox.minZ),
+    cx: (blockBbox.minX + blockBbox.maxX) / 2,
+    cy: (blockBbox.minY + blockBbox.maxY) / 2,
+    px: blockBbox.minX, py: blockBbox.minY,
+    bbox: blockBbox,
+    facing: null, rotation,
+    doorCount: 0, drawerCount: 0, glassDoorCount: 0, shelfCount: 0,
+    fixedShelfCount: 0, fixedPanelCount: 0,
+    frontSizes: [],
+    warnings: [],
+  }
+}
+
+function analyzeCabinet(validWorld, code, blockName, category, blockBbox, walls, mapping) {
+  if (code.startsWith('WTESP')) return analyzeWtesp(validWorld, code, blockName, blockBbox)
+
+  const warnings = []
+  const parts = validWorld.map(m => ({ ...m, ...classifyMesh(m.wbbox) }))
+    .filter(p => p.cls !== 'junk')
+
+  // Appliance bodies (oven cavity etc.): anything inside them is appliance too.
+  const zones = parts
+    .filter(p => p.cls === 'other' && Math.min(...Object.values(bboxDims(p.wbbox))) >= APPLIANCE_ZONE_MIN)
+    .map(p => p.wbbox)
+  for (const p of parts) {
+    if (p.cls !== 'other' && zones.some(z => containsBbox(z, p.wbbox))) p.cls = 'other'
+  }
+  const ovenGeometry = parts.filter(p => p.cls === 'other')
+
+  const isBody = p => p.cls === 'carcass' || p.cls === 'back'
+  const frontParts = parts.filter(p => p.cls === 'front' && p.axis !== 'Z')
+  const bodyParts = parts.filter(isBody)
+  const unitBb = unionBbox([...bodyParts, ...frontParts].map(p => p.wbbox).concat(
+    bodyParts.length || frontParts.length ? [] : [blockBbox]))
+
+  // ── Facing: vote with front-thickness meshes only, weighted by area ──
+  const votes = {}
+  for (const f of frontParts) {
+    f.face = frontFace(f, unitBb)
+    votes[f.face] = (votes[f.face] || 0) + frontArea(f)
+  }
+  const ranked = Object.entries(votes).sort((a, b) => b[1] - a[1])
+  const totalVote = ranked.reduce((s, [, v]) => s + v, 0)
+  const perp = ranked.find(([f]) => ranked.length && faceAxis(f) !== faceAxis(ranked[0][0]))
+  const cornerCode = mapping?.note === 'corner' || code.startsWith('BFC')
+  const corner = !!(perp && (cornerCode || perp[1] >= 0.25 * totalVote))
+
+  const prelimBb = bodyParts.length ? unionBbox(bodyParts.map(p => p.wbbox)) : unitBb
+  let facing = null, faces = [], cornerWalls = null, cornerWall = null
+
+  if (corner) {
+    // Fronts on two perpendicular faces. Report on the wall that comes first
+    // in label order (spec: BFC90 on wall A, also touching C).
+    const two = [ranked[0][0], perp[0]]
+    const withWalls = two.map(f => ({ face: f, hit: wallBehind(prelimBb, OPPOSITE[f], walls) }))
+    withWalls.sort((a, b) => {
+      const ia = a.hit?.wall?.id ?? '~', ib = b.hit?.wall?.id ?? '~'
+      return ia < ib ? -1 : ia > ib ? 1 : 0
+    })
+    facing = withWalls[0].face
+    faces = two
+    cornerWalls = withWalls.map(x => x.hit?.wall?.id).filter(Boolean)
+    cornerWall = withWalls[0].hit?.wall?.id ?? null
+  } else {
+    const voteFacing = ranked[0]?.[0] || null
+    const byWall = facingFromWalls(prelimBb, walls)
+    if (!voteFacing) {
+      facing = byWall?.facing || null
+      if (facing) warnings.push('No fronts found — facing taken from the nearest wall')
+    } else if (byWall && byWall.facing !== voteFacing) {
+      facing = byWall.facing
+      warnings.push(`Fronts point ${voteFacing} but the back is ${Math.round(byWall.dist)} mm from wall ${byWall.wall.id} — using the wall`)
+    } else {
+      facing = voteFacing
+    }
+    if (facing) faces = [facing]
   }
 
-  const groups = []
-  for (const m of sorted) {
-    const [lo, hi] = hSpan(m)
-    let placed = false
-    for (const g of groups) {
-      const last = g[g.length - 1]
-      const [glo, ghi] = hSpan(last)
-      if (Math.abs(glo - lo) <= 2 && Math.abs(ghi - hi) <= 2) {
-        if (m.wbbox.minZ - last.wbbox.maxZ <= 2) {
-          g.push(m)
-          placed = true
-          break
-        }
+  const fronts = frontParts.filter(f => faces.includes(f.face))
+
+  // ── Carcass-thickness meshes sticking out in front of the fronts are
+  //    appliance geometry (oven trims). Glass is left alone: it sits inside
+  //    the front's own thickness. ──
+  if (!corner && facing && fronts.length) {
+    const n = faceAxis(facing)
+    if (facing.startsWith('max')) {
+      const inner = Math.min(...fronts.map(f => f.wbbox['min' + n]))
+      for (const p of parts) if (isBody(p) && p.wbbox['max' + n] > inner + 2) p.cls = 'other'
+    } else {
+      const inner = Math.max(...fronts.map(f => f.wbbox['max' + n]))
+      for (const p of parts) if (isBody(p) && p.wbbox['min' + n] < inner - 2) p.cls = 'other'
+    }
+  }
+
+  const panels = parts.filter(isBody)
+  const carcBb = panels.length ? unionBbox(panels.map(p => p.wbbox)) : unitBb
+
+  // ── Size ──
+  const { dx, dy, dz } = bboxDims(carcBb)
+  let W, D, legDepth = null
+  if (corner) {
+    W = Math.round(dx); D = Math.round(dy)
+    const sides = panels.filter(p => p.cls === 'carcass' && p.axis !== 'Z' && extent(p.wbbox, 'Z') >= 0.9 * dz)
+      .map(p => extent(p.wbbox, alongAxis(p.axis)))
+    if (sides.length) legDepth = Math.round(Math.min(...sides))
+  } else if (facing === 'maxX' || facing === 'minX') {
+    W = Math.round(dy); D = Math.round(dx)
+  } else {
+    W = Math.round(dx); D = Math.round(dy)
+  }
+  const H = Math.round(dz)
+  const z0 = Math.round(carcBb.minZ)
+  const rotation = facing != null ? (FACE_TO_ROTATION[facing] ?? 0) : 0
+
+  // ── Fronts → doors / drawers / fixed panels ──
+  const merged = faces.flatMap(f => mergeFronts(fronts.filter(m => m.face === f), f))
+  const glassParts = parts.filter(p => p.cls === 'glass')
+  const oven = isOvenUnit(code, mapping)
+  const ovenZ0 = ovenGeometry.length ? Math.min(...ovenGeometry.map(p => p.wbbox.minZ)) : null
+
+  let doorCount = 0, drawerCount = 0, glassDoorCount = 0, fixedPanelCount = 0
+  const frontSizes = []
+  for (const front of merged) {
+    const fh = front.wbbox.maxZ - front.wbbox.minZ
+    const fw = extent(front.wbbox, alongAxis(faceAxis(front.face)))
+    let kind, glass = false
+    if (hasDrawerBox(front, panels, carcBb)) {
+      kind = 'drawer'
+    } else if (oven && fh < FIXED_PANEL_MAX_H) {
+      if (ovenZ0 != null && front.wbbox.maxZ <= ovenZ0 + 5) {
+        kind = 'drawer'
+        warnings.push(`Front ${Math.round(fw)} × ${Math.round(fh)} under the oven taken as a drawer (no drawer box drawn)`)
+      } else {
+        kind = 'fixed'
       }
+    } else {
+      kind = 'door'
+      glass = hasGlass(front, glassParts)
     }
-    if (!placed) groups.push([m])
+    if (kind === 'drawer') drawerCount++
+    else if (kind === 'fixed') fixedPanelCount++
+    else { doorCount++; if (glass) glassDoorCount++ }
+    frontSizes.push({ W: Math.round(fw), H: Math.round(fh), kind, glass, face: front.face })
   }
 
-  return groups.map(g => {
-    const wbbox = unionBbox(g.map(m => m.wbbox))
-    return { wbbox, parts: g }
-  })
-}
+  const depthAxis = facing ? faceAxis(facing) : 'Y'
+  const shelves = countShelves(parts, carcBb, depthAxis, corner)
 
-function checkDrawer(front, carcassMeshes) {
-  // Drawer box bottom: horizontal panel ~13mm Z-thick, inside carcass,
-  // mid-Z within the front's Z range.
-  // Tolerance ±2 (not ±3) so that 16mm shelves are excluded — only 13mm
-  // drawer-box bottoms match [11,15].
-  const fz0 = front.wbbox.minZ, fz1 = front.wbbox.maxZ
-  for (const m of carcassMeshes) {
-    const { dx, dy, dz } = bboxDims(m.wbbox)
-    if (dz >= DRAWERBOX_THICK - 2 && dz <= DRAWERBOX_THICK + 2 &&
-        dx > dz * 3 && dy > dz * 3) {           // horizontal, wider than thick
-      const midZ = (m.wbbox.minZ + m.wbbox.maxZ) / 2
-      if (midZ >= fz0 && midZ <= fz1) return true
-    }
+  const cab = {
+    kind: 'cabinet',
+    code,
+    blockName,
+    category: category === 'unknown' ? 'base' : category,
+    W, H, D, z0,
+    cx: (carcBb.minX + carcBb.maxX) / 2,
+    cy: (carcBb.minY + carcBb.maxY) / 2,
+    px: carcBb.minX,
+    py: carcBb.minY,
+    bbox: carcBb,
+    facing,
+    rotation,
+    doorCount, drawerCount, glassDoorCount,
+    shelfCount: shelves.adjustable,
+    fixedShelfCount: shelves.fixed,
+    fixedPanelCount,
+    frontSizes,
+    warnings,
   }
-  return false
-}
-
-function checkGlass(front, allMeshes, facing) {
-  // Glass: a mesh ≤ 4mm thin, behind the front, same Z range.
-  const fz0 = front.wbbox.minZ, fz1 = front.wbbox.maxZ
-  for (const m of allMeshes) {
-    if (minDim(m.wbbox) > GLASS_MAX_THICK) continue
-    const mz0 = m.wbbox.minZ, mz1 = m.wbbox.maxZ
-    if (mz0 < fz0 - 20 || mz1 > fz1 + 20) continue  // not same Z band
-
-    // The glass must be "behind" the front (inward from the front face)
-    const BEHIND_TOL = 60  // glass is typically ≤60mm behind the front face
-    if (facing === 'maxY' && m.wbbox.maxY < front.wbbox.minY + BEHIND_TOL) return true
-    if (facing === 'minY' && m.wbbox.minY > front.wbbox.maxY - BEHIND_TOL) return true
-    if (facing === 'maxX' && m.wbbox.maxX < front.wbbox.minX + BEHIND_TOL) return true
-    if (facing === 'minX' && m.wbbox.minX > front.wbbox.maxX - BEHIND_TOL) return true
-    if (!facing) return true  // no facing determined, assume glass
+  if (corner) {
+    cab.corner = true
+    cab.cornerWalls = cornerWalls
+    cab.wall = cornerWall
+    if (legDepth) cab.legDepth = legDepth
   }
-  return false
+  return cab
 }
 
-function countShelves(carcassMeshes, carcassBbox) {
-  const H = carcassBbox.maxZ - carcassBbox.minZ
-  let count = 0
-  for (const m of carcassMeshes) {
-    const { dx, dy, dz } = bboxDims(m.wbbox)
-    // Horizontal shelf: Z is the thinnest dimension, ≈ carcass thickness (16mm).
-    // Lower bound -2 (not -3) so that 13mm drawer-box bottoms are excluded [14,19].
-    if (dz >= CARCASS_THICK - 2 && dz <= CARCASS_THICK + 3 &&
-        dx > dz * 3 && dy > dz * 3) {
-      const relZ = (m.wbbox.minZ - carcassBbox.minZ) / H
-      // 0.12/0.88 bounds: for 180–190 mm stacked boxes the carcass bottom sits
-      // at relZ ≈ 0.08–0.09 and the top panel at ≈ 0.91–0.92 — both must be
-      // excluded so they aren't counted as shelves.
-      if (relZ > 0.12 && relZ < 0.88) count++
-    }
-  }
-  return count
-}
+// ── Per-INSERT analysis ───────────────────────────────────────────────────
 
-// ── Per-INSERT cabinet analysis ───────────────────────────────────────────
-
-function analyzeItem(blockData, ins, blockName) {
+function analyzeItem(blockData, ins, blockName, walls = [], companyMaps) {
   const meshes = (blockData?.meshes || []).filter(m => {
     const { dx, dy, dz } = bboxDims(m.bbox)
     return dx > 0.5 || dy > 0.5 || dz > 0.5
@@ -365,90 +641,7 @@ function analyzeItem(blockData, ins, blockName) {
     }
   }
 
-  // Find front panel candidates: thin panels (≈ front thickness) that sit on an outer XY face.
-  // Note: outerFace() already requires the mesh to be thin (≤ PANEL_MAX) in the face-normal
-  // direction, so horizontal top/bottom/shelf panels (thin in Z only) are excluded automatically.
-  const frontCandidates = validWorld.filter(m => isFrontPanel(m.wbbox))
-
-  // Determine facing from which outer XY face has the most thin panels
-  let facing = null
-  if (frontCandidates.length > 0) {
-    const faceCounts = {}
-    for (const f of frontCandidates) {
-      const face = outerFace(f.wbbox, blockBbox)
-      if (face) faceCounts[face] = (faceCounts[face] || 0) + 1
-    }
-    const best = Object.entries(faceCounts).sort((a, b) => b[1] - a[1])
-    facing = best[0]?.[0] || null
-  }
-
-  // Actual fronts = thin panels that are ON the facing outer face only.
-  // This excludes carcass side panels (also ~18-19mm) which sit on perpendicular faces.
-  const fronts = facing
-    ? frontCandidates.filter(m => outerFace(m.wbbox, blockBbox) === facing)
-    : frontCandidates
-
-  const rotation = facing != null ? (FACE_TO_ROTATION[facing] ?? 0) : 0
-
-  // Carcass = everything that is not a front panel
-  const carcassMeshes = validWorld.filter(m => !fronts.includes(m))
-  const carcassBbox = carcassMeshes.length > 0
-    ? unionBbox(carcassMeshes.map(m => m.wbbox))
-    : blockBbox
-
-  // W / D based on facing
-  const { dx, dy, dz } = bboxDims(carcassBbox)
-  let W, D
-  if (facing === 'maxX' || facing === 'minX') {
-    W = Math.round(dy); D = Math.round(dx)
-  } else {
-    W = Math.round(dx); D = Math.round(dy)
-  }
-  const H = Math.round(dz)
-  const z0 = Math.round(carcassBbox.minZ)
-
-  // Merge fronts (handle+door strip pattern)
-  const merged = mergeFronts(fronts, facing)
-
-  let doorCount = 0, drawerCount = 0, glassDoorCount = 0
-  for (const front of merged) {
-    if (checkDrawer(front, carcassMeshes)) {
-      drawerCount++
-    } else {
-      doorCount++
-      if (checkGlass(front, validWorld, facing)) glassDoorCount++
-    }
-  }
-  const shelfCount = countShelves(carcassMeshes, carcassBbox)
-
-  // Front sizes for the report (before merging: raw panel dims)
-  const frontSizes = merged.map(f => {
-    const { dx: fw, dy: fd, dz: fh } = bboxDims(f.wbbox)
-    const FW = facing === 'maxX' || facing === 'minX' ? Math.round(fw) : Math.round(fw)
-    const FH = Math.round(fh)
-    return { W: FW, H: FH }
-  })
-
-  // Cabinet center in world coords (of carcass)
-  const cx = (carcassBbox.minX + carcassBbox.maxX) / 2
-  const cy = (carcassBbox.minY + carcassBbox.maxY) / 2
-
-  return {
-    kind: 'cabinet',
-    code,
-    blockName,
-    category: category === 'unknown' ? 'base' : category,
-    W, H, D, z0,
-    cx, cy,  // center of carcass bbox in world mm
-    // planner top-left of unrotated footprint (before rotation):
-    px: carcassBbox.minX,
-    py: carcassBbox.minY,
-    facing,
-    rotation,
-    doorCount, drawerCount, glassDoorCount, shelfCount,
-    frontSizes,
-    warnings: [],
-  }
+  return analyzeCabinet(validWorld, code, blockName, category, blockBbox, walls, mapCode(code, companyMaps))
 }
 
 // ── Wall reconstruction from WALL-* outline points ───────────────────────
@@ -486,69 +679,29 @@ function wallFromOutline(outline, ins) {
 
 // ── Wall assignment for cabinets ──────────────────────────────────────────
 
-// Maximum plausible gap between a cabinet and the wall it backs against.
-// Cabinets in 2020 Design are placed with backs flush or within a few mm of
-// the wall face. 1500 mm is generous — if the best directional match is
-// further than this the facing vote was wrong and we fall back to nearest wall.
-const WALL_ASSIGN_MAX_DIST = 1500
-
+// A cabinet belongs to the wall behind its back. Panels (no facing) and units
+// with no wall behind them go to the nearest wall face.
 function assignWall(item, walls) {
   if (!walls.length) return null
-
-  let best = null, bestDist = Infinity
-
+  const bb = item.bbox
+  if (bb && item.facing) {
+    const hit = wallBehind(bb, OPPOSITE[item.facing], walls)
+    if (hit) return hit.wall
+  }
+  if (bb) {
+    let best = null
+    for (const side of ['minX', 'maxX', 'minY', 'maxY']) {
+      const hit = wallBehind(bb, side, walls)
+      if (hit && (!best || hit.dist < best.dist)) best = hit
+    }
+    if (best) return best.wall
+  }
+  let fb = null, fbDist = Infinity
   for (const w of walls) {
-    const [fx, fy] = w.from, [tx, ty] = w.to
-    const isHoriz = Math.abs(tx - fx) > Math.abs(ty - fy)
-    const wallCenter = [(fx + tx) / 2, (fy + ty) / 2]
-
-    if (isHoriz) {
-      // Wall runs along X: match cabinets facing ±Y
-      if (item.facing === 'maxY' || item.facing === 'minY' || !item.facing) {
-        const dist = Math.abs(item.cy - wallCenter[1])
-        if (dist < bestDist) { bestDist = dist; best = w }
-      }
-    } else {
-      // Wall runs along Y: match cabinets facing ±X
-      if (item.facing === 'maxX' || item.facing === 'minX' || !item.facing) {
-        const dist = Math.abs(item.cx - wallCenter[0])
-        if (dist < bestDist) { bestDist = dist; best = w }
-      }
-    }
+    const d = Math.hypot(item.cx - (w.from[0] + w.to[0]) / 2, item.cy - (w.from[1] + w.to[1]) / 2)
+    if (d < fbDist) { fbDist = d; fb = w }
   }
-
-  // If the directional match is implausibly far (facing was detected on the wrong
-  // face — e.g. a tall oven unit that opens sideways at a wall junction), fall
-  // back to nearest wall by cabinet-centre-to-wall-centre distance.
-  if (!best || bestDist > WALL_ASSIGN_MAX_DIST) {
-    let fbBest = null, fbDist = Infinity
-    for (const w of walls) {
-      const [fx, fy] = w.from, [tx, ty] = w.to
-      const wcx = (fx + tx) / 2, wcy = (fy + ty) / 2
-      const dist = Math.hypot(item.cx - wcx, item.cy - wcy)
-      if (dist < fbDist) { fbDist = dist; fbBest = w }
-    }
-    if (fbBest && fbDist < bestDist) { best = fbBest; bestDist = fbDist }
-  }
-
-  // Extra override: a cabinet facing ±Y but whose centre is physically very close
-  // to a vertical wall (within ~half a wall-cabinet depth, 400mm) is probably
-  // backed against that V wall with its facing incorrectly detected.  Only apply
-  // when the V wall is at least 2× closer than the winning H wall.
-  if (item.facing === 'maxY' || item.facing === 'minY') {
-    for (const w of walls) {
-      const [fx, fy] = w.from, [tx, ty] = w.to
-      const isV = Math.abs(ty - fy) > Math.abs(tx - fx)
-      if (!isV) continue
-      const wallX = (fx + tx) / 2
-      const distToV = Math.abs(item.cx - wallX)
-      if (distToV < 400 && distToV < bestDist * 0.5) {
-        best = w; bestDist = distToV; break
-      }
-    }
-  }
-
-  return best
+  return fb
 }
 
 // Merge wall segments that run in the same direction and are close in position.
@@ -607,47 +760,7 @@ function labelWalls(walls) {
 
 // ── Main entry point ──────────────────────────────────────────────────────
 
-export function analyze(blocks, inserts, companyMaps) {
-  const cabinets  = []
-  const wallLines = []
-  const openings  = []
-  const appliances = []
-  const worktops  = []
-  let plinthHeight = 0
-  let skippedCount = 0
-  const warnings  = []
-
-  for (const ins of inserts) {
-    const blockData = blocks[ins.blockRef]
-    if (!blockData) {
-      skippedCount++
-      continue
-    }
-
-    const meshes = blockData.meshes || []
-    if (!meshes.length) { skippedCount++; continue }
-
-    const cat = categoryFromLayers(meshes)
-    // Skip decor and blocks whose layer we don't recognise (construction lines, etc.)
-    if (cat === 'decor' || cat === 'unknown') { skippedCount++; continue }
-
-    const result = analyzeItem(blockData, ins, ins.blockRef)
-    if (!result) { skippedCount++; continue }
-
-    switch (result.kind) {
-      case 'cabinet':   cabinets.push(result);   break
-      case 'wall_line': wallLines.push(result);  break
-      case 'opening':   openings.push(result);   break
-      case 'appliance': appliances.push(result); break
-      case 'worktop':   worktops.push(result);   break
-      case 'plinth':
-        if (result.height > plinthHeight) plinthHeight = result.height
-        break
-      default:          skippedCount++;           break
-    }
-  }
-
-  // ── Reconstruct walls ──
+function buildWalls(wallLines) {
   // Each wall block may contain multiple polyline meshes, one per wall panel.
   const rawWalls = []
   for (const wl of wallLines) {
@@ -662,20 +775,69 @@ export function analyze(blocks, inserts, companyMaps) {
   // and filter out very short or very thin segments (construction lines, reveals).
   const mergedWalls = mergeWallSegments(rawWalls)
 
-  if (!mergedWalls.length && cabinets.length) {
-    warnings.push('Could not reconstruct walls from WALL-* blocks — cabinets placed by coordinates. Draw walls manually or verify the DXF export settings.')
-  }
-
   // Order walls: horizontal walls south-first (A=sink, B=fridge/oven),
   // then vertical walls east-first (C=hob), matching the spec's label convention.
   const hW = mergedWalls.filter(w => Math.abs(w.to[0]-w.from[0]) >= Math.abs(w.to[1]-w.from[1]))
     .sort((a,b) => (b.from[1]+b.to[1]) - (a.from[1]+a.to[1]))   // south first (high Y)
   const vW = mergedWalls.filter(w => Math.abs(w.to[1]-w.from[1]) > Math.abs(w.to[0]-w.from[0]))
     .sort((a,b) => (b.from[0]+b.to[0]) - (a.from[0]+a.to[0]))   // east first (high X)
-  const walls = labelWalls([...hW, ...vW])
+  return labelWalls([...hW, ...vW])
+}
+
+export function analyze(blocks, inserts, companyMaps) {
+  const cabinets  = []
+  const wallLines = []
+  const openings  = []
+  const appliances = []
+  const worktops  = []
+  let plinthHeight = 0
+  let skippedCount = 0
+  const warnings  = []
+
+  // Pass 1: walls first — cabinet facing is checked against them.
+  const pending = []
+  for (const ins of inserts) {
+    const blockData = blocks[ins.blockRef]
+    const meshes = blockData?.meshes || []
+    if (!meshes.length) { skippedCount++; continue }
+
+    const cat = categoryFromLayers(meshes)
+    // Skip decor and blocks whose layer we don't recognise (construction lines, etc.)
+    if (cat === 'decor' || cat === 'unknown') { skippedCount++; continue }
+    if (cat === 'wall_line') {
+      const result = analyzeItem(blockData, ins, ins.blockRef, [], companyMaps)
+      if (result) wallLines.push(result); else skippedCount++
+      continue
+    }
+    pending.push({ ins, blockData })
+  }
+
+  const walls = buildWalls(wallLines)
+
+  // Pass 2: everything else.
+  for (const { ins, blockData } of pending) {
+    const result = analyzeItem(blockData, ins, ins.blockRef, walls, companyMaps)
+    if (!result) { skippedCount++; continue }
+
+    switch (result.kind) {
+      case 'cabinet':   cabinets.push(result);   break
+      case 'opening':   openings.push(result);   break
+      case 'appliance': appliances.push(result); break
+      case 'worktop':   worktops.push(result);   break
+      case 'plinth':
+        if (result.height > plinthHeight) plinthHeight = result.height
+        break
+      default:          skippedCount++;           break
+    }
+  }
+
+  if (!walls.length && cabinets.length) {
+    warnings.push('Could not reconstruct walls from WALL-* blocks — cabinets placed by coordinates. Draw walls manually or verify the DXF export settings.')
+  }
 
   // ── Assign cabinets/openings to walls ──
   for (const cab of cabinets) {
+    if (cab.corner && cab.wall) continue   // corner units pick their wall themselves
     const w = assignWall(cab, walls)
     cab.wall = w ? w.id : null
   }
@@ -705,7 +867,8 @@ export function analyze(blocks, inserts, companyMaps) {
 
   // ── Stats ──
   const stats = {
-    cabinetCount: cabinets.length,
+    cabinetCount: cabinets.filter(c => !c.panel).length,
+    panelCount:   cabinets.filter(c => c.panel).length,
     wallCount:    walls.length,
     openingCount: openings.length,
     applianceCount: appliances.length,
