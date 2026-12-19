@@ -249,7 +249,10 @@ function countShelves(carcassMeshes, carcassBbox) {
     if (dz >= CARCASS_THICK - 2 && dz <= CARCASS_THICK + 3 &&
         dx > dz * 3 && dy > dz * 3) {
       const relZ = (m.wbbox.minZ - carcassBbox.minZ) / H
-      if (relZ > 0.08 && relZ < 0.92) count++  // not the bottom or top panel
+      // 0.12/0.88 bounds: for 180–190 mm stacked boxes the carcass bottom sits
+      // at relZ ≈ 0.08–0.09 and the top panel at ≈ 0.91–0.92 — both must be
+      // excluded so they aren't counted as shelves.
+      if (relZ > 0.12 && relZ < 0.88) count++
     }
   }
   return count
@@ -483,6 +486,12 @@ function wallFromOutline(outline, ins) {
 
 // ── Wall assignment for cabinets ──────────────────────────────────────────
 
+// Maximum plausible gap between a cabinet and the wall it backs against.
+// Cabinets in 2020 Design are placed with backs flush or within a few mm of
+// the wall face. 1500 mm is generous — if the best directional match is
+// further than this the facing vote was wrong and we fall back to nearest wall.
+const WALL_ASSIGN_MAX_DIST = 1500
+
 function assignWall(item, walls) {
   if (!walls.length) return null
 
@@ -508,13 +517,34 @@ function assignWall(item, walls) {
     }
   }
 
-  // Fallback: use nearest wall by center distance regardless of direction
-  if (!best) {
+  // If the directional match is implausibly far (facing was detected on the wrong
+  // face — e.g. a tall oven unit that opens sideways at a wall junction), fall
+  // back to nearest wall by cabinet-centre-to-wall-centre distance.
+  if (!best || bestDist > WALL_ASSIGN_MAX_DIST) {
+    let fbBest = null, fbDist = Infinity
     for (const w of walls) {
       const [fx, fy] = w.from, [tx, ty] = w.to
       const wcx = (fx + tx) / 2, wcy = (fy + ty) / 2
       const dist = Math.hypot(item.cx - wcx, item.cy - wcy)
-      if (dist < bestDist) { bestDist = dist; best = w }
+      if (dist < fbDist) { fbDist = dist; fbBest = w }
+    }
+    if (fbBest && fbDist < bestDist) { best = fbBest; bestDist = fbDist }
+  }
+
+  // Extra override: a cabinet facing ±Y but whose centre is physically very close
+  // to a vertical wall (within ~half a wall-cabinet depth, 400mm) is probably
+  // backed against that V wall with its facing incorrectly detected.  Only apply
+  // when the V wall is at least 2× closer than the winning H wall.
+  if (item.facing === 'maxY' || item.facing === 'minY') {
+    for (const w of walls) {
+      const [fx, fy] = w.from, [tx, ty] = w.to
+      const isV = Math.abs(ty - fy) > Math.abs(tx - fx)
+      if (!isV) continue
+      const wallX = (fx + tx) / 2
+      const distToV = Math.abs(item.cx - wallX)
+      if (distToV < 400 && distToV < bestDist * 0.5) {
+        best = w; bestDist = distToV; break
+      }
     }
   }
 
@@ -636,21 +666,13 @@ export function analyze(blocks, inserts, companyMaps) {
     warnings.push('Could not reconstruct walls from WALL-* blocks — cabinets placed by coordinates. Draw walls manually or verify the DXF export settings.')
   }
 
-  // Order walls: H south-first, V east-first, interleaved so that
-  // A=southernmost horizontal, B=easternmost vertical, C=northernmost horizontal.
-  // This matches the spec's A=sink wall, B=fridge/oven wall, C=hob wall for a
-  // typical U-shaped kitchen.
+  // Order walls: horizontal walls south-first (A=sink, B=fridge/oven),
+  // then vertical walls east-first (C=hob), matching the spec's label convention.
   const hW = mergedWalls.filter(w => Math.abs(w.to[0]-w.from[0]) >= Math.abs(w.to[1]-w.from[1]))
-    .sort((a,b) => (b.from[1]+b.to[1]) - (a.from[1]+a.to[1]))   // south first (high Y first)
+    .sort((a,b) => (b.from[1]+b.to[1]) - (a.from[1]+a.to[1]))   // south first (high Y)
   const vW = mergedWalls.filter(w => Math.abs(w.to[1]-w.from[1]) > Math.abs(w.to[0]-w.from[0]))
-    .sort((a,b) => (b.from[0]+b.to[0]) - (a.from[0]+a.to[0]))   // east first (high X first)
-  const interleavedWalls = []
-  const wMax = Math.max(hW.length, vW.length)
-  for (let wi = 0; wi < wMax; wi++) {
-    if (wi < hW.length) interleavedWalls.push(hW[wi])
-    if (wi < vW.length) interleavedWalls.push(vW[wi])
-  }
-  const walls = labelWalls(interleavedWalls)
+    .sort((a,b) => (b.from[0]+b.to[0]) - (a.from[0]+a.to[0]))   // east first (high X)
+  const walls = labelWalls([...hW, ...vW])
 
   // ── Assign cabinets/openings to walls ──
   for (const cab of cabinets) {
