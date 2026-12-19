@@ -288,6 +288,75 @@ console.log()
 
 const { matches, leftover } = matchCabinets(cabinets, SPEC)
 
+// ── Orientation check (#1) ────────────────────────────────────────────────
+// After the Y-flip in the importer, the analyzer's wall labels must reflect:
+//   Wall A = horizontal (sink), highest DXF Y → will be top of canvas
+//   Wall B = horizontal (fridge/oven), lower DXF Y → will be bottom of canvas
+//   Wall C = vertical (hob), highest DXF X → will be right of canvas
+//   BFC90 (corner unit) is on wall A and near the high-X end of wall A
+//     (i.e. in the top-right of the 2020 plan, same as the canvas after flip)
+
+console.log('\nOrientation check (fix #1):')
+let orientOk = true
+
+function orientFail(msg) { console.log('  ✗ ' + msg); orientOk = false }
+function orientPass(msg) { console.log('  ✓ ' + msg) }
+
+const wallById = Object.fromEntries(walls.map(w => [w.id, w]))
+const wA = wallById['A'], wB = wallById['B'], wC = wallById['C']
+
+// A must exist and be horizontal
+if (!wA) {
+  orientFail('Wall A missing')
+} else {
+  const aIsH = Math.abs(wA.to[0] - wA.from[0]) >= Math.abs(wA.to[1] - wA.from[1])
+  if (!aIsH) orientFail('Wall A should be horizontal (sink wall runs along X)')
+  else orientPass('Wall A is horizontal')
+}
+
+// B must exist and be horizontal, at lower Y than A
+if (!wB) {
+  orientFail('Wall B missing')
+} else if (wA && wB) {
+  const aY = (wA.from[1] + wA.to[1]) / 2
+  const bY = (wB.from[1] + wB.to[1]) / 2
+  if (aY > bY) orientPass(`Wall A (Y≈${Math.round(aY)}) is higher than B (Y≈${Math.round(bY)}) — sink wall at top in DXF`)
+  else orientFail(`Wall A (Y≈${Math.round(aY)}) should be higher than B (Y≈${Math.round(bY)})`)
+}
+
+// C must exist and be vertical
+if (!wC) {
+  orientFail('Wall C missing')
+} else {
+  const cIsV = Math.abs(wC.to[1] - wC.from[1]) > Math.abs(wC.to[0] - wC.from[0])
+  if (!cIsV) orientFail('Wall C should be vertical (hob wall runs along Y)')
+  else orientPass('Wall C is vertical')
+  if (wA && wC) {
+    // C should be on the high-X side of the room
+    const cX = (wC.from[0] + wC.to[0]) / 2
+    const aXMax = Math.max(wA.from[0], wA.to[0])
+    if (Math.abs(cX - aXMax) < 200) orientPass(`Wall C (X≈${Math.round(cX)}) meets the east end of wall A`)
+    else orientFail(`Wall C (X≈${Math.round(cX)}) should be near the east end of wall A (X≈${Math.round(aXMax)})`)
+  }
+}
+
+// BFC90 corner unit must be on wall A (or A|C) at the high-X end of wall A
+const bfc = cabinets.find(c => c.code === 'BFC90')
+if (!bfc) {
+  orientFail('BFC90 corner unit not found')
+} else if (wA) {
+  const wallOkBfc = bfc.wall === 'A' || bfc.wall === 'C' || (bfc.cornerWalls || []).some(w => w === 'A' || w === 'C')
+  if (!wallOkBfc) orientFail(`BFC90 is on wall ${bfc.wall} (expected A or C)`)
+  else {
+    const aXMax = Math.max(wA.from[0], wA.to[0])
+    const dist = Math.abs((bfc.cx || bfc.bbox?.minX || 0) - aXMax)
+    if (dist < 1500) orientPass(`BFC90 near east end of wall A (Δ${Math.round(dist)} mm) — top-right position confirmed`)
+    else orientFail(`BFC90 is ${Math.round(dist)} mm from east end of wall A (expected < 1500 mm)`)
+  }
+}
+
+console.log()
+
 // ── Comparison table ──────────────────────────────────────────────────────
 
 function ck(got, exp, tol = 0) {
@@ -387,6 +456,6 @@ if (warned.length) {
   for (const c of warned) for (const w of c.warnings) console.log(`  ${c.blockName}: ${w}`)
 }
 
-const failed = rowMismatches > 0 || totalMismatches > 0 || leftover.length > 0
+const failed = rowMismatches > 0 || totalMismatches > 0 || leftover.length > 0 || !orientOk
 console.log(failed ? '\nFAIL' : '\nPASS')
 process.exitCode = failed ? 1 : 0

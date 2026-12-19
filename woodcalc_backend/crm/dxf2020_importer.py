@@ -4,14 +4,24 @@ dxf2020Analyze.js) into planner_data compatible with KitchenPlannerModule.
 
 Coordinate conventions
 ----------------------
-DXF world: mm, X right, Y into room, Z up.
-Planner data:
-  walls   – x1/y1/x2/y2 in canvas pixels = (mm + offset) * SCALE
-  cabinets – x/y in mm-with-offset (canvas applies SCALE for rendering)
-  elements – x/y in canvas pixels (same as walls)
+DXF world: mm, X right, Y up (north), Z up.
+Planner canvas: X right, Y down (south).
+
+The Y-axis is flipped on import so the layout reads the same way as the
+2020 plan: sink wall A at the top, hob wall C on the right.
+
+  canvas_x = dxf_x + ox          where  ox = MARGIN - min_x_dxf
+  canvas_y = max_y_dxf - dxf_y + oy   where  oy = MARGIN
+
+Cabinets are stored with the top-left of their UNROTATED bounding box, so
+  x = canvas_cx - W/2
+  y = canvas_cy - D/2
+
+where canvas_cx/cy is the flipped world centre. After the flip rotations 0↔180
+swap (front facing −Y DXF = south now faces +Y canvas = south again). Rotations
+90 and 270 (X-direction walls) are unchanged.
 """
 
-import hashlib
 import math
 from .layout_import import SCALE, MARGIN, WALL_THICKNESS, ICONS, PROJECT_DEFAULTS
 from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS, cabinet_height_stamp
@@ -24,23 +34,24 @@ def _r(v):
     return round(v, 2)
 
 
-def world_to_canvas_px(x_mm, y_mm, ox, oy):
-    """World mm → canvas pixels (used for walls and elements)."""
-    return _r((x_mm + ox) * SCALE), _r((y_mm + oy) * SCALE)
+def world_to_canvas_px(x_mm, y_mm, ox, oy, max_y_dxf):
+    """DXF world mm → canvas pixels (Y-flipped)."""
+    return _r((x_mm + ox) * SCALE), _r((max_y_dxf - y_mm + oy) * SCALE)
 
 
-def world_to_planner_mm(x_mm, y_mm, ox, oy):
-    """World mm → planner mm-with-offset (used for cabinet x/y)."""
-    return _r(x_mm + ox), _r(y_mm + oy)
+def world_to_planner_mm(x_mm, y_mm, ox, oy, max_y_dxf):
+    """DXF world mm → planner mm-with-offset (Y-flipped, used for cabinet x/y)."""
+    return _r(x_mm + ox), _r(max_y_dxf - y_mm + oy)
 
 
 # ── Wall conversion ───────────────────────────────────────────────────────
 
-def build_planner_walls(walls_in, ox, oy):
+def build_planner_walls(walls_in, ox, oy, max_y_dxf):
     """
     walls_in: list of {from: [x,y], to: [x,y], thickness, id}
     Returns planner wall list (x1/y1/x2/y2 in canvas px) and an index
-    mapping wall_id → {angle, index, n, u, from_mm, to_mm}.
+    mapping wall_id → {angle, index, u, n, x1_px, y1_px, x2_px, y2_px}.
+    u and n are unit vectors in canvas-mm space (after Y-flip).
     """
     planner_walls = []
     wall_meta = {}
@@ -50,19 +61,22 @@ def build_planner_walls(walls_in, ox, oy):
         fx, fy = w['from']
         tx, ty = w['to']
 
-        x1, y1 = world_to_canvas_px(fx, fy, ox, oy)
-        x2, y2 = world_to_canvas_px(tx, ty, ox, oy)
+        x1, y1 = world_to_canvas_px(fx, fy, ox, oy, max_y_dxf)
+        x2, y2 = world_to_canvas_px(tx, ty, ox, oy, max_y_dxf)
 
         angle = round(math.degrees(math.atan2(y2 - y1, x2 - x1)), 2)
         entry = {'x1': x1, 'y1': y1, 'x2': x2, 'y2': y2, 'lengthMode': 'inner'}
         idx = len(planner_walls)
         planner_walls.append(entry)
 
-        # unit vector along wall (in mm space)
-        length = math.hypot(tx - fx, ty - fy)
+        # Canvas-mm coordinates for unit-vector computation (Y flipped)
+        cx_from = fx + ox
+        cy_from = max_y_dxf - fy + oy
+        cx_to   = tx + ox
+        cy_to   = max_y_dxf - ty + oy
+        length = math.hypot(cx_to - cx_from, cy_to - cy_from)
         if length > 0:
-            u = ((tx - fx) / length, (ty - fy) / length)
-            # normal pointing "into the room" = left-hand normal (90° CCW)
+            u = ((cx_to - cx_from) / length, (cy_to - cy_from) / length)
             n = (-u[1], u[0])
         else:
             u, n = (1, 0), (0, 1)
@@ -70,6 +84,7 @@ def build_planner_walls(walls_in, ox, oy):
         wall_meta[wid] = {
             'id': wid, 'index': idx, 'angle': angle,
             'from_mm': (fx, fy), 'to_mm': (tx, ty),
+            'x1_px': x1, 'y1_px': y1, 'x2_px': x2, 'y2_px': y2,
             'u': u, 'n': n,
         }
 
@@ -87,8 +102,10 @@ ICON_MAP = {
     ('wall', 'Standard'):    'wall_standard',
     ('wall', 'Appliance'):   'wall_appliance',
     ('tall', 'Standard'):    'base_standard',
-    ('accessories', 'Side Panel'): 'accessory_filler',
-    ('accessories', 'Filler'):     'accessory_filler',
+    ('accessories', 'Side Panel'):           'accessory_filler',
+    ('accessories', 'Filler'):               'accessory_filler',
+    ('accessories', 'Freestanding Fridge'):  'accessory_gap_fridge',
+    ('accessories', 'Freestanding Dishwasher'): 'accessory_gap_dish',
 }
 
 
@@ -100,24 +117,20 @@ def _base_cabinet_fields(category, subtype, materials, standard):
         'subtype':   subtype,
         'icon':      ICON_MAP.get((category, subtype), 'specialty_custom'),
         'material':  'Particleboard',
-        # door style / handle
         'doorStyle':  pd.get('doorStyle', 'Push'),
         'golaColor':  pd.get('golaColor', 'black'),
         'handlePos':  pd.get('handlePos', 'bottom'),
-        # carcass material — from the user's import-time picker
         'carcassColor':        mat.get('carcassColor', pd.get('carcassColor', '#F5F0E8')),
         'carcassMaterial':     mat.get('carcassMaterial', pd.get('carcassMaterial', 'matt')),
         'carcassMaterialCode': mat.get('carcassMaterialCode') or pd.get('carcassMaterialCode'),
         'carcassMaterialName': mat.get('carcassMaterialName') or pd.get('carcassMaterialName'),
         'carcassTextureUrl':   mat.get('carcassTextureUrl') or None,
-        # front material
         'frontColor':          mat.get('frontColor', pd.get('frontColor', '#FFFFFF')),
         'frontMaterial':       mat.get('frontMaterial', pd.get('frontFinish', 'matt')),
         'frontMaterialCode':   mat.get('frontMaterialCode') or pd.get('frontMaterialCode'),
         'frontMaterialName':   mat.get('frontMaterialName') or None,
         'frontTextureUrl':     mat.get('frontTextureUrl') or None,
         'frontMaterialThickness': mat.get('frontMaterialThickness', FRONT_THICKNESS_DEFAULT),
-        # drawer / skirting
         'drawerSystem':        pd.get('drawerSystem', 'Local Bearing'),
         'drawerBoxConstruction': pd.get('drawerBoxConstruction', 'wood_box'),
         'skirtingSides':       ['front'],
@@ -129,10 +142,19 @@ def _base_cabinet_fields(category, subtype, materials, standard):
     return fields
 
 
-def build_cabinet(c, ox, oy, materials, standard, next_id):
+def _flip_rotation(rotation):
+    """After Y-flip, 0↔180 swap. 90 and 270 are unchanged."""
+    if rotation == 0:
+        return 180
+    if rotation == 180:
+        return 0
+    return rotation
+
+
+def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id):
     """
-    c: cabinet dict from dxf2020Analyze output
-    Returns a planner cabinet dict.
+    c: cabinet dict from dxf2020Analyze output.
+    Returns a planner cabinet dict (x/y = top-left of UNROTATED box in mm-offset).
     """
     category = c.get('category', 'base')
     subtype  = c.get('subtype') or c.get('mappedSubtype') or 'Standard'
@@ -142,14 +164,21 @@ def build_cabinet(c, ox, oy, materials, standard, next_id):
     D = float(c.get('D', 0))
     z0 = float(c.get('z0', 0))
 
-    # px = left edge, py = top edge of unrotated carcass bbox in world mm
-    px = float(c.get('px', 0))
-    py = float(c.get('py', 0))
+    # DXF world-space centre of the carcass bbox
+    cx_dxf = float(c.get('cx', 0))
+    cy_dxf = float(c.get('cy', 0))
 
-    # Planner x/y: top-left of unrotated footprint in mm-with-offset
-    cab_x, cab_y = world_to_planner_mm(px, py, ox, oy)
+    # Canvas centre after Y-flip
+    canvas_cx = cx_dxf + ox
+    canvas_cy = max_y_dxf - cy_dxf + oy
 
-    rotation = int(c.get('rotation', 0))
+    # Planner x,y = top-left of UNROTATED bounding box
+    # (planner renders: translate(x,y) rotate(rot, W/2, D/2))
+    cab_x = _r(canvas_cx - W / 2)
+    cab_y = _r(canvas_cy - D / 2)
+
+    # Rotation: 0↔180 swap due to Y-flip; 90/270 unchanged
+    rotation = _flip_rotation(int(c.get('rotation', 0)))
     elevation = z0
 
     cab = {'id': next_id, 'label': f'{code} {subtype} {round(W)}'}
@@ -158,8 +187,8 @@ def build_cabinet(c, ox, oy, materials, standard, next_id):
         'width':    _r(W),
         'depth':    _r(D),
         'height':   _r(H),
-        'x':        _r(cab_x),
-        'y':        _r(cab_y),
+        'x':        cab_x,
+        'y':        cab_y,
         'rotation': rotation,
         'elevation': _r(elevation),
     })
@@ -169,7 +198,6 @@ def build_cabinet(c, ox, oy, materials, standard, next_id):
     if category == 'wall':
         cab['wallHeight'] = _r(H)
 
-    # Carry door/drawer counts from DXF geometry
     if c.get('doorCount'):
         cab['doorCount'] = int(c['doorCount'])
     if c.get('drawerCount'):
@@ -188,9 +216,11 @@ ROOM_ELEMENT_DEFAULTS = {
 }
 
 
-def build_element(op, wall_meta, ox, oy, next_id):
+def build_element(op, wall_meta, ox, oy, max_y_dxf, next_id):
     """
-    op: opening dict from dxf2020Analyze output
+    op: opening dict from dxf2020Analyze output.
+    Places the opening ON its wall by projecting the DXF centre onto the wall
+    line in canvas-pixel space (after Y-flip).
     Returns a planner element dict, or None if the wall is unknown.
     """
     etype = op.get('openingType', 'window')
@@ -198,10 +228,26 @@ def build_element(op, wall_meta, ox, oy, next_id):
 
     cx_mm = float(op.get('cx', 0))
     cy_mm = float(op.get('cy', 0))
-    ex_px, ey_px = world_to_canvas_px(cx_mm, cy_mm, ox, oy)
 
     wall_id = op.get('wall')
     wm = wall_meta.get(wall_id) if wall_id else None
+
+    if wm:
+        # Project opening centre onto the wall line in canvas pixels
+        cx_px, cy_px = world_to_canvas_px(cx_mm, cy_mm, ox, oy, max_y_dxf)
+        wx1, wy1 = wm['x1_px'], wm['y1_px']
+        wx2, wy2 = wm['x2_px'], wm['y2_px']
+        wdx, wdy = wx2 - wx1, wy2 - wy1
+        wlen2 = wdx * wdx + wdy * wdy
+        if wlen2 > 0:
+            t = ((cx_px - wx1) * wdx + (cy_px - wy1) * wdy) / wlen2
+            t = max(0.0, min(1.0, t))
+            ex_px = _r(wx1 + t * wdx)
+            ey_px = _r(wy1 + t * wdy)
+        else:
+            ex_px, ey_px = wx1, wy1
+    else:
+        ex_px, ey_px = world_to_canvas_px(cx_mm, cy_mm, ox, oy, max_y_dxf)
 
     return {
         'id': 100000 + next_id,
@@ -221,11 +267,58 @@ def build_element(op, wall_meta, ox, oy, next_id):
     }
 
 
+# ── Appliance conversion ───────────────────────────────────────────────────
+
+APP_SUBTYPE = {
+    'dishwasher': ('accessories', 'Freestanding Dishwasher'),
+    'fridge':     ('accessories', 'Freestanding Fridge'),
+}
+
+
+def build_appliance_cabinet(app, ox, oy, max_y_dxf, materials, standard, next_id):
+    """
+    Place a standalone dishwasher or fridge as a planner accessory cabinet.
+    """
+    app_type = app.get('appType', '')
+    pair = APP_SUBTYPE.get(app_type)
+    if not pair:
+        return None
+
+    category, subtype = pair
+    code = app.get('code', app_type)
+    W = float(app.get('W', 600))
+    H = float(app.get('H', 870))
+    D = float(app.get('D', 580))
+    z0 = float(app.get('z0', 0))
+
+    cx_dxf = float(app.get('cx', 0))
+    cy_dxf = float(app.get('cy', 0))
+    canvas_cx = cx_dxf + ox
+    canvas_cy = max_y_dxf - cy_dxf + oy
+
+    cab = {'id': next_id, 'label': f'{code} {subtype}'}
+    cab.update(_base_cabinet_fields(category, subtype, materials, standard))
+    cab.update({
+        'width':    _r(W),
+        'depth':    _r(D),
+        'height':   _r(H),
+        'x':        _r(canvas_cx - W / 2),
+        'y':        _r(canvas_cy - D / 2),
+        'rotation': 0,
+        'elevation': _r(z0),
+        'skirtingSides': [],
+        'importCode': code,
+        'importBlockName': app.get('blockName', ''),
+    })
+    return cab
+
+
 # ── Main conversion ───────────────────────────────────────────────────────
 
 def dxf_summary_to_planner_data(payload, standard=None):
     """
-    Takes the JSON payload sent by the browser and returns (planner_data, stats).
+    Takes the JSON payload sent by the browser and returns (planner_data, stats,
+    warnings).
 
     payload keys: cabinets, walls, openings, appliances, plinth, materials,
                   file_name, file_size, sha256, parser_version,
@@ -236,43 +329,51 @@ def dxf_summary_to_planner_data(payload, standard=None):
 
     materials = payload.get('materials') or {}
     warnings_out = list(payload.get('warnings') or [])
+    not_imported = []
 
-    # ── Bounding box of all world-space items for MARGIN calculation ──
+    # ── Bounding box of all DXF world-space items ─────────────────────────
     all_xs, all_ys = [], []
     for c in payload.get('cabinets') or []:
-        px = float(c.get('px', c.get('cx', 0)))
-        py = float(c.get('py', c.get('cy', 0)))
-        all_xs.append(px)
-        all_ys.append(py)
-        all_xs.append(px + float(c.get('W', 0)))
-        all_ys.append(py + float(c.get('D', 0)))
+        cx = float(c.get('cx', 0))
+        cy = float(c.get('cy', 0))
+        rot = int(c.get('rotation', 0))
+        W = float(c.get('W', 0))
+        D = float(c.get('D', 0))
+        # Y-extent of DXF bbox depends on rotation
+        half_y = W / 2 if rot in (90, 270) else D / 2
+        half_x = D / 2 if rot in (90, 270) else W / 2
+        all_xs += [cx - half_x, cx + half_x]
+        all_ys += [cy - half_y, cy + half_y]
     for w in payload.get('walls') or []:
         all_xs += [w['from'][0], w['to'][0]]
         all_ys += [w['from'][1], w['to'][1]]
     for op in payload.get('openings') or []:
         all_xs.append(float(op.get('cx', 0)))
         all_ys.append(float(op.get('cy', 0)))
+    for app in payload.get('appliances') or []:
+        all_xs.append(float(app.get('cx', 0)))
+        all_ys.append(float(app.get('cy', 0)))
 
     min_x = min(all_xs) if all_xs else 0
-    min_y = min(all_ys) if all_ys else 0
+    max_y_dxf = max(all_ys) if all_ys else 0
+
     ox = MARGIN - min_x
-    oy = MARGIN - min_y
+    oy = MARGIN   # fixed top margin after Y-flip
 
     # ── Walls ──
-    planner_walls, wall_meta = build_planner_walls(payload.get('walls') or [], ox, oy)
+    planner_walls, wall_meta = build_planner_walls(payload.get('walls') or [], ox, oy, max_y_dxf)
 
     if not planner_walls:
-        # Synthesise a bounding-box wall set so the canvas isn't empty
         warnings_out.append('No walls reconstructed from DXF — drawing a placeholder boundary. Draw walls manually.')
+        min_y_dxf = min(all_ys) if all_ys else 0
         max_x = max(all_xs) if all_xs else 4000
-        max_y = max(all_ys) if all_ys else 3000
         synth = [
-            {'id': 'A', 'from': [min_x, min_y], 'to': [max_x, min_y], 'thickness': 120},
-            {'id': 'B', 'from': [max_x, min_y], 'to': [max_x, max_y], 'thickness': 120},
-            {'id': 'C', 'from': [max_x, max_y], 'to': [min_x, max_y], 'thickness': 120},
-            {'id': 'D', 'from': [min_x, max_y], 'to': [min_x, min_y], 'thickness': 120},
+            {'id': 'A', 'from': [min_x, max_y_dxf], 'to': [max_x, max_y_dxf], 'thickness': 120},
+            {'id': 'B', 'from': [max_x, max_y_dxf], 'to': [max_x, min_y_dxf], 'thickness': 120},
+            {'id': 'C', 'from': [max_x, min_y_dxf], 'to': [min_x, min_y_dxf], 'thickness': 120},
+            {'id': 'D', 'from': [min_x, min_y_dxf], 'to': [min_x, max_y_dxf], 'thickness': 120},
         ]
-        planner_walls, wall_meta = build_planner_walls(synth, ox, oy)
+        planner_walls, wall_meta = build_planner_walls(synth, ox, oy, max_y_dxf)
 
     # ── Cabinets ──
     planner_cabinets = []
@@ -283,26 +384,53 @@ def dxf_summary_to_planner_data(payload, standard=None):
         if not category or not subtype:
             warnings_out.append(f'Skipped {c.get("code","?")} — no WoodCalc type mapping')
             continue
+
+        # Fix #3: skip WTESP panels that can't be placed (bulkhead, shelf)
+        if c.get('panel'):
+            pk = c.get('panelKind', '')
+            if pk in ('bulkhead', 'shelf'):
+                not_imported.append(
+                    f'{c.get("code","?")} ({pk} {c.get("W","?")}×{c.get("H","?")}×{c.get("D","?")}mm '
+                    f'z={c.get("z0","?")} wall {c.get("wall","?")})'
+                )
+                continue
+            # side_panel: fall through and place it
+
         try:
-            cab = build_cabinet(c, ox, oy, materials, standard, next_cab_id)
+            cab = build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_cab_id)
             planner_cabinets.append(cab)
             next_cab_id += 1
         except Exception as exc:
             warnings_out.append(f'Error converting {c.get("code","?")}: {exc}')
+
+    # ── Appliances (dishwasher, fridge) ──
+    for app in payload.get('appliances') or []:
+        if app.get('appType') not in APP_SUBTYPE:
+            continue
+        try:
+            cab = build_appliance_cabinet(app, ox, oy, max_y_dxf, materials, standard, next_cab_id)
+            if cab:
+                planner_cabinets.append(cab)
+                next_cab_id += 1
+        except Exception as exc:
+            warnings_out.append(f'Error converting appliance {app.get("code","?")}: {exc}')
 
     # ── Openings / elements ──
     planner_elements = []
     next_el_id = 1
     for op in payload.get('openings') or []:
         try:
-            el = build_element(op, wall_meta, ox, oy, next_el_id)
+            el = build_element(op, wall_meta, ox, oy, max_y_dxf, next_el_id)
             if el:
                 planner_elements.append(el)
                 next_el_id += 1
         except Exception as exc:
             warnings_out.append(f'Error converting opening {op.get("code","?")}: {exc}')
 
-    # ── Room bounding box (from canvas extents) ──
+    if not_imported:
+        warnings_out.append('Not imported (add by hand): ' + '; '.join(not_imported))
+
+    # ── Room bounding box ──
     if planner_walls:
         all_wall_xs = [w['x1'] for w in planner_walls] + [w['x2'] for w in planner_walls]
         all_wall_ys = [w['y1'] for w in planner_walls] + [w['y2'] for w in planner_walls]
@@ -315,7 +443,6 @@ def dxf_summary_to_planner_data(payload, standard=None):
     plinth = payload.get('plinth') or {}
     skirting_h = plinth.get('height') or standard.get('skirting_height_mm', 150)
 
-    # Build base projectDefaults from materials + standard
     base_height = standard.get('base_height_mm', 720)
 
     planner_data = {

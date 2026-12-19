@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { analyze, DEFAULT_CODE_MAPS, mapCode } from './dxf2020Analyze'
 import { postImport2020 } from '../../api/dxf2020'
+import MaterialLibrary from './MaterialLibrary'
 
 // ── Styles ────────────────────────────────────────────────────────────────
 
@@ -63,12 +64,14 @@ const WOODCALC_TYPES = [
   { value: 'base|Drawers',       label: 'Base – Drawers' },
   { value: 'base|Sink',          label: 'Base – Sink' },
   { value: 'base|Hob + Oven',    label: 'Base – Hob + Oven' },
-  { value: 'corner|Blind',       label: 'Corner – Blind' },
+  { value: 'corner|Blind',       label: 'Corner – L-shape' },
   { value: 'wall|Standard',      label: 'Wall – Standard' },
   { value: 'wall|Appliance',     label: 'Wall – Appliance' },
   { value: 'tall|Standard',      label: 'Tall – Standard' },
-  { value: 'accessories|Side Panel', label: 'Accessory – Side Panel' },
-  { value: 'accessories|Filler', label: 'Accessory – Filler' },
+  { value: 'accessories|Side Panel',           label: 'Accessory – Side Panel' },
+  { value: 'accessories|Filler',               label: 'Accessory – Filler' },
+  { value: 'accessories|Freestanding Fridge',  label: 'Accessory – Fridge' },
+  { value: 'accessories|Freestanding Dishwasher', label: 'Accessory – Dishwasher' },
 ]
 
 function typeValue(cat, sub) { return `${cat}|${sub}` }
@@ -77,18 +80,14 @@ function typeFromValue(v) {
   return { category: cat, subtype: sub }
 }
 
-// ── Material Picker ───────────────────────────────────────────────────────
+// ── Material swatch ───────────────────────────────────────────────────────
 
-function MaterialRow({ label, field, value, onChange }) {
+function MaterialSwatch({ color, name, code }) {
+  if (!code && !name) return <span style={{ color: '#8899BB', fontSize: 11 }}>None selected</span>
   return (
-    <div style={s.matGroup}>
-      <div style={s.label}>{label}</div>
-      <input
-        style={s.input}
-        value={value || ''}
-        placeholder="e.g. White Matt"
-        onChange={e => onChange(field, e.target.value)}
-      />
+    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <div style={{ width: 16, height: 16, borderRadius: 3, background: color || '#ccc', border: '1px solid rgba(255,255,255,0.2)', flexShrink: 0 }} />
+      <span style={{ fontSize: 11 }}>{name || code}</span>
     </div>
   )
 }
@@ -180,7 +179,7 @@ function CabinetTable({ cabinets, typeOverrides, onTypeChange }) {
 
 // ── Main component ────────────────────────────────────────────────────────
 
-export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCancel }) {
+export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCancel, companySlug }) {
   // States: idle | parsing | error | previewing | importing | done
   const [phase, setPhase]         = useState('idle')
   const [progress, setProgress]   = useState(0)        // 0–1
@@ -280,10 +279,6 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
 
   function onTypeChange(blockName, value) {
     setTypeOverrides(prev => ({ ...prev, [blockName]: value }))
-  }
-
-  function onMaterialChange(field, value) {
-    setMaterials(prev => ({ ...prev, [field]: value }))
   }
 
   // ── Build POST payload ──
@@ -443,13 +438,50 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
               {/* Materials */}
               <div style={s.section}>
                 <div style={s.label}>Materials for imported cabinets</div>
-                <div style={s.matRow}>
-                  <MaterialRow label="Carcass colour" field="carcassColor" value={materials.carcassColor} onChange={onMaterialChange} />
-                  <MaterialRow label="Carcass material name" field="carcassMaterialName" value={materials.carcassMaterialName} onChange={onMaterialChange} />
-                  <MaterialRow label="Carcass finish" field="carcassMaterial" value={materials.carcassMaterial} onChange={onMaterialChange} />
-                  <MaterialRow label="Front colour" field="frontColor" value={materials.frontColor} onChange={onMaterialChange} />
-                  <MaterialRow label="Front material name" field="frontMaterialName" value={materials.frontMaterialName} onChange={onMaterialChange} />
-                  <MaterialRow label="Front finish" field="frontMaterial" value={materials.frontMaterial} onChange={onMaterialChange} />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+                  <div>
+                    <div style={{ ...s.label, marginBottom: 4 }}>
+                      Carcass — <MaterialSwatch color={materials.carcassColor} name={materials.carcassMaterialName} code={materials.carcassMaterialCode} />
+                    </div>
+                    <div style={{ background: '#fff', borderRadius: 8, padding: 8 }}>
+                      <MaterialLibrary
+                        target="carcass"
+                        companySlug={companySlug}
+                        selectedCode={materials.carcassMaterialCode}
+                        onSelect={mat => setMaterials(prev => ({
+                          ...prev,
+                          carcassColor:        mat.hex        || prev.carcassColor,
+                          carcassMaterial:     mat.finish     || prev.carcassMaterial,
+                          carcassMaterialCode: mat.code       || null,
+                          carcassMaterialName: mat.name       || null,
+                          carcassTextureUrl:   mat.textureUrl || null,
+                        }))}
+                        libraryOnly
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <div style={{ ...s.label, marginBottom: 4 }}>
+                      Front — <MaterialSwatch color={materials.frontColor} name={materials.frontMaterialName} code={materials.frontMaterialCode} />
+                    </div>
+                    <div style={{ background: '#fff', borderRadius: 8, padding: 8 }}>
+                      <MaterialLibrary
+                        target="front"
+                        companySlug={companySlug}
+                        selectedCode={materials.frontMaterialCode}
+                        onSelect={mat => setMaterials(prev => ({
+                          ...prev,
+                          frontColor:          mat.hex        || prev.frontColor,
+                          frontMaterial:       mat.finish     || prev.frontMaterial,
+                          frontMaterialCode:   mat.code       || null,
+                          frontMaterialName:   mat.name       || null,
+                          frontTextureUrl:     mat.textureUrl || null,
+                          frontMaterialThickness: mat.thickness || prev.frontMaterialThickness,
+                        }))}
+                        libraryOnly
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
 

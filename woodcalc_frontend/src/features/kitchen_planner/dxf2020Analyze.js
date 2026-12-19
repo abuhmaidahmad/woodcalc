@@ -28,7 +28,7 @@ const LAYER_CAT = {
 // Keys are prefix patterns matched against the DXF code (longest match wins).
 
 export const DEFAULT_CODE_MAPS = [
-  { prefix: 'BFC',    category: 'base',         subtype: 'Standard',    note: 'corner' },
+  { prefix: 'BFC',    category: 'corner',       subtype: 'Blind',       note: 'corner' },
   { prefix: 'BF',     category: 'base',         subtype: 'Standard' },
   { prefix: 'BP',     category: 'base',         subtype: 'Drawers' },
   { prefix: 'BO',     category: 'base',         subtype: 'Hob + Oven' },
