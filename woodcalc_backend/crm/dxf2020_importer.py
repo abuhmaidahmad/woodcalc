@@ -512,6 +512,7 @@ def dxf_summary_to_planner_data(payload, standard=None):
         standard = BUILTIN_HEIGHT_STANDARDS[0]
 
     materials = payload.get('materials') or {}
+    material_overrides = payload.get('material_overrides') or {}  # blockName → per-cab fields
     warnings_out = list(payload.get('warnings') or [])
     not_imported = []
 
@@ -595,7 +596,9 @@ def dxf_summary_to_planner_data(payload, standard=None):
             continue
 
         try:
-            cab = build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_cab_id,
+            block_name = c.get('blockName', '')
+            cab_mat = {**materials, **material_overrides.get(block_name, {})}
+            cab = build_cabinet(c, ox, oy, max_y_dxf, cab_mat, standard, next_cab_id,
                                 skirting_h=skirting_h)
             planner_cabinets.append(cab)
             cab_dxf_list.append((c, cab))
@@ -630,7 +633,9 @@ def dxf_summary_to_planner_data(payload, standard=None):
     # Pass 2: panels — build then snap rotation and position to adjacent cabinet.
     for c in panel_sources:
         try:
-            cab = build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_cab_id,
+            block_name = c.get('blockName', '')
+            cab_mat = {**materials, **material_overrides.get(block_name, {})}
+            cab = build_cabinet(c, ox, oy, max_y_dxf, cab_mat, standard, next_cab_id,
                                 skirting_h=skirting_h)
             adj = _find_adjacent_cabinet(c, cab_dxf_list)
             if adj:

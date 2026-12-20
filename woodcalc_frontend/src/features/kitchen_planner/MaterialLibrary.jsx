@@ -37,6 +37,7 @@ function MaterialLibrary({ onSelect, selectedCode, target, companySlug, libraryO
   const [catalogMaterials, setCatalogMaterials] = useState([])
 
   const typeFilter = target === 'front' ? 'front' : target === 'carcass' ? 'carcass' : ''
+  const [carcassFallback, setCarcassFallback] = useState(false)
 
   useEffect(() => {
     const url = API + '/api/inventory/materials/' + (typeFilter ? `?material_type=${typeFilter}` : '')
@@ -44,10 +45,24 @@ function MaterialLibrary({ onSelect, selectedCode, target, companySlug, libraryO
       .then(r => r.json())
       .then(data => {
         const list = Array.isArray(data) ? data : (data.results || [])
-        setCatalogMaterials(list)
+        if (list.length === 0 && target === 'carcass') {
+          // Fallback: fetch all boards and show 18mm ones
+          const allUrl = API + '/api/inventory/materials/'
+          authFetch(withCompanyParam(allUrl, companySlug))
+            .then(r => r.json())
+            .then(allData => {
+              const all = Array.isArray(allData) ? allData : (allData.results || [])
+              setCatalogMaterials(all.filter(m => m.board_thickness === 18 || !m.board_thickness))
+              setCarcassFallback(true)
+            })
+            .catch(() => {})
+        } else {
+          setCatalogMaterials(list)
+          setCarcassFallback(false)
+        }
       })
       .catch(() => {})
-  }, [typeFilter, companySlug])
+  }, [typeFilter, companySlug, target])
 
   const myLibraryMaterials = catalogMaterials.map(t => ({
     code: t.sku || `custom-${t.id}`,
@@ -126,6 +141,11 @@ function MaterialLibrary({ onSelect, selectedCode, target, companySlug, libraryO
 
       {/* Swatch grid */}
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, maxHeight: 280, overflowY: 'auto' }}>
+        {carcassFallback && isMyLibrary && (
+          <div style={{ gridColumn: '1/-1', fontSize: 10, color: '#C8902A', padding: '4px 0 8px', textAlign: 'center' }}>
+            No carcass materials in catalog — showing all 18 mm boards
+          </div>
+        )}
         {filtered.length === 0 && (
           <div style={{ gridColumn: '1/-1', fontSize: 11, color: '#bbb', padding: '16px 0', textAlign: 'center' }}>
             {isMyLibrary

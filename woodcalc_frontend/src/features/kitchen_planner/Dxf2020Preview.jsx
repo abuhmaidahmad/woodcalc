@@ -142,9 +142,72 @@ function SummaryCard({ value, label }) {
   )
 }
 
+// ── Material cell (per-row override) ─────────────────────────────────────
+
+function MatCell({ mat, onClick, onReset }) {
+  if (!mat) {
+    return (
+      <button onClick={onClick}
+        style={{ background: 'none', border: '1px dashed rgba(255,255,255,0.15)', borderRadius: 4,
+          padding: '2px 6px', fontSize: 10, color: '#8899BB', cursor: 'pointer' }}>
+        Main ▾
+      </button>
+    )
+  }
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 3 }}>
+      <button onClick={onClick}
+        style={{ display: 'flex', alignItems: 'center', gap: 3, background: 'rgba(255,255,255,0.08)',
+          border: '1px solid rgba(255,255,255,0.2)', borderRadius: 4,
+          padding: '2px 6px', fontSize: 10, color: '#DDE1F0', cursor: 'pointer' }}>
+        <div style={{ width: 10, height: 10, borderRadius: 2, background: mat.hex || '#ccc', flexShrink: 0 }} />
+        <span style={{ maxWidth: 60, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {mat.name || mat.code}
+        </span> ▾
+      </button>
+      <button onClick={onReset} title="Reset to main"
+        style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 12, color: '#8899BB', padding: 0 }}>
+        ×
+      </button>
+    </div>
+  )
+}
+
+// ── Picker popover ────────────────────────────────────────────────────────
+
+function PickerPopover({ blockName, target, companySlug, selectedCode, onSelect, onClose }) {
+  const ref = useRef(null)
+  useEffect(() => {
+    function onDown(e) {
+      if (ref.current && !ref.current.contains(e.target)) onClose()
+    }
+    document.addEventListener('mousedown', onDown)
+    return () => document.removeEventListener('mousedown', onDown)
+  }, [onClose])
+  return (
+    <div ref={ref} style={{
+      position: 'fixed', right: 20, top: '50%', transform: 'translateY(-50%)',
+      zIndex: 3000, background: '#fff', borderRadius: 10, padding: 12,
+      boxShadow: '0 8px 32px rgba(0,0,0,0.4)', width: 310, maxHeight: '70vh', overflowY: 'auto',
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+        <span style={{ fontWeight: 600, color: '#333', fontSize: 12 }}>
+          {target === 'front' ? 'Front override' : 'Carcass override'}
+          {blockName !== '_bulk' ? ` — ${blockName}` : ' — selected cabinets'}
+        </span>
+        <button onClick={onClose}
+          style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 14, color: '#999' }}>✕</button>
+      </div>
+      <MaterialLibrary target={target} companySlug={companySlug} selectedCode={selectedCode}
+        onSelect={mat => { onSelect(mat); onClose() }} libraryOnly />
+    </div>
+  )
+}
+
 // ── Cabinet table ─────────────────────────────────────────────────────────
 
-function CabinetTable({ cabinets, typeOverrides, onTypeChange }) {
+function CabinetTable({ cabinets, typeOverrides, onTypeChange,
+  matOverrides, onOpenPicker, onResetMat, selectedRows, onSelectRow, onSelectWall }) {
   const byWall = {}
   for (const c of cabinets) {
     const wall = c.wall || '?'
@@ -158,11 +221,14 @@ function CabinetTable({ cabinets, typeOverrides, onTypeChange }) {
       <table style={s.table}>
         <thead>
           <tr>
+            <th style={{ ...s.th, width: 22 }}></th>
             <th style={s.th}>Wall</th>
             <th style={s.th}>2020 Code</th>
             <th style={s.th}>WoodCalc Type</th>
             <th style={s.th}>W × H × D</th>
             <th style={s.th}>Elev.</th>
+            <th style={s.th}>Front</th>
+            <th style={s.th}>Carcass</th>
             <th style={s.th}>Doors</th>
             <th style={s.th}>Drawers</th>
             <th style={s.th}>Glass</th>
@@ -184,10 +250,26 @@ function CabinetTable({ cabinets, typeOverrides, onTypeChange }) {
               const currentVal = hasOverride
                 ? override
                 : mapping.category ? typeValue(mapping.category, mapping.subtype) : ''
+              const frontMat   = matOverrides[c.blockName]?.front   || null
+              const carcassMat = matOverrides[c.blockName]?.carcass || null
+              const isPanel    = !!c.panel
 
               return (
                 <tr key={c.blockName} style={isUnmapped ? s.unmapped : {}}>
-                  <td style={s.td}>{i === 0 ? <strong>Wall {wall}</strong> : ''}</td>
+                  <td style={s.td}>
+                    <input type="checkbox" checked={selectedRows.has(c.blockName)}
+                      onChange={e => onSelectRow(c.blockName, e.target.checked)}
+                      style={{ cursor: 'pointer' }} />
+                  </td>
+                  <td style={s.td}>
+                    {i === 0
+                      ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                          <strong>Wall {wall}</strong>
+                          <button onClick={() => onSelectWall(wall, cabs)}
+                            style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 9, color: '#8899BB' }}>all</button>
+                        </span>
+                      : ''}
+                  </td>
                   <td style={s.td}>
                     <code>{c.code}</code>
                     {c._merged && (
@@ -210,6 +292,18 @@ function CabinetTable({ cabinets, typeOverrides, onTypeChange }) {
                   </td>
                   <td style={s.td}>{c.W} × {c.H} × {c.D}</td>
                   <td style={s.td}>{c.z0}</td>
+                  <td style={s.td}>
+                    <MatCell mat={frontMat}
+                      onClick={() => onOpenPicker(c.blockName, 'front')}
+                      onReset={() => onResetMat(c.blockName, 'front')} />
+                  </td>
+                  <td style={s.td}>
+                    {!isPanel && (
+                      <MatCell mat={carcassMat}
+                        onClick={() => onOpenPicker(c.blockName, 'carcass')}
+                        onReset={() => onResetMat(c.blockName, 'carcass')} />
+                    )}
+                  </td>
                   <td style={s.td}>{c.doorCount}</td>
                   <td style={s.td}>{c.drawerCount}</td>
                   <td style={s.td}>{c.glassDoorCount}</td>
@@ -242,6 +336,9 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
   const [sha256, setSha256]       = useState('')
   const [typeOverrides, setTypeOverrides] = useState({}) // blockName → 'cat|sub'
   const [mergeStacked, setMergeStacked]   = useState(true)
+  const [matOverrides, setMatOverrides]   = useState({}) // blockName → { front?, carcass? }
+  const [openPicker, setOpenPicker]       = useState(null) // { blockName, target } | null
+  const [selectedRows, setSelectedRows]   = useState(new Set())
   const [materials, setMaterials] = useState(() => ({
     carcassColor:        projectDefaults?.carcassColor        || '#F5F0E8',
     carcassMaterial:     projectDefaults?.carcassMaterial     || 'matt',
@@ -356,6 +453,63 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
     setTypeOverrides(prev => ({ ...prev, [blockName]: value }))
   }
 
+  // ── Per-row material overrides ──
+
+  function onOpenPicker(blockName, target) {
+    setOpenPicker({ blockName, target })
+  }
+
+  function onClosePicker() {
+    setOpenPicker(null)
+  }
+
+  function onPickerSelect(mat) {
+    if (!openPicker) return
+    const { blockName, target } = openPicker
+    if (blockName === '_bulk') {
+      // Apply to all selected rows
+      setMatOverrides(prev => {
+        const next = { ...prev }
+        for (const bn of selectedRows) {
+          next[bn] = { ...next[bn], [target]: mat }
+        }
+        return next
+      })
+    } else {
+      setMatOverrides(prev => ({
+        ...prev,
+        [blockName]: { ...prev[blockName], [target]: mat },
+      }))
+    }
+  }
+
+  function onResetMat(blockName, target) {
+    setMatOverrides(prev => {
+      const updated = { ...prev[blockName] }
+      delete updated[target]
+      return Object.keys(updated).length ? { ...prev, [blockName]: updated } : (() => { const n = { ...prev }; delete n[blockName]; return n })()
+    })
+  }
+
+  function onSelectRow(blockName, checked) {
+    setSelectedRows(prev => {
+      const next = new Set(prev)
+      if (checked) next.add(blockName); else next.delete(blockName)
+      return next
+    })
+  }
+
+  function onSelectWall(wall, cabs) {
+    const names = cabs.map(c => c.blockName)
+    setSelectedRows(prev => {
+      const allSelected = names.every(n => prev.has(n))
+      const next = new Set(prev)
+      if (allSelected) names.forEach(n => next.delete(n))
+      else names.forEach(n => next.add(n))
+      return next
+    })
+  }
+
   // ── Build POST payload ──
 
   function buildPayload() {
@@ -399,6 +553,28 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
       mappingUsed[c.code] = override || defaultType
     }
 
+    // Per-cabinet material overrides: convert front/carcass matObj → backend field names
+    const materialOverrides = {}
+    for (const [blockName, overrides] of Object.entries(matOverrides)) {
+      const perCab = {}
+      if (overrides.front) {
+        perCab.frontColor            = overrides.front.hex        || '#FFFFFF'
+        perCab.frontMaterial         = overrides.front.finish     || 'matt'
+        perCab.frontMaterialCode     = overrides.front.code       || null
+        perCab.frontMaterialName     = overrides.front.name       || null
+        perCab.frontTextureUrl       = overrides.front.textureUrl || null
+        perCab.frontMaterialThickness = overrides.front.thickness || 18
+      }
+      if (overrides.carcass) {
+        perCab.carcassColor        = overrides.carcass.hex        || '#F5F0E8'
+        perCab.carcassMaterial     = overrides.carcass.finish     || 'matt'
+        perCab.carcassMaterialCode = overrides.carcass.code       || null
+        perCab.carcassMaterialName = overrides.carcass.name       || null
+        perCab.carcassTextureUrl   = overrides.carcass.textureUrl || null
+      }
+      if (Object.keys(perCab).length) materialOverrides[blockName] = perCab
+    }
+
     return {
       file_name:      fileName,
       file_size:      fileSize,
@@ -413,6 +589,7 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
       warnings: layout.warnings,
       mapping_used: mappingUsed,
       materials,
+      material_overrides: materialOverrides,
     }
   }
 
@@ -499,6 +676,23 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
           {/* PREVIEWING */}
           {(phase === 'previewing' || phase === 'importing') && layout && (
             <>
+              {/* Per-row material picker popover */}
+              {openPicker && (
+                <PickerPopover
+                  blockName={openPicker.blockName}
+                  target={openPicker.target}
+                  companySlug={companySlug}
+                  selectedCode={
+                    openPicker.blockName === '_bulk'
+                      ? null
+                      : openPicker.target === 'front'
+                        ? matOverrides[openPicker.blockName]?.front?.code || null
+                        : matOverrides[openPicker.blockName]?.carcass?.code || null
+                  }
+                  onSelect={onPickerSelect}
+                  onClose={onClosePicker}
+                />
+              )}
               {/* Summary */}
               <div style={s.summaryGrid}>
                 <SummaryCard value={layout.stats.cabinetCount}  label="Cabinets" />
@@ -582,12 +776,31 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
                 </div>
               )}
 
+              {/* Bulk material buttons (shown when rows selected) */}
+              {selectedRows.size > 0 && (
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8 }}>
+                  <span style={{ fontSize: 11, color: '#8899BB' }}>{selectedRows.size} selected</span>
+                  <button onClick={() => onOpenPicker('_bulk', 'front')}
+                    style={{ ...s.btn, ...s.secondary, fontSize: 11, padding: '4px 10px' }}>Set front…</button>
+                  <button onClick={() => onOpenPicker('_bulk', 'carcass')}
+                    style={{ ...s.btn, ...s.secondary, fontSize: 11, padding: '4px 10px' }}>Set carcass…</button>
+                  <button onClick={() => setSelectedRows(new Set())}
+                    style={{ background: 'none', border: 'none', cursor: 'pointer', fontSize: 11, color: '#8899BB' }}>Clear</button>
+                </div>
+              )}
+
               {/* Cabinet table */}
               {effectiveCabinets.length > 0 && (
                 <CabinetTable
                   cabinets={effectiveCabinets}
                   typeOverrides={typeOverrides}
                   onTypeChange={onTypeChange}
+                  matOverrides={matOverrides}
+                  onOpenPicker={onOpenPicker}
+                  onResetMat={onResetMat}
+                  selectedRows={selectedRows}
+                  onSelectRow={onSelectRow}
+                  onSelectWall={onSelectWall}
                 />
               )}
 
@@ -642,6 +855,40 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
                   </table>
                 </div>
               )}
+
+              {/* Not imported panels (shelves, bulkheads, peninsula) */}
+              {(() => {
+                const notImported = layout.cabinets.filter(c => c.panel && c.panelKind !== 'side_panel')
+                if (!notImported.length) return null
+                const reasonFor = kind => kind === 'shelf' ? 'Floating shelf' : kind === 'bulkhead' ? 'Overhead bulkhead' : 'Not a cabinet'
+                return (
+                  <div style={s.section}>
+                    <div style={s.label}>Not imported</div>
+                    <table style={s.table}>
+                      <thead>
+                        <tr>
+                          <th style={s.th}>Code</th>
+                          <th style={s.th}>W × H × D</th>
+                          <th style={s.th}>Wall</th>
+                          <th style={s.th}>Elev.</th>
+                          <th style={s.th}>Reason</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {notImported.map(c => (
+                          <tr key={c.blockName} style={{ opacity: 0.6 }}>
+                            <td style={s.td}><code>{c.code}</code></td>
+                            <td style={s.td}>{c.W} × {c.H} × {c.D}</td>
+                            <td style={s.td}>{c.wall || '?'}</td>
+                            <td style={s.td}>{c.z0}</td>
+                            <td style={s.td}>{reasonFor(c.panelKind)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )
+              })()}
             </>
           )}
 
