@@ -81,6 +81,44 @@ function typeFromValue(v) {
   return { category: cat, subtype: sub }
 }
 
+// ── Stacked-box merge helpers ─────────────────────────────────────────────
+
+function detectStackedGroups(cabinets) {
+  const groups = {}
+  for (const c of cabinets) {
+    if (c.panel || c.corner) continue
+    const key = `${c.code}|${c.wall}|${Math.round(c.cx / 5) * 5}|${Math.round(c.cy / 5) * 5}`
+    if (!groups[key]) groups[key] = []
+    groups[key].push(c)
+  }
+  return Object.values(groups).filter(g => g.length > 1)
+}
+
+function mergeStackedGroup(group) {
+  const sorted = [...group].sort((a, b) => a.z0 - b.z0)
+  const bottom  = sorted[0]
+  const top     = sorted[sorted.length - 1]
+  const totalH  = (top.z0 + top.H) - bottom.z0
+  const blockName = `_merged_${sorted.map(c => c.blockName).join('_')}`
+  const allFronts = sorted.flatMap(c => c.frontSizes || [])
+  const totalFronts = sorted.reduce(
+    (n, c) => n + (c.drawerCount || 0) + (c.doorCount || 0), 0)
+  return {
+    ...bottom,
+    blockName,
+    H: totalH,
+    drawerCount: totalFronts || sorted.length,
+    doorCount: 0,
+    shelfCount: 0,
+    fixedShelfCount: 0,
+    frontSizes: allFronts,
+    _merged: true,
+    _mergedCount: sorted.length,
+    _mergedFrom: sorted.map(c => c.blockName),
+    warnings: [`Merged from ${sorted.length} stacked boxes`],
+  }
+}
+
 // ── Material swatch ───────────────────────────────────────────────────────
 
 function MaterialSwatch({ color, name, code }) {
@@ -137,14 +175,27 @@ function CabinetTable({ cabinets, typeOverrides, onTypeChange }) {
             cabs.map((c, i) => {
               const override = typeOverrides[c.blockName]
               const hasOverride = !!override
-              const mapping = hasOverride ? typeFromValue(override) : { category: c.mappedCategory, subtype: c.mappedSubtype }
+              const mapping = hasOverride
+                ? typeFromValue(override)
+                : c._merged
+                  ? { category: 'base', subtype: 'Drawers' }
+                  : { category: c.mappedCategory, subtype: c.mappedSubtype }
               const isUnmapped = !mapping.category
-              const currentVal = hasOverride ? override : (mapping.category ? typeValue(mapping.category, mapping.subtype) : '')
+              const currentVal = hasOverride
+                ? override
+                : mapping.category ? typeValue(mapping.category, mapping.subtype) : ''
 
               return (
                 <tr key={c.blockName} style={isUnmapped ? s.unmapped : {}}>
                   <td style={s.td}>{i === 0 ? <strong>Wall {wall}</strong> : ''}</td>
-                  <td style={s.td}><code>{c.code}</code></td>
+                  <td style={s.td}>
+                    <code>{c.code}</code>
+                    {c._merged && (
+                      <span style={{ marginLeft: 4, background: 'rgba(91,141,239,0.2)', color: '#5B8DEF', borderRadius: 3, padding: '1px 5px', fontSize: 10 }}>
+                        ×{c._mergedCount} merged
+                      </span>
+                    )}
+                  </td>
                   <td style={s.td}>
                     <select
                       style={{ ...s.select, borderColor: isUnmapped ? WARN : 'rgba(255,255,255,0.15)' }}
@@ -190,6 +241,7 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
   const [fileSize, setFilesSize]  = useState(0)
   const [sha256, setSha256]       = useState('')
   const [typeOverrides, setTypeOverrides] = useState({}) // blockName → 'cat|sub'
+  const [mergeStacked, setMergeStacked]   = useState(true)
   const [materials, setMaterials] = useState(() => ({
     carcassColor:        projectDefaults?.carcassColor        || '#F5F0E8',
     carcassMaterial:     projectDefaults?.carcassMaterial     || 'matt',
@@ -207,6 +259,28 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
   const workerRef = useRef(null)
   const fileRef   = useRef(null)
   const fileInputRef = useRef(null)
+
+  // ── Derived: stacked merge ────────────────────────────────────────────────
+  const stackedGroups = layout ? detectStackedGroups(layout.cabinets) : []
+  const mergedBlockNamesSet = new Set(stackedGroups.flatMap(g => g.map(c => c.blockName)))
+  const effectiveCabinets = (() => {
+    if (!layout) return []
+    if (!mergeStacked || stackedGroups.length === 0) return layout.cabinets
+    const added = new Set()
+    const result = []
+    for (const c of layout.cabinets) {
+      if (!mergedBlockNamesSet.has(c.blockName)) {
+        result.push(c)
+      } else if (!added.has(c.blockName)) {
+        const group = stackedGroups.find(g => g.some(x => x.blockName === c.blockName))
+        if (group) {
+          result.push(mergeStackedGroup(group))
+          group.forEach(x => added.add(x.blockName))
+        }
+      }
+    }
+    return result
+  })()
 
   // Clean up worker on unmount
   useEffect(() => () => { workerRef.current?.terminate() }, [])
@@ -285,11 +359,13 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
   // ── Build POST payload ──
 
   function buildPayload() {
-    const cabinets = layout.cabinets.map(c => {
+    const cabinets = effectiveCabinets.map(c => {
       const override = typeOverrides[c.blockName]
       const { category, subtype } = override
         ? typeFromValue(override)
-        : { category: c.mappedCategory, subtype: c.mappedSubtype }
+        : c._merged
+          ? { category: 'base', subtype: 'Drawers' }
+          : { category: c.mappedCategory, subtype: c.mappedSubtype }
       return {
         code:          c.code,
         blockName:     c.blockName,
@@ -308,15 +384,19 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
         fixedPanelCount: c.fixedPanelCount ?? 0,
         ...(c.corner ? { corner: true, cornerWalls: c.cornerWalls, legDepth: c.legDepth } : {}),
         ...(c.panel ? { panel: true, panelKind: c.panelKind } : {}),
+        ...(c._merged ? { mergedFrom: c._mergedFrom } : {}),
         frontSizes:    c.frontSizes,
         warnings:      c.warnings,
       }
     })
 
     const mappingUsed = {}
-    for (const c of layout.cabinets) {
-      mappingUsed[c.code] = typeOverrides[c.blockName] ||
-        (c.mappedCategory ? typeValue(c.mappedCategory, c.mappedSubtype) : 'unmapped')
+    for (const c of effectiveCabinets) {
+      const override = typeOverrides[c.blockName]
+      const defaultType = c._merged
+        ? typeValue('base', 'Drawers')
+        : (c.mappedCategory ? typeValue(c.mappedCategory, c.mappedSubtype) : 'unmapped')
+      mappingUsed[c.code] = override || defaultType
     }
 
     return {
@@ -486,10 +566,26 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
                 </div>
               </div>
 
+              {/* Merge stacked checkbox */}
+              {stackedGroups.length > 0 && (
+                <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8, fontSize: 12, color: '#DDE1F0' }}>
+                  <input
+                    type="checkbox"
+                    id="mergeStacked"
+                    checked={mergeStacked}
+                    onChange={e => setMergeStacked(e.target.checked)}
+                    style={{ cursor: 'pointer' }}
+                  />
+                  <label htmlFor="mergeStacked" style={{ cursor: 'pointer' }}>
+                    Merge {stackedGroups.length} stacked {stackedGroups.length === 1 ? 'group' : 'groups'} into single cabinet{stackedGroups.length > 1 ? 's' : ''} (default: 3-drawer unit)
+                  </label>
+                </div>
+              )}
+
               {/* Cabinet table */}
-              {layout.cabinets.length > 0 && (
+              {effectiveCabinets.length > 0 && (
                 <CabinetTable
-                  cabinets={layout.cabinets}
+                  cabinets={effectiveCabinets}
                   typeOverrides={typeOverrides}
                   onTypeChange={onTypeChange}
                 />
@@ -572,9 +668,9 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
               <button
                 style={{ ...s.btn, ...s.primary }}
                 onClick={doImport}
-                disabled={layout.cabinets.some(c => {
+                disabled={effectiveCabinets.some(c => {
                   const ov = typeOverrides[c.blockName]
-                  return !ov && !c.mappedCategory
+                  return !ov && !c.mappedCategory && !c._merged
                 })}
               >
                 Import into Kitchen Planner

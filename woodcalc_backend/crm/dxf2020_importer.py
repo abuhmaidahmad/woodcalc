@@ -146,6 +146,10 @@ def _snap_panel(panel_c, panel_cab, adj_c, adj_cab, ox, oy, max_y_dxf):
       - left/right in DXF  → left/right in canvas  (X preserved)
       - panel south DXF    → panel bottom of cabinet in canvas
       - panel north DXF    → panel above cabinet in canvas
+
+    For rotated adjacent cabinets (90/270°) the physical footprint in the
+    planner is depth×width (swapped), so snap edges must use the physical
+    extent rather than the stored width/depth.
     """
     pb = _dxf_bbox(panel_c)
     cb = _dxf_bbox(adj_c)
@@ -158,9 +162,17 @@ def _snap_panel(panel_c, panel_cab, adj_c, adj_cab, ox, oy, max_y_dxf):
     min_g = min(left_gap, right_gap, top_gap, bot_gap)
 
     cab_x, cab_y   = adj_cab['x'],    adj_cab['y']
-    cab_W, cab_D   = adj_cab['width'], adj_cab['depth']
     pW, pD         = panel_cab['width'], panel_cab['depth']
     rot            = adj_cab['rotation']
+
+    # Physical planner extent of the adjacent cabinet: when it is rotated 90/270°
+    # its depth runs in X and its width runs in Y.
+    if rot in (90, 270):
+        phys_x_extent = adj_cab['depth']
+        phys_y_extent = adj_cab['width']
+    else:
+        phys_x_extent = adj_cab['width']
+        phys_y_extent = adj_cab['depth']
 
     # Panel DXF centre in canvas space (for the non-snapped axis)
     cx_pan_c = float(panel_c.get('cx', 0)) + ox
@@ -170,12 +182,12 @@ def _snap_panel(panel_c, panel_cab, adj_c, adj_cab, ox, oy, max_y_dxf):
         # Panel to the left in DXF/canvas; snap its right edge to cabinet's left edge
         return _r(cab_x - pW), _r(cy_pan_c - pD / 2), rot
     elif min_g == right_gap:
-        return _r(cab_x + cab_W), _r(cy_pan_c - pD / 2), rot
+        return _r(cab_x + phys_x_extent), _r(cy_pan_c - pD / 2), rot
     elif min_g == top_gap:
         # Panel is above cabinet in canvas; snap panel's bottom edge to cabinet's top edge
         return _r(cx_pan_c - pW / 2), _r(cab_y - pD), rot
     else:  # bot_gap — panel is below cabinet in canvas
-        return _r(cx_pan_c - pW / 2), _r(cab_y + cab_D), rot
+        return _r(cx_pan_c - pW / 2), _r(cab_y + phys_y_extent), rot
 
 
 # ── Wall conversion ───────────────────────────────────────────────────────
@@ -591,6 +603,30 @@ def dxf_summary_to_planner_data(payload, standard=None):
         except Exception as exc:
             warnings_out.append(f'Error converting {c.get("code","?")}: {exc}')
 
+    # Pass 1b: appliances — build before panel snap so WTESP panels can snap to them.
+    for app in payload.get('appliances') or []:
+        if app.get('appType') not in APP_SUBTYPE:
+            continue
+        try:
+            cab = build_appliance_cabinet(
+                app, ox, oy, max_y_dxf, materials, standard, next_cab_id,
+                wall_meta=wall_meta, skirting_h=skirting_h,
+            )
+            if cab:
+                planner_cabinets.append(cab)
+                # Expose the appliance to panel snap using its DXF-space bbox.
+                # _dxf_bbox uses cx/cy/W/D/rotation from the dict; appliances
+                # are axis-aligned in DXF space (rotation field absent → 0).
+                app_as_c = {
+                    'cx': app.get('cx', 0), 'cy': app.get('cy', 0),
+                    'W':  app.get('W',  0), 'D':  app.get('D',  0),
+                    'rotation': 0,
+                }
+                cab_dxf_list.append((app_as_c, cab))
+                next_cab_id += 1
+        except Exception as exc:
+            warnings_out.append(f'Error converting appliance {app.get("code","?")}: {exc}')
+
     # Pass 2: panels — build then snap rotation and position to adjacent cabinet.
     for c in panel_sources:
         try:
@@ -610,21 +646,6 @@ def dxf_summary_to_planner_data(payload, standard=None):
             next_cab_id += 1
         except Exception as exc:
             warnings_out.append(f'Error converting {c.get("code","?")}: {exc}')
-
-    # ── Appliances (dishwasher, fridge) ──
-    for app in payload.get('appliances') or []:
-        if app.get('appType') not in APP_SUBTYPE:
-            continue
-        try:
-            cab = build_appliance_cabinet(
-                app, ox, oy, max_y_dxf, materials, standard, next_cab_id,
-                wall_meta=wall_meta, skirting_h=skirting_h,
-            )
-            if cab:
-                planner_cabinets.append(cab)
-                next_cab_id += 1
-        except Exception as exc:
-            warnings_out.append(f'Error converting appliance {app.get("code","?")}: {exc}')
 
     # ── Openings / elements ──
     planner_elements = []
