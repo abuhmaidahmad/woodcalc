@@ -137,19 +137,17 @@ def _snap_panel(panel_c, panel_cab, adj_c, adj_cab, ox, oy, max_y_dxf):
     """
     Return (x, y, rotation) for a side panel snapped flush to its adjacent cabinet.
 
-    Strategy: determine which edge of the cabinet the panel touches in DXF XY
-    space, then snap the touching axis to that edge in planner canvas space.
-    The non-touching axis keeps the DXF-centre-based value. Rotation is set to
-    match the adjacent cabinet so the panel faces the same way.
-
-    DXF Y (north=high) flips to canvas Y (north=low), so:
-      - left/right in DXF  → left/right in canvas  (X preserved)
-      - panel south DXF    → panel bottom of cabinet in canvas
-      - panel north DXF    → panel above cabinet in canvas
-
-    For rotated adjacent cabinets (90/270°) the physical footprint in the
-    planner is depth×width (swapped), so snap edges must use the physical
-    extent rather than the stored width/depth.
+    Works in physical canvas footprints so rotated runs snap correctly:
+    1. Find which DXF face of the adjacent cabinet the panel touches.
+    2. Compute the adjacent cabinet's ACTUAL physical box in canvas space.
+       For a rotated (90/270°) cabinet the planner renders
+       translate(x,y) rotate(rot, W/2, D/2), so the physical centre is
+       (x+W/2, y+D/2) and the physical half-extents are (D/2, W/2), not (W/2, D/2).
+    3. Snap the panel's touching face to that physical face; keep the other axis.
+    4. Convert the new centre back to planner x/y using the same rule as
+       build_cabinet (x = centre − width/2, y = centre − depth/2).
+    The panel keeps its own rotation (already baked into width/depth by build_cabinet
+    for 90/270° panels; 0/180° panels keep their flipped rotation unchanged).
     """
     pb = _dxf_bbox(panel_c)
     cb = _dxf_bbox(adj_c)
@@ -161,33 +159,46 @@ def _snap_panel(panel_c, panel_cab, adj_c, adj_cab, ox, oy, max_y_dxf):
 
     min_g = min(left_gap, right_gap, top_gap, bot_gap)
 
-    cab_x, cab_y   = adj_cab['x'],    adj_cab['y']
-    pW, pD         = panel_cab['width'], panel_cab['depth']
-    rot            = adj_cab['rotation']
-
-    # Physical planner extent of the adjacent cabinet: when it is rotated 90/270°
-    # its depth runs in X and its width runs in Y.
-    if rot in (90, 270):
-        phys_x_extent = adj_cab['depth']
-        phys_y_extent = adj_cab['width']
-    else:
-        phys_x_extent = adj_cab['width']
-        phys_y_extent = adj_cab['depth']
+    pW = panel_cab['width']
+    pD = panel_cab['depth']
 
     # Panel DXF centre in canvas space (for the non-snapped axis)
-    cx_pan_c = float(panel_c.get('cx', 0)) + ox
-    cy_pan_c = max_y_dxf - float(panel_c.get('cy', 0)) + oy
+    cx_pan = float(panel_c.get('cx', 0)) + ox
+    cy_pan = max_y_dxf - float(panel_c.get('cy', 0)) + oy
+
+    # Actual physical centre and half-extents of the adjacent cabinet in canvas.
+    # The planner renders translate(x,y) rotate(rot, W/2, D/2), so the physical
+    # centre is (x+W/2, y+D/2) regardless of rotation.  After a 90/270° rotation
+    # the cabinet spans D in X and W in Y, not W in X and D in Y.
+    cab_cx = adj_cab['x'] + adj_cab['width'] / 2
+    cab_cy = adj_cab['y'] + adj_cab['depth'] / 2
+    rot_adj = adj_cab['rotation']
+    if rot_adj in (90, 270):
+        phys_half_w = adj_cab['depth'] / 2
+        phys_half_d = adj_cab['width'] / 2
+    else:
+        phys_half_w = adj_cab['width'] / 2
+        phys_half_d = adj_cab['depth'] / 2
+
+    adj_phys_minX = cab_cx - phys_half_w
+    adj_phys_maxX = cab_cx + phys_half_w
+    adj_phys_minY = cab_cy - phys_half_d
+    adj_phys_maxY = cab_cy + phys_half_d
 
     if min_g == left_gap:
-        # Panel to the left in DXF/canvas; snap its right edge to cabinet's left edge
-        return _r(cab_x - pW), _r(cy_pan_c - pD / 2), rot
+        cx_new = adj_phys_minX - pW / 2
+        cy_new = cy_pan
     elif min_g == right_gap:
-        return _r(cab_x + phys_x_extent), _r(cy_pan_c - pD / 2), rot
+        cx_new = adj_phys_maxX + pW / 2
+        cy_new = cy_pan
     elif min_g == top_gap:
-        # Panel is above cabinet in canvas; snap panel's bottom edge to cabinet's top edge
-        return _r(cx_pan_c - pW / 2), _r(cab_y - pD), rot
-    else:  # bot_gap — panel is below cabinet in canvas
-        return _r(cx_pan_c - pW / 2), _r(cab_y + phys_y_extent), rot
+        cx_new = cx_pan
+        cy_new = adj_phys_minY - pD / 2
+    else:  # bot_gap — panel canvas-top snaps to adj canvas-bottom
+        cx_new = cx_pan
+        cy_new = adj_phys_maxY + pD / 2
+
+    return _r(cx_new - pW / 2), _r(cy_new - pD / 2), panel_cab['rotation']
 
 
 # ── Wall conversion ───────────────────────────────────────────────────────

@@ -560,6 +560,8 @@ export function cabinetConfig(c) {
     ovenMicroW: c.ovenMicroW,
     ovenMicroSides: c.ovenMicroSides,
     accessories: c.accessories,
+    legDepth: c.legDepth,
+    blindSide: c.blindSide,
     ...(c.floating && FLOATING_CATEGORIES.includes(c.category) ? { floating: true } : {}),
   };
 }

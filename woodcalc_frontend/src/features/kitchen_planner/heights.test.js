@@ -57,3 +57,18 @@ describe('Demadera 740 / 130 skirting', () => {
     expect(roomSkirtingHeight([], { baseHeight: 720 })).toBe(150)
   })
 })
+
+describe('L-shape legDepth via cabinetConfig', () => {
+  it('uses legDepth 590 for side depth and door width (BFC90, 740 carcass)', () => {
+    const cab = {
+      category: 'corner', subtype: 'L-Shape',
+      width: 900, height: 740, depth: 900,
+      legDepth: 590, doorStyle: 'Handle',
+    }
+    const res = calculateCabinet(cabinetConfig(cab))
+    const side = res.panels.find(p => p.name === 'Side panel')
+    expect(side.depth).toBe(590)
+    expect(side.width).toBe(740)
+    expect(res.doors[0].width).toBe(289)
+  })
+})
