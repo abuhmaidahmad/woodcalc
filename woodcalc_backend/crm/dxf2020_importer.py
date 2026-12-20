@@ -27,6 +27,7 @@ from .layout_import import SCALE, MARGIN, WALL_THICKNESS, ICONS, PROJECT_DEFAULT
 from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS, cabinet_height_stamp
 
 FRONT_THICKNESS_DEFAULT = 18
+PENINSULA_THRESHOLD_MM = 800   # panel further than this from every wall is an island
 
 # ── Coordinate helpers ────────────────────────────────────────────────────
 
@@ -42,6 +43,57 @@ def world_to_canvas_px(x_mm, y_mm, ox, oy, max_y_dxf):
 def world_to_planner_mm(x_mm, y_mm, ox, oy, max_y_dxf):
     """DXF world mm → planner mm-with-offset (Y-flipped, used for cabinet x/y)."""
     return _r(x_mm + ox), _r(max_y_dxf - y_mm + oy)
+
+
+# ── Geometry helpers ──────────────────────────────────────────────────────
+
+def _pt_to_seg_dist(px, py, ax, ay, bx, by):
+    """Perpendicular distance from point (px,py) to segment (ax,ay)-(bx,by)."""
+    dx, dy = bx - ax, by - ay
+    if dx == 0 and dy == 0:
+        return math.hypot(px - ax, py - ay)
+    t = ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy)
+    t = max(0.0, min(1.0, t))
+    return math.hypot(px - (ax + t * dx), py - (ay + t * dy))
+
+
+def _panel_is_island(cx, cy, walls, threshold=PENINSULA_THRESHOLD_MM):
+    """Return True if the panel centre is > threshold mm from every wall line."""
+    for w in walls:
+        ax, ay = w['from']
+        bx, by = w['to']
+        if _pt_to_seg_dist(cx, cy, ax, ay, bx, by) <= threshold:
+            return False
+    return True
+
+
+def _appliance_rotation(cx_dxf, cy_dxf, wall_meta, ox, oy, max_y_dxf):
+    """
+    Planner rotation for a floor appliance so it faces away from its nearest wall.
+    After Y-flip, 'away from wall' means toward the room interior.
+    """
+    if not wall_meta:
+        return 0
+    best_wm, best_dist = None, float('inf')
+    for wm in wall_meta.values():
+        ax, ay = wm['from_mm']
+        bx, by = wm['to_mm']
+        d = _pt_to_seg_dist(cx_dxf, cy_dxf, ax, ay, bx, by)
+        if d < best_dist:
+            best_dist = d
+            best_wm = wm
+
+    # Wall and appliance centres in canvas-mm space (Y-flipped)
+    ax_c = (best_wm['from_mm'][0] + best_wm['to_mm'][0]) / 2 + ox
+    ay_c = max_y_dxf - (best_wm['from_mm'][1] + best_wm['to_mm'][1]) / 2 + oy
+    cx_c = cx_dxf + ox
+    cy_c = max_y_dxf - cy_dxf + oy
+
+    vx, vy = cx_c - ax_c, cy_c - ay_c
+    if abs(vy) >= abs(vx):
+        return 0 if vy > 0 else 180
+    else:
+        return 270 if vx > 0 else 90
 
 
 # ── Wall conversion ───────────────────────────────────────────────────────
@@ -98,6 +150,7 @@ ICON_MAP = {
     ('base', 'Sink'):        'base_sink',
     ('base', 'Hob + Oven'):  'base_hob_oven',
     ('base', 'Drawers'):     'base_drawers',
+    ('corner', 'L-Shape'):   'corner_l',
     ('corner', 'Blind'):     'corner_blind',
     ('wall', 'Standard'):    'wall_standard',
     ('wall', 'Appliance'):   'wall_appliance',
@@ -179,6 +232,14 @@ def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id):
 
     # Rotation: 0↔180 swap due to Y-flip; 90/270 unchanged
     rotation = _flip_rotation(int(c.get('rotation', 0)))
+
+    # For WTESP side panels with 90/270 rotation the unrotated bounding box
+    # would span the wrong physical footprint, causing false collisions.
+    # Swap W/D and use rotation=0 so the stored box IS the physical footprint.
+    if c.get('panel') and rotation in (90, 270):
+        W, D = D, W
+        rotation = 0
+
     elevation = z0
 
     cab = {'id': next_id, 'label': f'{code} {subtype} {round(W)}'}
@@ -233,7 +294,8 @@ def build_element(op, wall_meta, ox, oy, max_y_dxf, next_id):
     wm = wall_meta.get(wall_id) if wall_id else None
 
     if wm:
-        # Project opening centre onto the wall line in canvas pixels
+        # Project opening centre onto the wall line in canvas pixels,
+        # then divide by SCALE to get planner mm-with-offset.
         cx_px, cy_px = world_to_canvas_px(cx_mm, cy_mm, ox, oy, max_y_dxf)
         wx1, wy1 = wm['x1_px'], wm['y1_px']
         wx2, wy2 = wm['x2_px'], wm['y2_px']
@@ -246,8 +308,10 @@ def build_element(op, wall_meta, ox, oy, max_y_dxf, next_id):
             ey_px = _r(wy1 + t * wdy)
         else:
             ex_px, ey_px = wx1, wy1
+        ex_mm = _r(ex_px / SCALE)
+        ey_mm = _r(ey_px / SCALE)
     else:
-        ex_px, ey_px = world_to_canvas_px(cx_mm, cy_mm, ox, oy, max_y_dxf)
+        ex_mm, ey_mm = world_to_planner_mm(cx_mm, cy_mm, ox, oy, max_y_dxf)
 
     return {
         'id': 100000 + next_id,
@@ -257,8 +321,8 @@ def build_element(op, wall_meta, ox, oy, max_y_dxf, next_id):
         'color': defaults['color'],
         'w': int(op.get('W', defaults['w'])),
         'h': int(op.get('H', defaults['h'])),
-        'x': ex_px,
-        'y': ey_px,
+        'x': ex_mm,
+        'y': ey_mm,
         'elevation': int(op.get('sill', 0)),
         'wallAngle':     wm['angle']   if wm else 0,
         'wallThickness': WALL_THICKNESS,
@@ -275,7 +339,8 @@ APP_SUBTYPE = {
 }
 
 
-def build_appliance_cabinet(app, ox, oy, max_y_dxf, materials, standard, next_id):
+def build_appliance_cabinet(app, ox, oy, max_y_dxf, materials, standard, next_id,
+                            wall_meta=None, skirting_h=None):
     """
     Place a standalone dishwasher or fridge as a planner accessory cabinet.
     """
@@ -291,10 +356,20 @@ def build_appliance_cabinet(app, ox, oy, max_y_dxf, materials, standard, next_id
     D = float(app.get('D', 580))
     z0 = float(app.get('z0', 0))
 
+    # Dishwashers: the DXF height runs floor-to-worktop-underside, but
+    # WoodCalc treats a Freestanding Dishwasher like a base unit and adds
+    # the skirting on top of the given height. Subtract the skirting so the
+    # carcass height matches the neighbouring base units and the top aligns.
+    if app_type == 'dishwasher' and skirting_h and H > skirting_h:
+        H = H - skirting_h
+
     cx_dxf = float(app.get('cx', 0))
     cy_dxf = float(app.get('cy', 0))
     canvas_cx = cx_dxf + ox
     canvas_cy = max_y_dxf - cy_dxf + oy
+
+    # Rotate appliance to face away from its wall into the room.
+    rotation = _appliance_rotation(cx_dxf, cy_dxf, wall_meta, ox, oy, max_y_dxf)
 
     cab = {'id': next_id, 'label': f'{code} {subtype}'}
     cab.update(_base_cabinet_fields(category, subtype, materials, standard))
@@ -304,7 +379,7 @@ def build_appliance_cabinet(app, ox, oy, max_y_dxf, materials, standard, next_id
         'height':   _r(H),
         'x':        _r(canvas_cx - W / 2),
         'y':        _r(canvas_cy - D / 2),
-        'rotation': 0,
+        'rotation': rotation,
         'elevation': _r(z0),
         'skirtingSides': [],
         'importCode': code,
@@ -375,6 +450,11 @@ def dxf_summary_to_planner_data(payload, standard=None):
         ]
         planner_walls, wall_meta = build_planner_walls(synth, ox, oy, max_y_dxf)
 
+    # ── Skirting height from plinth (needed for appliance height correction) ──
+    plinth = payload.get('plinth') or {}
+    skirting_h = plinth.get('height') or standard.get('skirting_height_mm', 150)
+    base_height = standard.get('base_height_mm', 720)
+
     # ── Cabinets ──
     planner_cabinets = []
     next_cab_id = 1
@@ -385,7 +465,7 @@ def dxf_summary_to_planner_data(payload, standard=None):
             warnings_out.append(f'Skipped {c.get("code","?")} — no WoodCalc type mapping')
             continue
 
-        # Fix #3: skip WTESP panels that can't be placed (bulkhead, shelf)
+        # Skip WTESP panels that can't be placed (bulkhead, shelf, or peninsula).
         if c.get('panel'):
             pk = c.get('panelKind', '')
             if pk in ('bulkhead', 'shelf'):
@@ -394,7 +474,13 @@ def dxf_summary_to_planner_data(payload, standard=None):
                     f'z={c.get("z0","?")} wall {c.get("wall","?")})'
                 )
                 continue
-            # side_panel: fall through and place it
+            if pk == 'side_panel' and _panel_is_island(
+                    float(c.get('cx', 0)), float(c.get('cy', 0)),
+                    payload.get('walls') or []):
+                not_imported.append(
+                    f'{c.get("code","?")} (peninsula waterfall end, add with the worktop)')
+                continue
+            # regular side_panel against a wall: fall through and place it
 
         try:
             cab = build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_cab_id)
@@ -408,7 +494,10 @@ def dxf_summary_to_planner_data(payload, standard=None):
         if app.get('appType') not in APP_SUBTYPE:
             continue
         try:
-            cab = build_appliance_cabinet(app, ox, oy, max_y_dxf, materials, standard, next_cab_id)
+            cab = build_appliance_cabinet(
+                app, ox, oy, max_y_dxf, materials, standard, next_cab_id,
+                wall_meta=wall_meta, skirting_h=skirting_h,
+            )
             if cab:
                 planner_cabinets.append(cab)
                 next_cab_id += 1
@@ -438,12 +527,6 @@ def dxf_summary_to_planner_data(payload, standard=None):
         room_d = round((max(all_wall_ys) - min(all_wall_ys)) / SCALE)
     else:
         room_w, room_d = 4000, 3000
-
-    # ── Skirting height from plinth ──
-    plinth = payload.get('plinth') or {}
-    skirting_h = plinth.get('height') or standard.get('skirting_height_mm', 150)
-
-    base_height = standard.get('base_height_mm', 720)
 
     planner_data = {
         'room': {'width': room_w, 'depth': room_d, 'ceilingHeight': 2800},

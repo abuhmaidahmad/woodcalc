@@ -1420,7 +1420,7 @@ export function calculateCabinet(config) {
   } : null;
 
   const hardware = {};
-  hardware.legs = floating ? 0 : 4;
+  hardware.legs = (floating || !hasFloorBase || (config.elevation ?? 0) > legH) ? 0 : 4;
   if (floating) {
     const hang = hangingHardware(W, cabinetType);
     hardware.hanging_rail_m = hang.rail_m;

@@ -156,8 +156,8 @@ function panelMaterialAndBanding(p, c, carcassMat, frontMat) {
 // under -- shared by the cut lists and the BOM's per-material edge band totals.
 function bandMaterialNames(c) {
   return {
-    carcassMat: c.carcassMaterialName || c.carcassColor || 'Carcass',
-    frontMat: c.frontMaterialName || c.frontColor || 'Front',
+    carcassMat: c.carcassMaterialName || (c.carcassColor?.startsWith('#') ? null : c.carcassColor) || 'Carcass',
+    frontMat: c.frontMaterialName || (c.frontColor?.startsWith('#') ? null : c.frontColor) || 'Front',
   }
 }
 

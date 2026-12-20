@@ -357,6 +357,51 @@ if (!bfc) {
 
 console.log()
 
+// ── Opening placement check (fix #1) ─────────────────────────────────────
+// The analyzer assigns each opening to its nearest wall and reports cx/cy in
+// DXF world coords. Verify the assignments and that each centre lies within
+// the wall's extent (± 50 mm tolerance for reveal geometry).
+
+console.log('Opening placement check (fix #1):')
+let openingOk = true
+function openFail(msg) { console.log('  ✗ ' + msg); openingOk = false }
+function openPass(msg) { console.log('  ✓ ' + msg) }
+
+const win  = openings.find(o => o.openingType === 'window')
+const door = openings.find(o => o.openingType === 'door')
+
+if (!win) {
+  openFail('No window found')
+} else {
+  if (win.wall === 'A') openPass(`Window is on wall A (cx=${Math.round(win.cx)})`)
+  else openFail(`Window is on wall ${win.wall} (expected A)`)
+  if (wA) {
+    const aXMin = Math.min(wA.from[0], wA.to[0])
+    const aXMax = Math.max(wA.from[0], wA.to[0])
+    if (win.cx >= aXMin - 50 && win.cx <= aXMax + 50)
+      openPass(`Window cx=${Math.round(win.cx)} within wall A X range ${Math.round(aXMin)}–${Math.round(aXMax)}`)
+    else
+      openFail(`Window cx=${Math.round(win.cx)} outside wall A X range ${Math.round(aXMin)}–${Math.round(aXMax)}`)
+  }
+}
+
+if (!door) {
+  openFail('No door found')
+} else {
+  if (door.wall === 'C') openPass(`Door is on wall C (cy=${Math.round(door.cy)})`)
+  else openFail(`Door is on wall ${door.wall} (expected C)`)
+  if (wC) {
+    const cYMin = Math.min(wC.from[1], wC.to[1])
+    const cYMax = Math.max(wC.from[1], wC.to[1])
+    if (door.cy >= cYMin - 50 && door.cy <= cYMax + 50)
+      openPass(`Door cy=${Math.round(door.cy)} within wall C Y range ${Math.round(cYMin)}–${Math.round(cYMax)}`)
+    else
+      openFail(`Door cy=${Math.round(door.cy)} outside wall C Y range ${Math.round(cYMin)}–${Math.round(cYMax)}`)
+  }
+}
+
+console.log()
+
 // ── Comparison table ──────────────────────────────────────────────────────
 
 function ck(got, exp, tol = 0) {
@@ -456,6 +501,6 @@ if (warned.length) {
   for (const c of warned) for (const w of c.warnings) console.log(`  ${c.blockName}: ${w}`)
 }
 
-const failed = rowMismatches > 0 || totalMismatches > 0 || leftover.length > 0 || !orientOk
+const failed = rowMismatches > 0 || totalMismatches > 0 || leftover.length > 0 || !orientOk || !openingOk
 console.log(failed ? '\nFAIL' : '\nPASS')
 process.exitCode = failed ? 1 : 0
