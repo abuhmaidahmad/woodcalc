@@ -370,6 +370,12 @@ def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id, skirting_h
     if c.get('drawerCount'):
         cab['drawerCount'] = int(c['drawerCount'])
 
+    if c.get('corner'):
+        if c.get('legDepth'):
+            cab['legDepth'] = float(c['legDepth'])
+        if c.get('blindSide') in ('left', 'right'):
+            cab['blindSide'] = c['blindSide']
+
     cab['importCode'] = code
     cab['importBlockName'] = c.get('blockName', '')
     return cab

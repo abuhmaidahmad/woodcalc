@@ -530,6 +530,12 @@ function analyzeCabinet(validWorld, code, blockName, category, blockBbox, walls,
     cab.cornerWalls = cornerWalls
     cab.wall = cornerWall
     if (legDepth) cab.legDepth = legDepth
+    // Determine which arm is to the viewer's left (looking at the front).
+    // LEFT_OF[f] = the face that is 90° CCW from f (the left-hand direction).
+    const LEFT_OF = { maxY: 'minX', minY: 'maxX', maxX: 'maxY', minX: 'minY' }
+    if (facing && withWalls[1]?.face) {
+      cab.blindSide = withWalls[1].face === LEFT_OF[facing] ? 'left' : 'right'
+    }
   }
   return cab
 }

@@ -543,7 +543,7 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
         shelfCount:    c.shelfCount,
         fixedShelfCount: c.fixedShelfCount ?? 0,
         fixedPanelCount: c.fixedPanelCount ?? 0,
-        ...(c.corner ? { corner: true, cornerWalls: c.cornerWalls, legDepth: c.legDepth } : {}),
+        ...(c.corner ? { corner: true, cornerWalls: c.cornerWalls, legDepth: c.legDepth, blindSide: c.blindSide } : {}),
         ...(c.panel ? { panel: true, panelKind: c.panelKind } : {}),
         ...(c._merged ? { mergedFrom: c._mergedFrom } : {}),
         frontSizes:    c.frontSizes,
