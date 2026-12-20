@@ -402,6 +402,65 @@ if (!door) {
 
 console.log()
 
+// ── Floor elevation check (fix #1) ───────────────────────────────────────
+// Floor units (base, corner, tall) should report z0 == specElev so the Python
+// importer produces elevation = max(0, z0 − skirting_h) = 0 for base units
+// and correct stacked-box elevations.
+
+console.log('Floor elevation check (fix #1):')
+let floorElevOk = true
+const FLOOR_CATS = new Set(['base', 'corner', 'tall'])
+for (const { row, cab: c } of matches) {
+  if (!c) continue
+  const [num, code, , , , , , specElev] = row
+  const cat = c.mappedCategory || c.category
+  if (!FLOOR_CATS.has(cat)) continue
+  if (c.z0 !== specElev) {
+    console.log(`  ✗ #${num} ${code}: z0=${c.z0} expected ${specElev}`)
+    floorElevOk = false
+  }
+}
+if (floorElevOk) console.log('  ✓ All floor units have correct z0 (Python converts to elevation 0)')
+console.log()
+
+// ── Panel proximity check (fix #2) ───────────────────────────────────────
+// Every side panel's DXF bbox must touch a non-panel cabinet's bbox within 1 mm.
+
+console.log('Panel proximity check (fix #2):')
+let panelProximityOk = true
+
+function bboxGapXY(a, b) {
+  const gx = Math.max(a.minX - b.maxX, b.minX - a.maxX, 0)
+  const gy = Math.max(a.minY - b.maxY, b.minY - a.maxY, 0)
+  return Math.max(gx, gy)
+}
+
+const sidePanels = panels.filter(p => p.panelKind === 'side_panel' && p.bbox)
+if (sidePanels.length === 0) {
+  console.log('  (no side panels found)')
+  panelProximityOk = false
+}
+const PENINSULA_SKIP_MM = 800  // panels this far from all cabinets are island waterfall ends
+for (const p of sidePanels) {
+  let minGap = Infinity
+  for (const c of cabinets) {
+    if (!c.bbox) continue
+    const gap = bboxGapXY(p.bbox, c.bbox)
+    if (gap < minGap) minGap = gap
+  }
+  if (minGap > PENINSULA_SKIP_MM) {
+    console.log(`  — ${p.blockName}: ${Math.round(minGap)} mm from nearest cabinet (peninsula island — not imported)`)
+    continue
+  }
+  if (minGap <= 1) {
+    console.log(`  ✓ ${p.blockName}: ${minGap.toFixed(1)} mm from nearest cabinet`)
+  } else {
+    console.log(`  ✗ ${p.blockName}: ${minGap.toFixed(1)} mm from nearest cabinet (expected ≤ 1)`)
+    panelProximityOk = false
+  }
+}
+console.log()
+
 // ── Comparison table ──────────────────────────────────────────────────────
 
 function ck(got, exp, tol = 0) {
@@ -501,6 +560,6 @@ if (warned.length) {
   for (const c of warned) for (const w of c.warnings) console.log(`  ${c.blockName}: ${w}`)
 }
 
-const failed = rowMismatches > 0 || totalMismatches > 0 || leftover.length > 0 || !orientOk || !openingOk
+const failed = rowMismatches > 0 || totalMismatches > 0 || leftover.length > 0 || !orientOk || !openingOk || !floorElevOk || !panelProximityOk
 console.log(failed ? '\nFAIL' : '\nPASS')
 process.exitCode = failed ? 1 : 0

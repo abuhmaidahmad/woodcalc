@@ -28,6 +28,8 @@ from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS, cabinet_height_st
 
 FRONT_THICKNESS_DEFAULT = 18
 PENINSULA_THRESHOLD_MM = 800   # panel further than this from every wall is an island
+PANEL_SNAP_THRESHOLD_MM = 30   # max gap between panel and adjacent cabinet (DXF mm)
+FLOOR_CATEGORIES = {'base', 'corner', 'tall'}  # categories that sit on legs/skirting
 
 # ── Coordinate helpers ────────────────────────────────────────────────────
 
@@ -94,6 +96,86 @@ def _appliance_rotation(cx_dxf, cy_dxf, wall_meta, ox, oy, max_y_dxf):
         return 0 if vy > 0 else 180
     else:
         return 270 if vx > 0 else 90
+
+
+# ── Panel snapping helpers ────────────────────────────────────────────────
+
+def _dxf_bbox(c):
+    """DXF world-space XY bbox (minX, minY, maxX, maxY) for a cabinet/panel."""
+    cx = float(c.get('cx', 0))
+    cy = float(c.get('cy', 0))
+    W  = float(c.get('W',  0))
+    D  = float(c.get('D',  0))
+    rot = int(c.get('rotation', 0))
+    if rot in (90, 270):
+        return (cx - D / 2, cy - W / 2, cx + D / 2, cy + W / 2)
+    return (cx - W / 2, cy - D / 2, cx + W / 2, cy + D / 2)
+
+
+def _bbox_gap_xy(b1, b2):
+    """XY gap between two (minX, minY, maxX, maxY) bboxes. 0 if overlapping."""
+    gx = max(b1[0] - b2[2], b2[0] - b1[2], 0.0)
+    gy = max(b1[1] - b2[3], b2[1] - b1[3], 0.0)
+    return max(gx, gy)
+
+
+def _find_adjacent_cabinet(panel_c, cab_data):
+    """Return (c, planner_cab) of the nearest non-panel cabinet within PANEL_SNAP_THRESHOLD_MM."""
+    pb = _dxf_bbox(panel_c)
+    best, best_gap = None, PANEL_SNAP_THRESHOLD_MM
+    for c, cab in cab_data:
+        if c.get('panel'):
+            continue
+        gap = _bbox_gap_xy(pb, _dxf_bbox(c))
+        if gap < best_gap:
+            best_gap = gap
+            best = (c, cab)
+    return best
+
+
+def _snap_panel(panel_c, panel_cab, adj_c, adj_cab, ox, oy, max_y_dxf):
+    """
+    Return (x, y, rotation) for a side panel snapped flush to its adjacent cabinet.
+
+    Strategy: determine which edge of the cabinet the panel touches in DXF XY
+    space, then snap the touching axis to that edge in planner canvas space.
+    The non-touching axis keeps the DXF-centre-based value. Rotation is set to
+    match the adjacent cabinet so the panel faces the same way.
+
+    DXF Y (north=high) flips to canvas Y (north=low), so:
+      - left/right in DXF  → left/right in canvas  (X preserved)
+      - panel south DXF    → panel bottom of cabinet in canvas
+      - panel north DXF    → panel above cabinet in canvas
+    """
+    pb = _dxf_bbox(panel_c)
+    cb = _dxf_bbox(adj_c)
+
+    left_gap  = abs(pb[2] - cb[0])  # panel right DXF X ≈ cabinet left DXF X
+    right_gap = abs(pb[0] - cb[2])  # panel left ≈ cabinet right
+    top_gap   = abs(pb[1] - cb[3])  # panel south DXF ≈ cabinet north DXF → panel above in canvas
+    bot_gap   = abs(pb[3] - cb[1])  # panel north DXF ≈ cabinet south DXF → panel below in canvas
+
+    min_g = min(left_gap, right_gap, top_gap, bot_gap)
+
+    cab_x, cab_y   = adj_cab['x'],    adj_cab['y']
+    cab_W, cab_D   = adj_cab['width'], adj_cab['depth']
+    pW, pD         = panel_cab['width'], panel_cab['depth']
+    rot            = adj_cab['rotation']
+
+    # Panel DXF centre in canvas space (for the non-snapped axis)
+    cx_pan_c = float(panel_c.get('cx', 0)) + ox
+    cy_pan_c = max_y_dxf - float(panel_c.get('cy', 0)) + oy
+
+    if min_g == left_gap:
+        # Panel to the left in DXF/canvas; snap its right edge to cabinet's left edge
+        return _r(cab_x - pW), _r(cy_pan_c - pD / 2), rot
+    elif min_g == right_gap:
+        return _r(cab_x + cab_W), _r(cy_pan_c - pD / 2), rot
+    elif min_g == top_gap:
+        # Panel is above cabinet in canvas; snap panel's bottom edge to cabinet's top edge
+        return _r(cx_pan_c - pW / 2), _r(cab_y - pD), rot
+    else:  # bot_gap — panel is below cabinet in canvas
+        return _r(cx_pan_c - pW / 2), _r(cab_y + cab_D), rot
 
 
 # ── Wall conversion ───────────────────────────────────────────────────────
@@ -204,10 +286,11 @@ def _flip_rotation(rotation):
     return rotation
 
 
-def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id):
+def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id, skirting_h=0):
     """
     c: cabinet dict from dxf2020Analyze output.
     Returns a planner cabinet dict (x/y = top-left of UNROTATED box in mm-offset).
+    skirting_h: plinth/leg height from the DXF (e.g. 130 mm).
     """
     category = c.get('category', 'base')
     subtype  = c.get('subtype') or c.get('mappedSubtype') or 'Standard'
@@ -236,11 +319,22 @@ def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id):
     # For WTESP side panels with 90/270 rotation the unrotated bounding box
     # would span the wrong physical footprint, causing false collisions.
     # Swap W/D and use rotation=0 so the stored box IS the physical footprint.
-    if c.get('panel') and rotation in (90, 270):
+    is_panel = bool(c.get('panel'))
+
+    if is_panel and rotation in (90, 270):
         W, D = D, W
         rotation = 0
 
-    elevation = z0
+    # Elevation:
+    #   floor categories  → subtract skirting so stacked boxes float, base units don't
+    #   accessories/panels → 0 when at floor zone (z0 ≤ skirting_h), else absolute z0
+    #   wall and others   → absolute z0
+    if category in FLOOR_CATEGORIES:
+        elevation = max(0.0, z0 - skirting_h)
+    elif is_panel:
+        elevation = 0.0 if z0 <= skirting_h else z0
+    else:
+        elevation = z0
 
     cab = {'id': next_id, 'label': f'{code} {subtype} {round(W)}'}
     cab.update(_base_cabinet_fields(category, subtype, materials, standard))
@@ -254,7 +348,7 @@ def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id):
         'elevation': _r(elevation),
     })
 
-    if category == 'wall' or elevation > 0:
+    if category == 'wall' or elevation > 0 or is_panel:
         cab['skirtingSides'] = []
     if category == 'wall':
         cab['wallHeight'] = _r(H)
@@ -371,6 +465,9 @@ def build_appliance_cabinet(app, ox, oy, max_y_dxf, materials, standard, next_id
     # Rotate appliance to face away from its wall into the room.
     rotation = _appliance_rotation(cx_dxf, cy_dxf, wall_meta, ox, oy, max_y_dxf)
 
+    # Floor appliances: subtract skirting so they align with adjacent base units.
+    elevation = max(0.0, z0 - skirting_h) if skirting_h else z0
+
     cab = {'id': next_id, 'label': f'{code} {subtype}'}
     cab.update(_base_cabinet_fields(category, subtype, materials, standard))
     cab.update({
@@ -380,7 +477,7 @@ def build_appliance_cabinet(app, ox, oy, max_y_dxf, materials, standard, next_id
         'x':        _r(canvas_cx - W / 2),
         'y':        _r(canvas_cy - D / 2),
         'rotation': rotation,
-        'elevation': _r(z0),
+        'elevation': _r(elevation),
         'skirtingSides': [],
         'importCode': code,
         'importBlockName': app.get('blockName', ''),
@@ -455,9 +552,12 @@ def dxf_summary_to_planner_data(payload, standard=None):
     skirting_h = plinth.get('height') or standard.get('skirting_height_mm', 150)
     base_height = standard.get('base_height_mm', 720)
 
-    # ── Cabinets ──
+    # ── Cabinets (two passes: non-panels first, then panels for snapping) ──
     planner_cabinets = []
     next_cab_id = 1
+    cab_dxf_list = []   # (c_dict, planner_cab) for non-panel cabinets
+    panel_sources = []  # panel c_dicts deferred to pass 2
+
     for c in payload.get('cabinets') or []:
         category = c.get('category') or 'base'
         subtype  = c.get('subtype')  or 'Standard'
@@ -465,7 +565,6 @@ def dxf_summary_to_planner_data(payload, standard=None):
             warnings_out.append(f'Skipped {c.get("code","?")} — no WoodCalc type mapping')
             continue
 
-        # Skip WTESP panels that can't be placed (bulkhead, shelf, or peninsula).
         if c.get('panel'):
             pk = c.get('panelKind', '')
             if pk in ('bulkhead', 'shelf'):
@@ -480,10 +579,33 @@ def dxf_summary_to_planner_data(payload, standard=None):
                 not_imported.append(
                     f'{c.get("code","?")} (peninsula waterfall end, add with the worktop)')
                 continue
-            # regular side_panel against a wall: fall through and place it
+            panel_sources.append(c)
+            continue
 
         try:
-            cab = build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_cab_id)
+            cab = build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_cab_id,
+                                skirting_h=skirting_h)
+            planner_cabinets.append(cab)
+            cab_dxf_list.append((c, cab))
+            next_cab_id += 1
+        except Exception as exc:
+            warnings_out.append(f'Error converting {c.get("code","?")}: {exc}')
+
+    # Pass 2: panels — build then snap rotation and position to adjacent cabinet.
+    for c in panel_sources:
+        try:
+            cab = build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_cab_id,
+                                skirting_h=skirting_h)
+            adj = _find_adjacent_cabinet(c, cab_dxf_list)
+            if adj:
+                adj_c, adj_cab = adj
+                px, py, prot = _snap_panel(c, cab, adj_c, adj_cab, ox, oy, max_y_dxf)
+                cab['x'], cab['y'], cab['rotation'] = px, py, prot
+                cab['elevation'] = adj_cab['elevation']
+            else:
+                warnings_out.append(
+                    f'{c.get("code","?")} side panel: no cabinet within '
+                    f'{PANEL_SNAP_THRESHOLD_MM} mm — placed from DXF position')
             planner_cabinets.append(cab)
             next_cab_id += 1
         except Exception as exc:
