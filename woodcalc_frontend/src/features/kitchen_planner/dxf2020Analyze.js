@@ -405,13 +405,13 @@ function analyzeCabinet(validWorld, code, blockName, category, blockBbox, walls,
   const corner = !!(perp && (cornerCode || perp[1] >= 0.25 * totalVote))
 
   const prelimBb = bodyParts.length ? unionBbox(bodyParts.map(p => p.wbbox)) : unitBb
-  let facing = null, faces = [], cornerWalls = null, cornerWall = null
+  let facing = null, faces = [], cornerWalls = null, cornerWall = null, withWalls = null
 
   if (corner) {
     // Fronts on two perpendicular faces. Report on the wall that comes first
     // in label order (spec: BFC90 on wall A, also touching C).
     const two = [ranked[0][0], perp[0]]
-    const withWalls = two.map(f => ({ face: f, hit: wallBehind(prelimBb, OPPOSITE[f], walls) }))
+    withWalls = two.map(f => ({ face: f, hit: wallBehind(prelimBb, OPPOSITE[f], walls) }))
     withWalls.sort((a, b) => {
       const ia = a.hit?.wall?.id ?? '~', ib = b.hit?.wall?.id ?? '~'
       return ia < ib ? -1 : ia > ib ? 1 : 0
