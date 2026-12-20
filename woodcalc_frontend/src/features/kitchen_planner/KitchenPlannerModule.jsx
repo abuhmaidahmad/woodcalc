@@ -1429,11 +1429,6 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
           ))}
         </div>
         <div style={s.topRight}>
-          {!locked && !readOnly && roomId && (
-            <button onClick={() => setShowDxf2020Import(true)} style={{ ...s.saveBtn, fontSize: 11, color: '#8899CC' }}>
-              ⬆ Import 2020
-            </button>
-          )}
           {baseHeight && (
             <button onClick={() => { setProjectDefaults(p => p ? { ...p, baseHeight } : p); setBaseHeight(null) }}
               style={{ ...s.saveBtn, fontSize: 11, color: '#888' }}>
@@ -1480,7 +1475,10 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
               </button>
             </>
           )}
-          {(canSeeHistory || (onShare && !auditor) || (locked && lock.revisionStatus === 'approved' && role === 'owner')) && (
+          {(() => {
+            const canImport = !locked && !readOnly && !!roomId
+            return (canSeeHistory || (onShare && !auditor) || (locked && lock.revisionStatus === 'approved' && role === 'owner') || canImport)
+          })() && (
             <div style={{ position: 'relative' }}>
               <button onClick={() => setShowMore(v => !v)} title={t('kitchenPlannerModule.moreActions')}
                 style={{ ...s.saveBtn, color: shareMsg ? ACCENT : s.saveBtn.color, padding: '7px 10px' }}>
@@ -1490,6 +1488,11 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
                 <>
                   <div onClick={() => setShowMore(false)} style={{ position: 'fixed', inset: 0, zIndex: 50 }} />
                   <div style={s.moreMenu}>
+                    {!locked && !readOnly && roomId && (
+                      <button onClick={() => { setShowMore(false); setShowDxf2020Import(true) }} style={s.moreItem}>
+                        {t('kitchenPlannerModule.import2020')}
+                      </button>
+                    )}
                     {canSeeHistory && (
                       <button onClick={() => { setShowMore(false); setShowHistory(true) }} style={s.moreItem}>
                         {t('roomHistory.open')}

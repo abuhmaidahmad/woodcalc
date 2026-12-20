@@ -87,6 +87,8 @@ function detectStackedGroups(cabinets) {
   const groups = {}
   for (const c of cabinets) {
     if (c.panel || c.corner) continue
+    const cat = c.mappedCategory || c.category
+    if (cat !== 'base') continue  // wall/tall cabinets at same footprint are intentional
     const key = `${c.code}|${c.wall}|${Math.round(c.cx / 5) * 5}|${Math.round(c.cy / 5) * 5}`
     if (!groups[key]) groups[key] = []
     groups[key].push(c)
@@ -309,6 +311,10 @@ function CabinetTable({ cabinets, typeOverrides, onTypeChange,
                   <td style={s.td}>{c.glassDoorCount}</td>
                   <td style={s.td}>{c.shelfCount}{c.fixedShelfCount ? ` + ${c.fixedShelfCount} fixed` : ''}</td>
                   <td style={s.td}>
+                    {c.glassDoorCount > 0 && (
+                      <span style={{ ...s.warnChip, background: 'rgba(91,141,239,0.2)', color: '#5B8DEF' }}
+                        title="Glass door — frame type to confirm (aluminium / wood frame)">glass</span>
+                    )}
                     {c.warnings.map((w, j) => (
                       <span key={j} style={s.warnChip} title={w}>⚠</span>
                     ))}
@@ -339,6 +345,7 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
   const [matOverrides, setMatOverrides]   = useState({}) // blockName → { front?, carcass? }
   const [openPicker, setOpenPicker]       = useState(null) // { blockName, target } | null
   const [selectedRows, setSelectedRows]   = useState(new Set())
+  const [doorStyle, setDoorStyle]         = useState('Gola')
   const [materials, setMaterials] = useState(() => ({
     carcassColor:        projectDefaults?.carcassColor        || '#F5F0E8',
     carcassMaterial:     projectDefaults?.carcassMaterial     || 'matt',
@@ -590,6 +597,7 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
       mapping_used: mappingUsed,
       materials,
       material_overrides: materialOverrides,
+      door_style: doorStyle,
     }
   }
 
@@ -710,6 +718,13 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
                 </div>
               )}
 
+              {/* Glass door notice */}
+              {effectiveCabinets.some(c => c.glassDoorCount > 0) && (
+                <div style={{ background: 'rgba(91,141,239,0.08)', border: '1px solid rgba(91,141,239,0.3)', borderRadius: 7, padding: '8px 14px', marginBottom: 16, fontSize: 12 }}>
+                  Glass door frame type to confirm (aluminium / wood frame) — {effectiveCabinets.filter(c => c.glassDoorCount > 0).length} cabinet{effectiveCabinets.filter(c => c.glassDoorCount > 0).length > 1 ? 's' : ''}
+                </div>
+              )}
+
               {/* Materials */}
               <div style={s.section}>
                 <div style={s.label}>Materials for imported cabinets</div>
@@ -758,6 +773,20 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* Door style */}
+              <div style={{ marginBottom: 12, display: 'flex', alignItems: 'center', gap: 12, fontSize: 12, color: '#DDE1F0' }}>
+                <span style={{ color: '#8899BB' }}>Door style:</span>
+                {['Gola', 'Handle', 'Push'].map(style => (
+                  <label key={style} style={{ display: 'flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+                    <input type="radio" name="doorStyle" value={style}
+                      checked={doorStyle === style}
+                      onChange={() => setDoorStyle(style)}
+                      style={{ cursor: 'pointer' }} />
+                    {style}
+                  </label>
+                ))}
               </div>
 
               {/* Merge stacked checkbox */}

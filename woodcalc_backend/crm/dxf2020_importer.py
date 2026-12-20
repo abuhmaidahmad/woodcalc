@@ -264,7 +264,7 @@ def _base_cabinet_fields(category, subtype, materials, standard):
         'subtype':   subtype,
         'icon':      ICON_MAP.get((category, subtype), 'specialty_custom'),
         'material':  'Particleboard',
-        'doorStyle':  pd.get('doorStyle', 'Push'),
+        'doorStyle':  mat.get('doorStyle') or pd.get('doorStyle', 'Push'),
         'golaColor':  pd.get('golaColor', 'black'),
         'handlePos':  pd.get('handlePos', 'bottom'),
         'carcassColor':        mat.get('carcassColor', pd.get('carcassColor', '#F5F0E8')),
@@ -513,6 +513,8 @@ def dxf_summary_to_planner_data(payload, standard=None):
 
     materials = payload.get('materials') or {}
     material_overrides = payload.get('material_overrides') or {}  # blockName → per-cab fields
+    door_style = (payload.get('door_style') or 'Gola').strip()
+    materials = {**materials, 'doorStyle': door_style}
     warnings_out = list(payload.get('warnings') or [])
     not_imported = []
 

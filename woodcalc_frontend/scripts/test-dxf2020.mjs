@@ -160,11 +160,59 @@ async function parseDxf(filePath) {
   return { blocks, inserts }
 }
 
-// ── Acceptance table ──────────────────────────────────────────────────────
-// From docs/2020-dxf-import-spec.md.
+// ── Stacked-box merge (mirrors Dxf2020Preview.jsx) ───────────────────────
+
+function detectStackedGroups(cabs) {
+  const groups = {}
+  for (const c of cabs) {
+    if (c.panel || c.corner) continue
+    const cat = c.mappedCategory || c.category
+    if (cat !== 'base') continue  // wall/tall cabinets at same footprint are intentional
+    const key = `${c.code}|${c.wall}|${Math.round(c.cx / 5) * 5}|${Math.round(c.cy / 5) * 5}`
+    if (!groups[key]) groups[key] = []
+    groups[key].push(c)
+  }
+  return Object.values(groups).filter(g => g.length > 1)
+}
+
+function applyStackedMerge(cabs) {
+  const stackedGroups = detectStackedGroups(cabs)
+  if (!stackedGroups.length) return cabs
+  const mergedNames = new Set(stackedGroups.flatMap(g => g.map(c => c.blockName)))
+  const added = new Set()
+  const result = []
+  for (const c of cabs) {
+    if (!mergedNames.has(c.blockName)) {
+      result.push(c)
+    } else if (!added.has(c.blockName)) {
+      const group = stackedGroups.find(g => g.some(x => x.blockName === c.blockName))
+      if (group) {
+        const sorted = [...group].sort((a, b) => a.z0 - b.z0)
+        const bottom = sorted[0]
+        const top    = sorted[sorted.length - 1]
+        const totalH = (top.z0 + top.H) - bottom.z0
+        const totalFronts = sorted.reduce((n, x) => n + (x.drawerCount || 0) + (x.doorCount || 0), 0)
+        result.push({
+          ...bottom,
+          blockName:    `_merged_${sorted.map(x => x.blockName).join('_')}`,
+          H:            totalH,
+          drawerCount:  totalFronts || sorted.length,
+          doorCount:    0,
+          shelfCount:   0,
+          fixedShelfCount: 0,
+          frontSizes:   sorted.flatMap(x => x.frontSizes || []),
+          _merged:      true,
+          warnings:     [],
+        })
+        group.forEach(x => added.add(x.blockName))
+      }
+    }
+  }
+  return result
+}
+
+// ── Acceptance table (26 rows — 3 BF60 merged into 1 drawer unit) ─────────
 // Columns: [#, code, W, H, D, wall, offset, elev, doors, glass, drawers, shelves, fixedShelves]
-// `shelves` = adjustable shelves only (spec total 48); fixed shelves separate.
-// Corner (#4): footprint is 900 × 900, D = leg depth (590); wall A or C.
 
 const SPEC = [
   // ── Wall A: sink ──────────────────────────────────────────────────────
@@ -177,35 +225,38 @@ const SPEC = [
   // ── Wall C: hob ──────────────────────────────────────────────────────
   [ 6, 'BF90',     580,  740, 590, 'C',   900,  130, 1, 0, 0, 2, 0],
   [ 7, 'BO90',     900,  740, 590, 'C',  1480,  130, 0, 0, 1, 0, 0],
-  [ 8, 'BF60',     450,  370, 590, 'C',  2380,  130, 1, 0, 0, 1, 0],
-  [ 9, 'BF60',     450,  180, 590, 'C',  2380,  500, 1, 0, 0, 0, 0],
-  [10, 'BF60',     450,  190, 590, 'C',  2380,  680, 1, 0, 0, 0, 0],
-  [11, 'BP90',     900,  740, 590, 'C',  2830,  130, 0, 0, 2, 0, 0],
+  // Rows 8/9/10 merged → one 3-drawer unit
+  [ 8, 'BF60',     450,  740, 590, 'C',  2380,  130, 0, 0, 3, 0, 0],
+  [ 9, 'BP90',     900,  740, 590, 'C',  2830,  130, 0, 0, 2, 0, 0],
   // ── Wall B: tall ─────────────────────────────────────────────────────
-  [12, 'TAS60-OV', 600, 1500, 590, 'B',  1040,  130, 1, 0, 0, 2, 2],
+  [10, 'TAS60-OV', 600, 1500, 590, 'B',  1040,  130, 1, 0, 0, 2, 2],
   // ── Wall B: wall cabinets ─────────────────────────────────────────────
-  [13, 'WE60',    1000, 1080, 300, 'B',    20, 1470, 2, 0, 0, 3, 0],
-  [14, 'WE60',    1000,  500, 300, 'B',    20, 2550, 2, 0, 0, 3, 0],
+  [11, 'WE60',    1000, 1080, 300, 'B',    20, 1470, 2, 0, 0, 3, 0],
+  [12, 'WE60',    1000,  500, 300, 'B',    20, 2550, 2, 0, 0, 3, 0],
   // ── Wall C: wall cabinets lower row ──────────────────────────────────
-  [15, 'WE60',     900, 1080, 450, 'C',   130, 1470, 2, 0, 0, 3, 0],
-  [16, 'WE60',     450, 1080, 450, 'C',  1030, 1470, 1, 1, 0, 3, 0],
-  [17, 'WE60',     900, 1080, 450, 'C',  1480, 1470, 2, 0, 0, 3, 0],
-  [18, 'WE60',     450, 1080, 450, 'C',  2380, 1470, 1, 1, 0, 3, 0],
-  [19, 'WE60',     900, 1080, 450, 'C',  2830, 1470, 2, 0, 0, 3, 0],
+  [13, 'WE60',     900, 1080, 450, 'C',   130, 1470, 2, 0, 0, 3, 0],
+  [14, 'WE60',     450, 1080, 450, 'C',  1030, 1470, 1, 1, 0, 3, 0],
+  [15, 'WE60',     900, 1080, 450, 'C',  1480, 1470, 2, 0, 0, 3, 0],
+  [16, 'WE60',     450, 1080, 450, 'C',  2380, 1470, 1, 1, 0, 3, 0],
+  [17, 'WE60',     900, 1080, 450, 'C',  2830, 1470, 2, 0, 0, 3, 0],
   // ── Wall C: wall cabinets top boxes ──────────────────────────────────
-  [20, 'WE60',     900,  500, 450, 'C',   130, 2550, 2, 0, 0, 3, 0],
-  [21, 'WE60',     450,  500, 450, 'C',  1030, 2550, 1, 1, 0, 0, 0],
-  [22, 'WE60',     900,  500, 280, 'C',  1480, 2550, 2, 2, 0, 0, 0],
-  [23, 'WE60',     450,  500, 450, 'C',  2380, 2550, 1, 1, 0, 0, 0],
-  [24, 'WE60',     900,  500, 450, 'C',  2830, 2550, 2, 0, 0, 3, 0],
+  [18, 'WE60',     900,  500, 450, 'C',   130, 2550, 2, 0, 0, 3, 0],
+  [19, 'WE60',     450,  500, 450, 'C',  1030, 2550, 1, 1, 0, 0, 0],
+  [20, 'WE60',     900,  500, 280, 'C',  1480, 2550, 2, 2, 0, 0, 0],
+  [21, 'WE60',     450,  500, 450, 'C',  2380, 2550, 1, 1, 0, 0, 0],
+  [22, 'WE60',     900,  500, 450, 'C',  2830, 2550, 2, 0, 0, 3, 0],
   // ── Wall B: over fridge / oven tower ─────────────────────────────────
-  [25, 'WM30',     920,  720, 300, 'B',  1640, 1830, 2, 0, 0, 2, 0],
-  [26, 'WM90',     600,  920, 590, 'B',  1040, 1630, 1, 0, 0, 2, 0],
-  [27, 'WM30',     920,  500, 300, 'B',  1640, 2550, 2, 0, 0, 1, 0],
-  [28, 'WM90',     600,  500, 590, 'B',  1040, 2550, 1, 0, 0, 1, 0],
+  [23, 'WM30',     920,  720, 300, 'B',  1640, 1830, 2, 0, 0, 2, 0],
+  [24, 'WM90',     600,  920, 590, 'B',  1040, 1630, 1, 0, 0, 2, 0],
+  [25, 'WM30',     920,  500, 300, 'B',  1640, 2550, 2, 0, 0, 1, 0],
+  [26, 'WM90',     600,  500, 590, 'B',  1040, 2550, 1, 0, 0, 1, 0],
 ]
 
-const EXPECTED = { doors: 41, glass: 6, drawers: 3, shelves: 48, fixedShelves: 2,
+// After merging 3 BF60 → 1 (3 drawers, 0 doors, 0 shelves):
+//   doors:   41 − 3  = 38   (3 BF60 doors become 3 drawers)
+//   drawers:  3 + 3  = 6
+//   shelves: 48 − 1  = 47   (bottom BF60 had 1 adj shelf)
+const EXPECTED = { doors: 38, glass: 6, drawers: 6, shelves: 47, fixedShelves: 2,
                    panels: 18, appliances: 4, openings: 2, walls: 3 }
 const DIM_TOL = 2  // mm, W/H/D
 
@@ -273,8 +324,9 @@ console.log(`Parsed in ${elapsed}s — ${Object.keys(blocks).length} blocks, ${i
 
 const { cabinets: items, walls, openings, appliances } = analyze(blocks, inserts)
 computeOffsets(items, walls)
-const cabinets = items.filter(c => !c.panel)
-const panels   = items.filter(c => c.panel)
+const cabinets       = items.filter(c => !c.panel)
+const panels         = items.filter(c => c.panel)
+const mergedCabinets = applyStackedMerge(cabinets)
 
 console.log(`Walls (${walls.length}):`)
 for (const w of walls) {
@@ -283,10 +335,10 @@ for (const w of walls) {
   const cross = Math.round(isH ? (w.from[1]+w.to[1])/2 : (w.from[0]+w.to[0])/2)
   console.log(`  ${w.id}: ${isH?'H':'V'} len=${len} cross=${cross} thick=${Math.round(w.thickness)}`)
 }
-console.log(`Cabinets: ${cabinets.length}  Panels: ${panels.length}  Appliances: ${appliances.length}  Openings: ${openings.length}`)
+console.log(`Cabinets: ${cabinets.length} → ${mergedCabinets.length} after merge  Panels: ${panels.length}  Appliances: ${appliances.length}  Openings: ${openings.length}`)
 console.log()
 
-const { matches, leftover } = matchCabinets(cabinets, SPEC)
+const { matches, leftover } = matchCabinets(mergedCabinets, SPEC)
 
 // ── Orientation check (#1) ────────────────────────────────────────────────
 // After the Y-flip in the importer, the analyzer's wall labels must reflect:

@@ -1361,6 +1361,7 @@
   },
   "kitchenPlannerModule": {
     "moreActions": "إجراءات أخرى",
+    "import2020": "استيراد 2020",
     "variantBadge": "نسخة بديلة من {{name}} مراجعة {{rev}}",
     "variantConfirmPrompt": "هذه نسخة بديلة من مطبخ مؤكد. لماذا تؤكدها؟",
     "sendVariantOwnerOnly": "المالك فقط يمكنه إرسال نسخة بديلة إلى التصنيع.",
