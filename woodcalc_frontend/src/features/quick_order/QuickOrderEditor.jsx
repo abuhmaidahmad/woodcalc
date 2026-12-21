@@ -2,18 +2,20 @@ import React, { useEffect, useMemo, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Logo from '../../components/Logo'
 import { canSeeCosts, isReadOnly } from '../../api/auth'
-import { getQuickOrder, saveQuickOrder, deleteQuickOrder, duplicateQuickOrder, loadQuickOrderCatalogs } from '../../api/quickOrders'
-import { loadDrawerSystems } from '../../api/drawerSystems'
-import { useCompanyStandards, useHeightStandards, useProductionPricing } from '../../api/companySettings'
+import {
+  getQuickOrder, saveQuickOrder, deleteQuickOrder, duplicateQuickOrder, sendQuickOrder, loadEngineInputs, loadClients,
+} from '../../api/quickOrders'
 import { useTranslation } from '../../i18n/LanguageContext'
-import { buildLibrary } from '../kitchen_planner/CabinetCatalog'
-import { textureMapFrom, forceHttps } from '../kitchen_planner/textureMap'
+import { buildLibrary } from '../kitchen_planner/cabinetLibrary'
+import { forceHttps } from '../kitchen_planner/textureMap'
 import { accessorySpec } from '../kitchen_planner/accessories'
 import { DEFAULT_PRICES } from '../kitchen_planner/pricingEngine'
 import {
   CATALOG_GROUPS, catalogTemplates, itemTypeFor, lineTakesHingeSide, lineTemplate,
-  orderCabinets, orderProjectDefaults, orderStandard, priceOrder,
+  orderProjectDefaults, orderStandard,
 } from './quickOrderAdapter'
+import { quoteOrder } from './quickOrderQuote'
+import BomChangedBadge from './BomChangedBadge'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
@@ -78,21 +80,23 @@ export default function QuickOrderEditor() {
   const { t, language } = useTranslation()
   const showCosts = canSeeCosts()
   const [order, setOrder] = useState(null)
-  const [catalogs, setCatalogs] = useState({ clients: [], materials: [], accessories: [] })
-  const [drawerSystems, setDrawerSystems] = useState([])
+  // The engine inputs are what the server prices from on send, so the price
+  // shown here is the price that gets locked.
+  const [inputs, setInputs] = useState(null)
+  const [clients, setClients] = useState([])
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [pickGroup, setPickGroup] = useState('base')
   const [pickTemplate, setPickTemplate] = useState('')
-  const heightStandards = useHeightStandards()
-  const companyStandards = useCompanyStandards()
-  const { pricing: production } = useProductionPricing()
+  const [showIssues, setShowIssues] = useState(false)
+  const [confirmSend, setConfirmSend] = useState(null)
+  const [sending, setSending] = useState(false)
 
   useEffect(() => {
     let alive = true
-    Promise.all([getQuickOrder(id), loadQuickOrderCatalogs(), loadDrawerSystems()])
-      .then(([o, cats, systems]) => { if (alive) { setOrder(o); setCatalogs(cats); setDrawerSystems(systems) } })
+    Promise.all([getQuickOrder(id), loadEngineInputs(), loadClients()])
+      .then(([o, inp, cl]) => { if (alive) { setOrder(o); setInputs(inp); setClients(cl) } })
       .catch(e => alive && setError(e.message))
     return () => { alive = false }
   }, [id])
@@ -101,13 +105,18 @@ export default function QuickOrderEditor() {
   const update = (patch) => { setOrder(o => ({ ...o, ...patch })); setDirty(true) }
   const updateLine = (key, patch) => update({ lines: order.lines.map(l => (lineKey(l) === key ? { ...l, ...patch } : l)) })
 
-  const materialsById = useMemo(() => byId(catalogs.materials), [catalogs.materials])
-  const materialsMap = useMemo(() => textureMapFrom(catalogs.materials), [catalogs.materials])
+  const materials = useMemo(() => inputs?.materials || [], [inputs])
+  const drawerSystems = useMemo(() => inputs?.drawer_systems || [], [inputs])
+  const accessories = useMemo(() => inputs?.accessories || [], [inputs])
+  const heightStandards = useMemo(() => ({
+    standards: inputs?.flags?.height_standards || [], defaultId: inputs?.flags?.default_height_standard,
+  }), [inputs])
+  const materialsById = useMemo(() => byId(materials), [materials])
   const drawerSystemsById = useMemo(() => byId(drawerSystems), [drawerSystems])
-  const accessoriesById = useMemo(() => byId(catalogs.accessories), [catalogs.accessories])
-  const boards = catalogs.materials.filter(m => m.material_type !== 'worktop' && m.price_unit !== 'lm')
-  const worktops = catalogs.materials.filter(m => m.material_type === 'worktop' || m.price_unit === 'lm')
-  const standard = order ? orderStandard(order, heightStandards) : null
+  const accessoriesById = useMemo(() => byId(accessories), [accessories])
+  const boards = materials.filter(m => m.material_type !== 'worktop' && m.price_unit !== 'lm')
+  const worktops = materials.filter(m => m.material_type === 'worktop' || m.price_unit === 'lm')
+  const standard = order && inputs ? orderStandard(order, heightStandards) : null
   const templates = useMemo(() => (standard ? catalogTemplates(standard) : {}), [standard])
   const library = useMemo(() => (standard ? buildLibrary(standard) : {}), [standard])
   const ctx = useMemo(() => (order && standard ? {
@@ -115,18 +124,24 @@ export default function QuickOrderEditor() {
     templates, materialsById, drawerSystemsById,
   } : null), [order, standard, templates, materialsById, drawerSystemsById])
 
-  // Live price: the planner's engine, a moment after the last edit.
+  // Live price: the planner's engine, a moment after the last edit. A sent
+  // order shows what was locked, not a fresh price.
   const debouncedOrder = useDebounced(order, 250)
   const computePrice = (o) => {
-    if (!o || !ctx || !standard) return null
+    if (!o || !inputs) return null
     try {
-      return priceOrder(o, orderCabinets(o, ctx), { materialsById, materialsMap, drawerSystemsCatalog: drawerSystems, production, standard, t })
+      return quoteOrder(o, inputs)
     } catch (e) {
-      return { error: e.message }
+      return { error: e.message, issues: [] }
     }
   }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const priced = useMemo(() => computePrice(debouncedOrder), [debouncedOrder, ctx, standard, materialsById, materialsMap, drawerSystems, production, t, companyStandards])
+  const draft = order?.status === 'draft'
+  const priced = useMemo(() => (draft ? computePrice(debouncedOrder) : null), // eslint-disable-line react-hooks/exhaustive-deps
+    [draft, debouncedOrder, inputs])
+  const lockedLines = useMemo(() => Object.fromEntries((order?.lines || []).map(l => [lineKey(l), { price: l.line_price, cost: l.line_cost }])), [order])
+  const linePrices = draft ? priced?.lines : lockedLines
+  const issues = priced?.issues || []
+  const issueLines = new Set(issues.map(i => i.line).filter(k => k != null))
 
   const addLine = () => {
     const tpl = templates[pickTemplate]
@@ -138,10 +153,11 @@ export default function QuickOrderEditor() {
     }] })
   }
 
+  // Saves the draft; returns the saved order (or null on failure).
   const save = async () => {
     // Priced from the order as it is now, not the debounced preview.
     const priced = computePrice(order)
-    if (!priced || priced.error) { setError(priced?.error || null); return }
+    if (!priced || priced.error || priced.price == null) { setError(priced?.error || null); return null }
     setSaving(true); setError(null)
     const { lines, ...rest } = order
     const payload = {
@@ -156,18 +172,54 @@ export default function QuickOrderEditor() {
         width: Number(l.width) || 0, height: l.height ? Number(l.height) : null, depth: l.depth ? Number(l.depth) : null,
         qty: Number(l.qty) || 1, options: l.options || {}, carcass_material: l.carcass_material || null,
         front_material: l.front_material || null, opening_style: l.opening_style || '', drawer_system: l.drawer_system || null,
-        hinge_side: lineTakesHingeSide(l, ctx) ? (l.hinge_side || 'left') : '', lighting: l.lighting || 'none', notes: l.notes || '',
-        line_price: priced.lines[lineKey(l)]?.price ?? 0, line_cost: priced.lines[lineKey(l)]?.cost ?? 0,
+        // Left blank until chosen: sending checks it is set.
+        hinge_side: lineTakesHingeSide(l, ctx) ? (l.hinge_side || '') : '', lighting: l.lighting || 'none', notes: l.notes || '',
+        line_price: priced.lines?.[lineKey(l)]?.price ?? 0, line_cost: priced.lines?.[lineKey(l)]?.cost ?? 0,
         accessories: (l.accessories || []).map(a => ({ accessory: a.accessory, qty: Number(a.qty) || 1, spec: a.spec || {}, options: a.options || {} })),
       })),
     }
+    let saved = null
     try {
-      setOrder(await saveQuickOrder(order.id, payload))
+      saved = await saveQuickOrder(order.id, payload)
+      setOrder(saved)
       setDirty(false)
     } catch (e) {
       setError(e.message)
     }
     setSaving(false)
+    return saved
+  }
+
+  // Send: save, check, confirm the final price, then the server prices it again
+  // and refuses if its totals differ from the ones confirmed here.
+  const startSend = async () => {
+    const saved = dirty ? await save() : order
+    if (!saved) return
+    const q = computePrice(saved)
+    if (!q || q.error) { setError(q?.error || null); return }
+    if (q.issues.length) { setShowIssues(true); return }
+    setShowIssues(false)
+    setConfirmSend({ price_total: q.price, vat_amount: q.vat, cost_total: q.cost })
+  }
+
+  const send = async () => {
+    const totals = confirmSend
+    setSending(true); setError(null)
+    try {
+      setOrder(await sendQuickOrder(order.id, totals))
+    } catch (e) {
+      if (e.status === 409 && order.status === 'draft') {
+        setError(t('quickOrder.priceMismatch'))
+        const [o, inp] = await Promise.all([getQuickOrder(order.id), loadEngineInputs()]).catch(() => [null, null])
+        if (o && inp) { setOrder(o); setInputs(inp) }
+      } else if (e.issues) {
+        setShowIssues(true)
+      } else {
+        setError(e.message)
+      }
+    }
+    setSending(false)
+    setConfirmSend(null)
   }
 
   const remove = async () => {
@@ -183,7 +235,7 @@ export default function QuickOrderEditor() {
   if (!order) {
     return <div dir={dir} style={{ padding: 40, fontFamily: "'Inter', sans-serif", color: error ? '#c33' : '#888' }}>{error || t('common.loading')}</div>
   }
-  const client = catalogs.clients.find(c => c.id === order.client)
+  const client = clients.find(c => c.id === order.client)
   const projects = client?.projects || []
   const groupTemplates = (library[pickGroup] || [])
 
@@ -197,6 +249,8 @@ export default function QuickOrderEditor() {
           <button onClick={() => navigate('/quick-order')} style={{ background: 'none', border: 'none', color: '#aaa', cursor: 'pointer', fontSize: 13 }}>{t('quickOrder.title')}</button>
           <span style={{ color: '#fff', fontWeight: 600, fontSize: 14 }}>{order.reference}</span>
           <span style={{ fontSize: 11, color: '#ccc', background: 'rgba(255,255,255,0.1)', padding: '2px 8px', borderRadius: 10 }}>{t(`quickOrder.status_${order.status}`)}</span>
+          {order.work_order_number && <span style={{ fontSize: 11, color: '#aaa' }}>{t('quickOrder.workOrder', { number: order.work_order_number })}</span>}
+          {order.bom_changed && <BomChangedBadge t={t} />}
         </div>
         <div style={{ display: 'flex', gap: 8 }}>
           {!isReadOnly() && <button onClick={duplicate} style={topBtn}>{t('quickOrder.duplicate')}</button>}
@@ -207,12 +261,29 @@ export default function QuickOrderEditor() {
               {saving ? t('common.saving') : dirty ? t('common.save') : t('quickOrder.saved')}
             </button>
           )}
+          {editable && (
+            <button onClick={startSend} disabled={saving || sending || !inputs}
+              style={{ ...topBtn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600 }}>
+              {sending ? t('quickOrder.sending') : t('quickOrder.sendToFactory')}
+            </button>
+          )}
         </div>
       </div>
 
       <div className="app-content" style={{ maxWidth: 1240, margin: '0 auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {error && <div style={{ padding: 10, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13 }}>{error}</div>}
         {!editable && <div style={{ padding: 10, background: '#fff6e0', color: '#8a6200', borderRadius: 8, fontSize: 13 }}>{t('quickOrder.readOnlyNote')}</div>}
+        {editable && showIssues && issues.length > 0 && (
+          <div role="alert" style={{ padding: 12, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13 }}>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>{t('quickOrder.issuesTitle')}</div>
+            <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+              {issues.map((i, n) => {
+                const at = i.line != null ? order.lines.findIndex(l => String(lineKey(l)) === String(i.line)) : -1
+                return <li key={n}>{at >= 0 ? `${t('quickOrder.lineN', { n: at + 1 })}: ` : ''}{t(`quickOrder.issue_${i.code}`)}</li>
+              })}
+            </ul>
+          </div>
+        )}
 
         <fieldset disabled={!editable} style={{ border: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
           <section style={card}>
@@ -220,7 +291,7 @@ export default function QuickOrderEditor() {
             <div className="qo-grid">
               <Field label={t('quickOrder.client')}>
                 <select style={inputStyle} value={order.client} onChange={e => update({ client: Number(e.target.value), project: null })}>
-                  {catalogs.clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
                 </select>
               </Field>
               <Field label={t('quickOrder.project')}>
@@ -285,8 +356,9 @@ export default function QuickOrderEditor() {
             {order.lines.length === 0 && <div style={{ color: '#999', fontSize: 13, padding: '12px 0' }}>{t('quickOrder.noLines')}</div>}
             {order.lines.map(line => (
               <LineRow key={lineKey(line)} line={line} ctx={ctx} orderFront={materialsById[order.front_material]} templates={templates} materialsById={materialsById} boards={boards}
-                accessories={catalogs.accessories} accessoriesById={accessoriesById}
-                priced={priced?.lines?.[lineKey(line)]} showCosts={showCosts} t={t}
+                accessories={accessories} accessoriesById={accessoriesById}
+                priced={linePrices?.[lineKey(line)]} showCosts={showCosts} t={t}
+                flagged={showIssues && issueLines.has(lineKey(line))}
                 onChange={patch => updateLine(lineKey(line), patch)}
                 onRemove={() => update({ lines: order.lines.filter(l => lineKey(l) !== lineKey(line)) })} />
             ))}
@@ -339,7 +411,8 @@ export default function QuickOrderEditor() {
 
         <section style={{ ...card, position: 'sticky', bottom: 12, display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'baseline' }}>
           {priced?.error && <span style={{ color: '#c33', fontSize: 13 }}>{priced.error}</span>}
-          {priced && !priced.error && (
+          {!draft && <LockedTotals order={order} showCosts={showCosts} t={t} />}
+          {priced && !priced.error && priced.price != null && (
             <>
               <Total label={t('quickOrder.total')} value={money(priced.price)} big />
               <Total label={t('quickOrder.vat')} value={money(priced.vat)} />
@@ -350,20 +423,65 @@ export default function QuickOrderEditor() {
           )}
         </section>
       </div>
+
+      {confirmSend && (
+        <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 3000, padding: 16 }}>
+          <div style={{ ...card, maxWidth: 420, width: '100%' }}>
+            <h3 style={{ ...h3, fontSize: 16 }}>{t('quickOrder.sendTitle', { ref: order.reference })}</h3>
+            <div style={{ fontSize: 28, fontWeight: 800, color: DARK, margin: '8px 0' }}>{money(confirmSend.price_total)}</div>
+            <p style={{ fontSize: 13, color: '#555', lineHeight: 1.5 }}>
+              {t('quickOrder.sendBody', { price: money(confirmSend.price_total), vat: money(confirmSend.vat_amount) })}
+            </p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+              <button type="button" style={btn} disabled={sending} onClick={() => setConfirmSend(null)}>{t('quickOrder.cancel')}</button>
+              <button type="button" disabled={sending} onClick={send}
+                style={{ ...btn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600 }}>
+                {sending ? t('quickOrder.sending') : t('quickOrder.sendConfirm')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   )
 }
 
-function Total({ label, value, big }) {
+// A sent order: the locked price, and for cost users the cost it was sent at,
+// the cost now (after factory BOM edits), the difference and the margin left.
+function LockedTotals({ order, showCosts, t }) {
+  const price = Number(order.price_locked ?? order.price_total) || 0
+  const net = price - (Number(order.vat_amount) || 0)
+  const original = Number(order.original_cost) || 0
+  const current = Number(order.current_cost) || 0
+  const margin = net - current
+  const pct = net > 0 ? Math.round((margin / net) * 1000) / 10 : 0
+  const diff = current - original
+  return (
+    <>
+      <Total label={t('quickOrder.lockedPrice')} value={money(price)} big />
+      <Total label={t('quickOrder.vat')} value={money(order.vat_amount)} />
+      {showCosts && order.original_cost != null && (
+        <>
+          <Total label={t('quickOrder.originalCost')} value={money(original)} />
+          <Total label={t('quickOrder.currentCost')} value={money(current)} />
+          <Total label={t('quickOrder.costDifference')} value={`${diff > 0 ? '+' : ''}${money(diff)}`} tone={diff > 0 ? '#c33' : diff < 0 ? '#2a8a4a' : undefined} />
+          <Total label={t('quickOrder.margin')} value={`${money(margin)} · ${t('quickOrder.marginOfPrice', { pct })}`} />
+        </>
+      )}
+    </>
+  )
+}
+
+function Total({ label, value, big, tone }) {
   return (
     <div>
       <div style={{ fontSize: 11, color: '#888', fontWeight: 600 }}>{label}</div>
-      <div style={{ fontSize: big ? 22 : 15, fontWeight: 700, color: DARK }}>{value}</div>
+      <div style={{ fontSize: big ? 22 : 15, fontWeight: 700, color: tone || DARK }}>{value}</div>
     </div>
   )
 }
 
-function LineRow({ line, ctx, orderFront, templates, materialsById, boards, accessories, accessoriesById, priced, showCosts, t, onChange, onRemove }) {
+function LineRow({ line, ctx, orderFront, templates, materialsById, boards, accessories, accessoriesById, priced, showCosts, flagged, t, onChange, onRemove }) {
   const tpl = lineTemplate(line, templates)
   const frontMat = materialsById[line.front_material] || orderFront
   const takesHinge = ctx ? lineTakesHingeSide(line, ctx) : false
@@ -375,7 +493,7 @@ function LineRow({ line, ctx, orderFront, templates, materialsById, boards, acce
     setPickAcc('')
   }
   return (
-    <div style={{ borderTop: '1px solid #eee', padding: '10px 0' }}>
+    <div style={{ borderTop: '1px solid #eee', padding: '10px 0', ...(flagged ? { background: '#fff4f2', boxShadow: 'inset 3px 0 0 #c33' } : {}) }}>
       <div className="qo-line">
         <div style={{ gridArea: 'sw' }}><Swatch mat={frontMat} /></div>
         <div style={{ gridArea: 'name', fontSize: 13, fontWeight: 600, color: DARK }}>
@@ -389,7 +507,7 @@ function LineRow({ line, ctx, orderFront, templates, materialsById, boards, acce
         {takesHinge ? (
           <div style={{ display: 'flex', gridArea: 'hinge' }}>
             {['left', 'right'].map(side => {
-              const on = (line.hinge_side || 'left') === side
+              const on = line.hinge_side === side
               return (
                 <button key={side} type="button" onClick={() => onChange({ hinge_side: side })}
                   style={{ ...btn, flex: 1, padding: '6px 0', borderRadius: side === 'left' ? '6px 0 0 6px' : '0 6px 6px 0', background: on ? DARK : '#fff', color: on ? '#fff' : '#555' }}>
@@ -405,7 +523,7 @@ function LineRow({ line, ctx, orderFront, templates, materialsById, boards, acce
         <div style={{ gridArea: 'front', minWidth: 0 }}><MaterialSelect value={line.front_material} onChange={v => onChange({ front_material: v })} materials={boards} emptyLabel={t('quickOrder.orderFront')} /></div>
         <div style={{ gridArea: 'price', textAlign: 'end', fontSize: 13, fontWeight: 700 }}>
           {priced ? money(priced.price) : '…'}
-          {showCosts && priced && <div style={{ fontSize: 11, color: '#999', fontWeight: 400 }}>{t('quickOrder.costShort')} {money(priced.cost)}</div>}
+          {showCosts && priced && priced.cost != null && <div style={{ fontSize: 11, color: '#999', fontWeight: 400 }}>{t('quickOrder.costShort')} {money(priced.cost)}</div>}
         </div>
         <button type="button" style={{ ...btn, gridArea: 'del', padding: '4px 8px' }} aria-label={t('quickOrder.removeLine')} onClick={onRemove}>×</button>
       </div>

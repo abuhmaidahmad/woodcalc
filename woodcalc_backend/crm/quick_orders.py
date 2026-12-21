@@ -9,7 +9,11 @@ Cost visibility: users without can_see_costs never receive cost_total,
 original_cost, current_cost or any line_cost, and their writes to rates and
 margin_pct are ignored (the order keeps the company default it was created with).
 """
+from decimal import Decimal, InvalidOperation
+
 from django.db import transaction
+from django.db.models import Count
+from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
@@ -23,13 +27,27 @@ from tenants.models import CompanySettings
 from tenants.permissions import FeatureEnabled, HasActiveCompany, can_see_costs
 from tenants.utils import get_membership_for_user
 
+from manufacturing.models import WorkOrder
+
 from .models import Client, Project, QuickOrder, QuickOrderLine, QuickOrderLineAccessory
+from .quick_order_engine import EngineError, engine_inputs, quote
 
 ORDER_COST_FIELDS = ('cost_total', 'original_cost', 'current_cost')
 LINE_COST_FIELDS = ('line_cost',)
 COST_INPUT_FIELDS = ('rates', 'margin_pct')
 MAX_LINES = 300
 MAX_ACCESSORIES_PER_LINE = 20
+# The browser's totals must match the server's to the cent.
+TOTAL_TOLERANCE = Decimal('0.01')
+SENT_TOTALS = ('price_total', 'vat_amount', 'cost_total')
+
+
+def _bom_changed(obj):
+    """Whether the factory has edited the order's cut list since it was sent."""
+    count = getattr(obj, 'bom_edit_count', None)
+    if count is not None:
+        return count > 0
+    return bool(obj.work_order_id) and obj.work_order.bom_edits.exists()
 
 
 def _membership(context):
@@ -96,12 +114,16 @@ class QuickOrderListSerializer(serializers.ModelSerializer):
     client_name = serializers.CharField(source='client.name', read_only=True)
     project_name = serializers.CharField(source='project.name', read_only=True, default='')
     line_count = serializers.SerializerMethodField()
+    bom_changed = serializers.SerializerMethodField()
 
     class Meta:
         model = QuickOrder
         fields = ['id', 'reference', 'status', 'client', 'client_name', 'project', 'project_name',
                   'price_total', 'cost_total', 'vat_amount', 'price_locked', 'original_cost', 'current_cost',
-                  'line_count', 'created_at', 'updated_at', 'sent_at']
+                  'line_count', 'bom_changed', 'created_at', 'updated_at', 'sent_at']
+
+    def get_bom_changed(self, obj):
+        return _bom_changed(obj)
 
     def get_line_count(self, obj):
         return sum(line.qty for line in obj.lines.all())
@@ -118,10 +140,16 @@ class QuickOrderSerializer(serializers.ModelSerializer):
     lines = QuickOrderLineSerializer(many=True, required=False)
     client_name = serializers.CharField(source='client.name', read_only=True)
     project_name = serializers.CharField(source='project.name', read_only=True, default='')
+    bom_changed = serializers.SerializerMethodField()
+    work_order_number = serializers.CharField(source='work_order.order_number', read_only=True, default='')
+
+    def get_bom_changed(self, obj):
+        return _bom_changed(obj)
 
     class Meta:
         model = QuickOrder
         fields = [
+            'bom_changed', 'work_order_number',
             'id', 'reference', 'status', 'client', 'client_name', 'project', 'project_name',
             'carcass_material', 'front_material', 'opening_style', 'drawer_system', 'handle_sku', 'height_standard_id',
             'countertop_material', 'countertop_meters', 'skirting_meters', 'extras',
@@ -212,8 +240,9 @@ class QuickOrderSerializer(serializers.ModelSerializer):
 
 class QuickOrderViewSet(TenantScopedMixin, ModelViewSet):
     permission_classes = [IsAuthenticated, HasActiveCompany, FeatureEnabled('quick_order')]
-    queryset = (QuickOrder.objects.select_related('client', 'project')
-                .prefetch_related('lines__accessories__accessory'))
+    queryset = (QuickOrder.objects.select_related('client', 'project', 'work_order')
+                .prefetch_related('lines__accessories__accessory')
+                .annotate(bom_edit_count=Count('work_order__bom_edits')))
 
     def get_serializer_class(self):
         return QuickOrderListSerializer if self.action == 'list' else QuickOrderSerializer
@@ -253,3 +282,67 @@ class QuickOrderViewSet(TenantScopedMixin, ModelViewSet):
                                 rates=source.rates, margin_pct=source.margin_pct)
         return Response(QuickOrderSerializer(order, context=self.get_serializer_context()).data,
                         status=status.HTTP_201_CREATED)
+
+    @action(detail=False, methods=['get'], url_path='engine-inputs')
+    def engine_inputs(self, request):
+        """What the pricing engine needs about the company. The editor prices
+        from this; the server prices from the same function on send."""
+        return Response(engine_inputs(request.company, request))
+
+    @action(detail=True, methods=['post'])
+    def send(self, request, pk=None):
+        """Send a draft to the factory. The server prices the saved order again
+        with the same engine; the totals the user saw must match it, or nothing
+        is sent. Then the price is locked, the cost recorded, and a work order is
+        created with the order's cut list frozen in it."""
+        try:
+            shown = {k: Decimal(str(request.data[k])) for k in SENT_TOTALS}
+        except (KeyError, InvalidOperation, TypeError):
+            return Response({'detail': 'Send the totals shown in the editor.'}, status=status.HTTP_400_BAD_REQUEST)
+        order = self.get_object()
+        context = self.get_serializer_context()
+        with transaction.atomic():
+            order = QuickOrder.objects.select_for_update().select_related('client').get(pk=order.pk)
+            if order.status != QuickOrder.Status.DRAFT:
+                return Response({'detail': 'This order has already been sent.'}, status=status.HTTP_409_CONFLICT)
+            order_data = QuickOrderSerializer(order).data
+            inputs = engine_inputs(order.tenant)
+            work_order = WorkOrder.objects.create(
+                tenant=order.tenant, product_name=f'Quick Order {order.reference}',
+                customer_name=order.client.name, source='quick_order', notes=order.notes or '')
+            try:
+                result = quote(order_data, inputs, wo_number=work_order.order_number)
+            except EngineError as e:
+                transaction.set_rollback(True)
+                return Response({'detail': str(e)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            if result.get('issues'):
+                transaction.set_rollback(True)
+                return Response({'detail': 'The order is not complete.', 'issues': result['issues']},
+                                status=status.HTTP_400_BAD_REQUEST)
+            server = {'price_total': Decimal(str(result['price'])), 'vat_amount': Decimal(str(result['vat'])),
+                      'cost_total': Decimal(str(result['cost']))}
+            mismatched = sorted(k for k in SENT_TOTALS if abs(server[k] - shown[k]) > TOTAL_TOLERANCE)
+            if mismatched:
+                transaction.set_rollback(True)
+                body = {'detail': 'The price on the server does not match the one shown. Reload the order and check it.',
+                        'fields': mismatched, 'price_total': str(server['price_total'])}
+                return Response(body, status=status.HTTP_409_CONFLICT)
+
+            work_order.quantity = max(1, int(result.get('cabinetCount') or 1))
+            work_order.bom_pieces = result.get('pieces') or []
+            work_order.save(update_fields=['quantity', 'bom_pieces'])
+            line_results = result.get('lines') or {}
+            for line in order.lines.all():
+                r = line_results.get(str(line.id))
+                if r:
+                    line.line_price, line.line_cost = Decimal(str(r['price'])), Decimal(str(r['cost']))
+                    line.save(update_fields=['line_price', 'line_cost'])
+            order.price_total = order.price_locked = server['price_total']
+            order.vat_amount = server['vat_amount']
+            order.cost_total = order.original_cost = order.current_cost = server['cost_total']
+            order.status = QuickOrder.Status.SENT_TO_FACTORY
+            order.sent_by, order.sent_at = request.user, timezone.now()
+            order.work_order = work_order
+            order.save()
+        order = self.get_queryset().get(pk=order.pk)
+        return Response(QuickOrderSerializer(order, context=context).data)

@@ -2,7 +2,8 @@ import React, { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import Logo from '../../components/Logo'
 import { canSeeCosts, isReadOnly } from '../../api/auth'
-import { createQuickOrder, listQuickOrders, loadQuickOrderCatalogs } from '../../api/quickOrders'
+import { createQuickOrder, listQuickOrders, loadClients } from '../../api/quickOrders'
+import BomChangedBadge from './BomChangedBadge'
 import { useTranslation } from '../../i18n/LanguageContext'
 
 const ACCENT = '#C8902A'
@@ -22,8 +23,8 @@ export default function QuickOrderList() {
   const [error, setError] = useState(null)
 
   useEffect(() => {
-    Promise.all([listQuickOrders(), loadQuickOrderCatalogs()])
-      .then(([rows, cats]) => { setOrders(rows); setClients(cats.clients) })
+    Promise.all([listQuickOrders(), loadClients()])
+      .then(([rows, cl]) => { setOrders(rows); setClients(cl) })
       .catch(e => setError(e.message))
       .finally(() => setLoading(false))
   }, [])
@@ -85,11 +86,14 @@ export default function QuickOrderList() {
                 <div style={{ fontWeight: 700, fontSize: 14, color: DARK }}>{o.reference}</div>
                 <div style={{ fontSize: 12, color: '#777' }}>{o.client_name}{o.project_name ? ` · ${o.project_name}` : ''}</div>
               </div>
-              <span style={{ fontSize: 11, fontWeight: 600, color: STATUS_COLORS[o.status] }}>{t(`quickOrder.status_${o.status}`)}</span>
+              <span style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: STATUS_COLORS[o.status] }}>{t(`quickOrder.status_${o.status}`)}</span>
+                {o.bom_changed && <BomChangedBadge t={t} />}
+              </span>
               <span style={{ fontSize: 12, color: '#777' }}>{t('quickOrder.itemCount', { count: o.line_count })}</span>
               <div style={{ textAlign: 'end', minWidth: 110 }}>
                 <div style={{ fontWeight: 700, fontSize: 14 }}>{money(o.price_total)}</div>
-                {showCosts && o.cost_total != null && <div style={{ fontSize: 11, color: '#999' }}>{t('quickOrder.costShort')} {money(o.cost_total)}</div>}
+                {showCosts && (o.current_cost ?? o.cost_total) != null && <div style={{ fontSize: 11, color: '#999' }}>{t('quickOrder.costShort')} {money(o.current_cost ?? o.cost_total)}</div>}
               </div>
               <span style={{ fontSize: 11, color: '#aaa' }}>{new Date(o.updated_at).toLocaleDateString()}</span>
             </button>
