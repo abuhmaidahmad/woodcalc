@@ -119,86 +119,94 @@ def _bbox_gap_xy(b1, b2):
     return max(gx, gy)
 
 
+def _panel_thin_along_x(panel_c):
+    """Analyzer side panels: DXF rotation 90 = board thin along X (run along X)."""
+    return int(panel_c.get('rotation', 0)) in (90, 270)
+
+
+def _z_overlap(a, b):
+    """Overlap in mm of two items' DXF z-ranges (z0 .. z0+H)."""
+    a0, b0 = float(a.get('z0', 0)), float(b.get('z0', 0))
+    a1, b1 = a0 + float(a.get('H', 0)), b0 + float(b.get('H', 0))
+    return min(a1, b1) - max(a0, b0)
+
+
 def _find_adjacent_cabinet(panel_c, cab_data):
-    """Return (c, planner_cab) of the nearest non-panel cabinet within PANEL_SNAP_THRESHOLD_MM."""
+    """
+    Return (c, planner_cab) of the cabinet the side panel closes off: within
+    PANEL_SNAP_THRESHOLD_MM in plan, overlapping in height, and running the
+    same way (the cabinet's width axis is the panel's thin axis). Ties go to
+    the larger height overlap.
+    """
     pb = _dxf_bbox(panel_c)
-    best, best_gap = None, PANEL_SNAP_THRESHOLD_MM
+    thin_x = _panel_thin_along_x(panel_c)
+    best, best_key = None, None
     for c, cab in cab_data:
         if c.get('panel'):
             continue
+        # Planner rotation 0/180 → cabinet width runs along canvas X = DXF X.
+        if (cab.get('rotation', 0) in (0, 180)) != thin_x:
+            continue
+        overlap = _z_overlap(panel_c, c)
+        if overlap <= 0:
+            continue
         gap = _bbox_gap_xy(pb, _dxf_bbox(c))
-        if gap < best_gap:
-            best_gap = gap
-            best = (c, cab)
+        if gap >= PANEL_SNAP_THRESHOLD_MM:
+            continue
+        key = (gap, -overlap)
+        if best_key is None or key < best_key:
+            best, best_key = (c, cab), key
     return best
 
 
 def _snap_panel(panel_c, panel_cab, adj_c, adj_cab, ox, oy, max_y_dxf):
     """
-    Return (x, y, rotation) for a side panel snapped flush to its adjacent cabinet.
+    Return (x, y, rotation) for a side panel snapped flush to the side of its
+    adjacent cabinet.
 
-    Works in physical canvas footprints so rotated runs snap correctly:
-    1. Find which DXF face of the adjacent cabinet the panel touches.
-    2. Compute the adjacent cabinet's ACTUAL physical box in canvas space.
-       For a rotated (90/270°) cabinet the planner renders
-       translate(x,y) rotate(rot, W/2, D/2), so the physical centre is
-       (x+W/2, y+D/2) and the physical half-extents are (D/2, W/2), not (W/2, D/2).
-    3. Snap the panel's touching face to that physical face; keep the other axis.
-    4. Convert the new centre back to planner x/y using the same rule as
-       build_cabinet (x = centre − width/2, y = centre − depth/2).
-    The panel keeps its own rotation (already baked into width/depth by build_cabinet
-    for 90/270° panels; 0/180° panels keep their flipped rotation unchanged).
+    The panel takes the cabinet's rotation (like WoodCalc's own side panels).
+    Its board (panel_cab['width'] = material thickness) is placed against the
+    cabinet's side face along the run; along the depth it keeps the DXF
+    position. Works in physical canvas footprints: the planner renders
+    translate(x,y) rotate(rot, W/2, D/2), so a box's physical centre is
+    (x+W/2, y+D/2) and at 90/270° it spans D in X and W in Y.
     """
     pb = _dxf_bbox(panel_c)
     cb = _dxf_bbox(adj_c)
+    rotation = adj_cab['rotation']
 
-    left_gap  = abs(pb[2] - cb[0])  # panel right DXF X ≈ cabinet left DXF X
-    right_gap = abs(pb[0] - cb[2])  # panel left ≈ cabinet right
-    top_gap   = abs(pb[1] - cb[3])  # panel south DXF ≈ cabinet north DXF → panel above in canvas
-    bot_gap   = abs(pb[3] - cb[1])  # panel north DXF ≈ cabinet south DXF → panel below in canvas
+    pW = panel_cab['width']   # board thickness
+    pD = panel_cab['depth']   # panel depth
+    if rotation in (90, 270):
+        phys_w, phys_d = pD, pW
+    else:
+        phys_w, phys_d = pW, pD
 
-    min_g = min(left_gap, right_gap, top_gap, bot_gap)
+    # Panel DXF centre in canvas space (kept on the non-snapped axis)
+    cx_new = float(panel_c.get('cx', 0)) + ox
+    cy_new = max_y_dxf - float(panel_c.get('cy', 0)) + oy
 
-    pW = panel_cab['width']
-    pD = panel_cab['depth']
-
-    # Panel DXF centre in canvas space (for the non-snapped axis)
-    cx_pan = float(panel_c.get('cx', 0)) + ox
-    cy_pan = max_y_dxf - float(panel_c.get('cy', 0)) + oy
-
-    # Actual physical centre and half-extents of the adjacent cabinet in canvas.
-    # The planner renders translate(x,y) rotate(rot, W/2, D/2), so the physical
-    # centre is (x+W/2, y+D/2) regardless of rotation.  After a 90/270° rotation
-    # the cabinet spans D in X and W in Y, not W in X and D in Y.
     cab_cx = adj_cab['x'] + adj_cab['width'] / 2
     cab_cy = adj_cab['y'] + adj_cab['depth'] / 2
-    rot_adj = adj_cab['rotation']
-    if rot_adj in (90, 270):
-        phys_half_w = adj_cab['depth'] / 2
-        phys_half_d = adj_cab['width'] / 2
+    if adj_cab['rotation'] in (90, 270):
+        half_w, half_d = adj_cab['depth'] / 2, adj_cab['width'] / 2
     else:
-        phys_half_w = adj_cab['width'] / 2
-        phys_half_d = adj_cab['depth'] / 2
+        half_w, half_d = adj_cab['width'] / 2, adj_cab['depth'] / 2
 
-    adj_phys_minX = cab_cx - phys_half_w
-    adj_phys_maxX = cab_cx + phys_half_w
-    adj_phys_minY = cab_cy - phys_half_d
-    adj_phys_maxY = cab_cy + phys_half_d
+    if _panel_thin_along_x(panel_c):
+        # Run along X: panel sits left or right of the cabinet.
+        if abs(pb[2] - cb[0]) <= abs(pb[0] - cb[2]):   # panel right ≈ cabinet left
+            cx_new = cab_cx - half_w - phys_w / 2
+        else:
+            cx_new = cab_cx + half_w + phys_w / 2
+    else:
+        # Run along Y. DXF north (max Y) is canvas top (min y).
+        if abs(pb[1] - cb[3]) <= abs(pb[3] - cb[1]):   # panel south ≈ cabinet north → above
+            cy_new = cab_cy - half_d - phys_d / 2
+        else:
+            cy_new = cab_cy + half_d + phys_d / 2
 
-    if min_g == left_gap:
-        cx_new = adj_phys_minX - pW / 2
-        cy_new = cy_pan
-    elif min_g == right_gap:
-        cx_new = adj_phys_maxX + pW / 2
-        cy_new = cy_pan
-    elif min_g == top_gap:
-        cx_new = cx_pan
-        cy_new = adj_phys_minY - pD / 2
-    else:  # bot_gap — panel canvas-top snaps to adj canvas-bottom
-        cx_new = cx_pan
-        cy_new = adj_phys_maxY + pD / 2
-
-    return _r(cx_new - pW / 2), _r(cy_new - pD / 2), panel_cab['rotation']
+    return _r(cx_new - pW / 2), _r(cy_new - pD / 2), rotation
 
 
 # ── Wall conversion ───────────────────────────────────────────────────────
@@ -339,14 +347,25 @@ def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id, skirting_h
     # Rotation: 0↔180 swap due to Y-flip; 90/270 unchanged
     rotation = _flip_rotation(int(c.get('rotation', 0)))
 
-    # For WTESP side panels with 90/270 rotation the unrotated bounding box
-    # would span the wrong physical footprint, causing false collisions.
-    # Swap W/D and use rotation=0 so the stored box IS the physical footprint.
     is_panel = bool(c.get('panel'))
+    mat = materials or {}
 
-    if is_panel and rotation in (90, 270):
-        W, D = D, W
-        rotation = 0
+    if is_panel:
+        # Side panels are stored like WoodCalc's own acc_sidepanel_*:
+        #   width = board thickness (front material), depth = panel depth,
+        #   rotated with the run like a cabinet.
+        # The analyzer sends W = the panel's long horizontal size and D = the
+        # 2020 thickness (20/25), which is ignored. Provisional rotation from
+        # the panel's orientation (DXF rotation 90 = thin along X, so the run
+        # goes along X → planner 0); _snap_panel replaces it with the adjacent
+        # cabinet's rotation. x/y stay centred on the DXF panel centre: the
+        # planner rotates about the box centre, so this holds for any rotation.
+        span = W
+        W = float(mat.get('frontMaterialThickness') or FRONT_THICKNESS_DEFAULT)
+        D = span
+        rotation = 0 if int(c.get('rotation', 0)) in (90, 270) else 90
+        cab_x = _r(canvas_cx - W / 2)
+        cab_y = _r(canvas_cy - D / 2)
 
     # Elevation:
     #   floor categories  → subtract skirting so stacked boxes float, base units don't
@@ -359,7 +378,7 @@ def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id, skirting_h
     else:
         elevation = z0
 
-    cab = {'id': next_id, 'label': f'{code} {subtype} {round(W)}'}
+    cab = {'id': next_id, 'label': f'{code} {subtype} {round(D if is_panel else W)}'}
     cab.update(_base_cabinet_fields(category, subtype, materials, standard))
     cab.update({
         'width':    _r(W),
@@ -642,6 +661,7 @@ def dxf_summary_to_planner_data(payload, standard=None):
                 app_as_c = {
                     'cx': app.get('cx', 0), 'cy': app.get('cy', 0),
                     'W':  app.get('W',  0), 'D':  app.get('D',  0),
+                    'z0': app.get('z0', 0), 'H': app.get('H', 0),
                     'rotation': 0,
                 }
                 cab_dxf_list.append((app_as_c, cab))
@@ -661,7 +681,7 @@ def dxf_summary_to_planner_data(payload, standard=None):
                 adj_c, adj_cab = adj
                 px, py, prot = _snap_panel(c, cab, adj_c, adj_cab, ox, oy, max_y_dxf)
                 cab['x'], cab['y'], cab['rotation'] = px, py, prot
-                cab['elevation'] = adj_cab['elevation']
+                # Height and elevation stay as the DXF gives them (build_cabinet).
             else:
                 warnings_out.append(
                     f'{c.get("code","?")} side panel: no cabinet within '

@@ -1,6 +1,6 @@
 from django.test import SimpleTestCase
 
-from crm.dxf2020_importer import build_cabinet, _snap_panel
+from crm.dxf2020_importer import build_cabinet, _snap_panel, _find_adjacent_cabinet
 from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS
 
 STANDARD = BUILTIN_HEIGHT_STANDARDS[0]  # h720
@@ -74,113 +74,137 @@ class BuildCabinetLShapeTests(SimpleTestCase):
 
 class SnapPanelFootprintTests(SimpleTestCase):
     """
-    Verify that _snap_panel places each panel so its planner bounding box
-    matches the panel's DXF bbox (after the Y-flip) to within 1 mm.
+    Imported WTESP side panels are stored like WoodCalc's own acc_sidepanel_*:
+    width = the front material's thickness (not the 2020 board, 20/25 mm),
+    depth = the panel's long horizontal size, rotation = the adjacent
+    cabinet's, placed flush against that cabinet's side.
+
+    Payloads are the analyzer's real output for Design_final.dxf: side panels
+    come with W = long horizontal size, D = 2020 thickness, rotation 90 when
+    the board is thin along X.
 
     Convention (ox=0, oy=0, max_y_dxf=5000):
-      canvas_x = dxf_x          (X unchanged)
-      canvas_y = 5000 - dxf_y   (Y flipped)
-
-    Panels are built with build_cabinet first (which swaps W/D for 90/270°
-    panels and sets rotation=0), then snapped via _snap_panel.
+      canvas_x = dxf_x, canvas_y = 5000 - dxf_y
     """
 
     OX, OY, MAX_Y = 0, 0, 5000
 
-    def _build(self, payload):
-        return build_cabinet(payload, self.OX, self.OY, self.MAX_Y, {}, STANDARD, 1)
+    BF90_6 = {
+        'code': 'BF90', 'blockName': 'BF90-6', 'category': 'base', 'subtype': 'Standard',
+        'W': 700, 'H': 740, 'D': 590, 'z0': 130, 'cx': 5678, 'cy': 7135, 'rotation': 180,
+    }
+    BP90_46 = {
+        'code': 'BP90', 'blockName': 'BP90-46', 'category': 'base', 'subtype': 'Drawers',
+        'W': 900, 'H': 740, 'D': 590, 'z0': 130, 'cx': 9373, 'cy': 4150, 'rotation': 90,
+    }
+    WE60_143 = {
+        'code': 'WE60', 'blockName': 'WE60-143', 'category': 'wall', 'subtype': 'Standard',
+        'W': 900, 'H': 1080, 'D': 450, 'z0': 1470, 'cx': 9505, 'cy': 4150, 'rotation': 90,
+    }
+    WM30_149 = {
+        'code': 'WM30', 'blockName': 'WM30-149', 'category': 'wall', 'subtype': 'Standard',
+        'W': 920, 'H': 720, 'D': 300, 'z0': 1830, 'cx': 7680, 'cy': 3117.25, 'rotation': 0,
+    }
 
-    def _snap(self, panel_c, panel_cab, adj_c, adj_cab):
-        return _snap_panel(panel_c, panel_cab, adj_c, adj_cab,
-                           self.OX, self.OY, self.MAX_Y)
+    @staticmethod
+    def _panel(block, W, H, D, z0, cx, cy, rotation):
+        return {
+            'code': 'WTESP', 'blockName': block,
+            'category': 'accessories', 'subtype': 'Side Panel',
+            'panel': True, 'panelKind': 'side_panel',
+            'W': W, 'H': H, 'D': D, 'z0': z0, 'cx': cx, 'cy': cy, 'rotation': rotation,
+        }
 
-    def _assert_footprint(self, panel_cab, px, py, prot, dxf_minx, dxf_miny, dxf_maxx, dxf_maxy):
-        """Check panel x/y/width/depth match the expected DXF bbox (canvas Y-flipped)."""
-        cab = dict(panel_cab)
-        cab['x'], cab['y'], cab['rotation'] = px, py, prot
-        exp_canvas_x     = dxf_minx + self.OX
-        exp_canvas_y     = self.MAX_Y - dxf_maxy + self.OY   # DXF north → canvas top
-        exp_canvas_right = dxf_maxx + self.OX
-        exp_canvas_bot   = self.MAX_Y - dxf_miny + self.OY   # DXF south → canvas bottom
-        self.assertAlmostEqual(cab['x'],              exp_canvas_x,     delta=1)
-        self.assertAlmostEqual(cab['y'],              exp_canvas_y,     delta=1)
-        self.assertAlmostEqual(cab['x'] + cab['width'],  exp_canvas_right, delta=1)
-        self.assertAlmostEqual(cab['y'] + cab['depth'],  exp_canvas_bot,   delta=1)
+    def _build(self, payload, thickness=18):
+        return build_cabinet(payload, self.OX, self.OY, self.MAX_Y,
+                             {'frontMaterialThickness': thickness}, STANDARD, 1,
+                             skirting_h=150)
+
+    def _place(self, panel_c, neighbours, thickness=18):
+        """Build the panel and its neighbours, pick the adjacent one, snap."""
+        built = [(c, self._build(c)) for c in neighbours]
+        cab = self._build(panel_c, thickness)
+        adj = _find_adjacent_cabinet(panel_c, built)
+        self.assertIsNotNone(adj, 'no adjacent cabinet found')
+        adj_c, adj_cab = adj
+        cab['x'], cab['y'], cab['rotation'] = _snap_panel(
+            panel_c, cab, adj_c, adj_cab, self.OX, self.OY, self.MAX_Y)
+        return cab, adj_c, adj_cab
+
+    @staticmethod
+    def _phys(cab):
+        """Physical canvas footprint: planner rotates about the box centre."""
+        cx, cy = cab['x'] + cab['width'] / 2, cab['y'] + cab['depth'] / 2
+        if cab['rotation'] in (90, 270):
+            w, d = cab['depth'], cab['width']
+        else:
+            w, d = cab['width'], cab['depth']
+        return (cx - w / 2, cy - d / 2, cx + w / 2, cy + d / 2)
+
+    def _assert_phys(self, cab, dxf_minx, dxf_miny, dxf_maxx, dxf_maxy):
+        exp = (dxf_minx + self.OX, self.MAX_Y - dxf_maxy + self.OY,
+               dxf_maxx + self.OX, self.MAX_Y - dxf_miny + self.OY)
+        for got, want in zip(self._phys(cab), exp):
+            self.assertAlmostEqual(got, want, delta=1)
 
     def test_wtesp47_south_of_bp90(self):
-        """
-        WTESP-47 (652×740×20, DXF rotation 90) sits flush on the south face of
-        BP90 (rotation 90). Expected DXF bbox: x 9078–9730, y 3680–3700.
-        """
-        # Panel: DXF rotation 90, W=20 (thickness in global-Y), D=652 (span in global-X)
-        panel_c = {
-            'code': 'WTESP', 'blockName': 'WTESP-47',
-            'category': 'accessories', 'subtype': 'Side Panel',
-            'panel': True, 'panelKind': 'side_panel',
-            'W': 20, 'H': 740, 'D': 652, 'z0': 0,
-            'cx': 9404, 'cy': 3690, 'rotation': 90,
-        }
-        # Adjacent cabinet (BP90): DXF rotation 90, south DXF edge at y=3700
-        # _dxf_bbox(adj_c, rot=90) = (cx−D/2, cy−W/2, cx+D/2, cy+W/2)
-        # → south edge = adj_cy − adj_W/2 = 3700  →  adj_cy = 4150
-        adj_c = {
-            'code': 'BP90', 'blockName': 'BP90-1',
-            'category': 'corner', 'subtype': 'L-Shape',
-            'W': 900, 'H': 740, 'D': 900, 'z0': 150,
-            'cx': 9404, 'cy': 4150, 'rotation': 90,
-            'corner': True,
-        }
-        panel_cab = self._build(panel_c)
-        adj_cab   = self._build(adj_c)
-        px, py, prot = self._snap(panel_c, panel_cab, adj_c, adj_cab)
-        self._assert_footprint(panel_cab, px, py, prot, 9078, 3680, 9730, 3700)
+        """WTESP-47 (652 deep, 2020 board 20) closes BP90's south side."""
+        panel_c = self._panel('WTESP-47', 652, 740, 20, 130, 9404, 3690, 0)
+        cab, adj_c, adj_cab = self._place(panel_c, [self.BP90_46])
+        self.assertIs(adj_c, self.BP90_46)
+        self.assertEqual(cab['width'], 18)           # material, not the 2020 20 mm
+        self.assertEqual(cab['depth'], 652)          # DXF depth
+        self.assertEqual(cab['rotation'], adj_cab['rotation'])
+        # Flush against BP90's south face (DXF y 3700), DXF depth x 9078–9730.
+        self._assert_phys(cab, 9078, 3700 - 18, 9730, 3700)
 
-    def test_wtesp70_south_of_bp90_elevated(self):
-        """
-        WTESP-70 (450×1580×20, DXF rotation 90, z=1470) also sits on the south
-        face of BP90. Expected DXF bbox: x 9280–9730, y 3680–3700.
-        """
-        panel_c = {
-            'code': 'WTESP', 'blockName': 'WTESP-70',
-            'category': 'accessories', 'subtype': 'Side Panel',
-            'panel': True, 'panelKind': 'side_panel',
-            'W': 20, 'H': 1580, 'D': 450, 'z0': 1470,
-            'cx': 9505, 'cy': 3690, 'rotation': 90,
-        }
-        adj_c = {
-            'code': 'BP90', 'blockName': 'BP90-1',
-            'category': 'corner', 'subtype': 'L-Shape',
-            'W': 900, 'H': 740, 'D': 900, 'z0': 150,
-            'cx': 9404, 'cy': 4150, 'rotation': 90,
-            'corner': True,
-        }
-        panel_cab = self._build(panel_c)
-        adj_cab   = self._build(adj_c)
-        px, py, prot = self._snap(panel_c, panel_cab, adj_c, adj_cab)
-        self._assert_footprint(panel_cab, px, py, prot, 9280, 3680, 9730, 3700)
+    def test_wtesp5_left_of_bf90_uses_material_thickness(self):
+        """WTESP-5 (590 deep, 2020 board 25) with a 19 mm front material."""
+        panel_c = self._panel('WTESP-5', 590, 740, 25, 130, 5315.5, 7135, 90)
+        cab, adj_c, adj_cab = self._place(panel_c, [self.BF90_6], thickness=19)
+        self.assertEqual(cab['width'], 19)
+        self.assertEqual(cab['depth'], 590)
+        self.assertEqual(cab['rotation'], adj_cab['rotation'])
+        # Flush against BF90-6's left side (DXF x 5328), depth y 6840–7430.
+        self._assert_phys(cab, 5328 - 19, 6840, 5328, 7430)
+        self.assertEqual(cab['height'], 740)
+        self.assertEqual(cab['elevation'], 0)        # floor zone, like the base units
 
-    def test_wtesp79_right_of_wallb_cabinet(self):
+    def test_wtesp79_right_of_wm30(self):
+        """WTESP-79 (750 deep, 2420 high) abuts WM30-149's right side."""
+        panel_c = self._panel('WTESP-79', 750, 2420, 20, 130, 8150, 2892.25, 90)
+        cab, adj_c, adj_cab = self._place(panel_c, [self.WM30_149])
+        self.assertEqual(cab['width'], 18)
+        self.assertEqual(cab['depth'], 750)
+        self.assertEqual(cab['rotation'], adj_cab['rotation'])
+        self._assert_phys(cab, 8140, 2517.25, 8140 + 18, 3267.25)
+        self.assertEqual(cab['height'], 2420)
+
+    def test_wtesp70_picks_wall_unit_and_keeps_dxf_elevation(self):
         """
-        WTESP-79 (750×2420×20, DXF rotation 0) abuts the right edge of a wall-B
-        cabinet. Expected DXF bbox: x 8140–8160, y 2517–3267.
+        WTESP-70 (450 deep, z 1470) touches both BP90 (base) and WE60-143 in
+        plan; only the wall unit overlaps it in height. Elevation stays 1470.
         """
-        # Panel: DXF rotation 0, W=20, D=750 → build gives rotation=180, width=20, depth=750
-        panel_c = {
-            'code': 'WTESP', 'blockName': 'WTESP-79',
-            'category': 'accessories', 'subtype': 'Side Panel',
-            'panel': True, 'panelKind': 'side_panel',
-            'W': 20, 'H': 2420, 'D': 750, 'z0': 0,
-            'cx': 8150, 'cy': 2892, 'rotation': 0,
-        }
-        # Adjacent cabinet: DXF rotation 0, right DXF edge at x=8140
-        # _dxf_bbox(adj_c, rot=0) right = adj_cx + adj_W/2 = 8140 → adj_cx = 7840
-        adj_c = {
-            'code': 'BC60', 'blockName': 'BC60-1',
-            'category': 'base', 'subtype': 'Standard',
-            'W': 600, 'H': 740, 'D': 580, 'z0': 150,
-            'cx': 7840, 'cy': 2892, 'rotation': 0,
-        }
-        panel_cab = self._build(panel_c)
-        adj_cab   = self._build(adj_c)
-        px, py, prot = self._snap(panel_c, panel_cab, adj_c, adj_cab)
-        self._assert_footprint(panel_cab, px, py, prot, 8140, 2517, 8160, 3267)
+        panel_c = self._panel('WTESP-70', 450, 1580, 20, 1470, 9505, 3690, 0)
+        cab, adj_c, adj_cab = self._place(panel_c, [self.BP90_46, self.WE60_143])
+        self.assertIs(adj_c, self.WE60_143)
+        self.assertEqual(cab['width'], 18)
+        self.assertEqual(cab['depth'], 450)
+        self.assertEqual(cab['rotation'], adj_cab['rotation'])
+        self.assertEqual(cab['elevation'], 1470)
+        self.assertEqual(cab['height'], 1580)
+        self._assert_phys(cab, 9280, 3700 - 18, 9730, 3700)
+
+    def test_cabinet_running_the_other_way_is_not_adjacent(self):
+        """A panel thin along Y never snaps to a cabinet whose run is along X."""
+        panel_c = self._panel('WTESP-29', 1580, 1800, 20, 130, 6093, 7420, 0)
+        built = [(self.BF90_6, self._build(self.BF90_6))]
+        self.assertIsNone(_find_adjacent_cabinet(panel_c, built))
+
+    def test_unsnapped_panel_footprint_from_dxf(self):
+        """Without a neighbour the panel keeps its DXF centre, rotated by its orientation."""
+        panel_c = self._panel('WTESP-47', 652, 740, 20, 130, 9404, 3690, 0)
+        cab = self._build(panel_c)
+        self.assertEqual((cab['width'], cab['depth'], cab['rotation']), (18, 652, 90))
+        # Board centred on the DXF board (y 3680–3700 → 3681–3699 at 18 mm).
+        self._assert_phys(cab, 9078, 3681, 9730, 3699)
