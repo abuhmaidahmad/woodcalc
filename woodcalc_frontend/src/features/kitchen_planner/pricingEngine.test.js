@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
-import { computeProposalTotals } from './ProposalTab'
+import { computeProposalTotals } from './pricingEngine'
+import { computeProposalTotals as fromProposalTab } from './ProposalTab'
 
 // Locks the proposal totals for a varied kitchen, so moving the pricing code
 // (ProposalTab.jsx → pricingEngine.js, for Quick Order) is proven to change
@@ -43,6 +44,10 @@ const summary = (r) => ({
 })
 
 describe('proposal pricing engine', () => {
+  it('is the same function ProposalTab exports', () => {
+    expect(fromProposalTab).toBe(computeProposalTotals)
+  })
+
   it('gives the same totals as before the move to pricingEngine.js', () => {
     expect(summary(computeProposalTotals(args))).toMatchSnapshot()
   })
