@@ -6,6 +6,7 @@ import { useCompanyStandards, useProductionPricing, useCompanyBranding } from '.
 import { ASSEMBLY_CATEGORIES, normalizeProductionPricing, cuttingCost, assemblyCost, assemblyCategory, wastePctFor } from './productionPricing'
 import { kitchenEdits, withEditedPanels } from '../unitPanels/pricing'
 import { useTranslation } from '../../i18n/LanguageContext'
+import { getRole } from '../../api/auth'
 import { accessoryCost } from './accessories'
 
 const ACCENT = '#C8902A'
@@ -658,7 +659,10 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
   // proposal -- edited here, saved to the company (not to this room).
   const { pricing: productionRaw, update: updateProductionRaw, saving: productionSaving, error: productionError } = useProductionPricing()
   const production = normalizeProductionPricing(productionRaw)
-  const updateProduction = (patch) => updateProductionRaw({ ...production, ...patch })
+  // Company-wide rates: only the owner or an admin may change them (the server
+  // refuses anyone else), so they are read-only here for other roles.
+  const canEditProduction = ['owner', 'admin'].includes(getRole())
+  const updateProduction = (patch) => { if (canEditProduction) updateProductionRaw({ ...production, ...patch }) }
   const updateBoardRate = (i, patch) => updateProduction({ board_rates: production.board_rates.map((r, j) => j === i ? { ...r, ...patch } : r) })
   const updatePrice = (key, val) => setPrices(p => ({ ...p, [key]: val }))
   const updateExtra = (id, data) => setExtras(p => p.map(e => e.id === id ? data : e))
@@ -738,8 +742,10 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
         {showProduction && <>
           <div style={{ fontSize: 10, color: productionError ? '#E74C3C' : '#999', marginBottom: 4 }}>
             {productionError ? t('proposalTab.settingsSaveFailed', { error: productionError })
-              : productionSaving ? t('proposalTab.savingSettings') : t('proposalTab.productionSettingsNote')}
+              : productionSaving ? t('proposalTab.savingSettings')
+              : canEditProduction ? t('proposalTab.productionSettingsNote') : t('proposalTab.productionSettingsAdminOnly')}
           </div>
+          <fieldset disabled={!canEditProduction} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           <SectionTitle>{t('proposalTab.cuttingBandingPerBoard')}</SectionTitle>
           <div style={{ display: 'flex', gap: 4, fontSize: 10, color: '#aaa', marginBottom: 4 }}>
             <span style={{ flex: 1 }}>{t('proposalTab.boardSizeMm')}</span>
@@ -778,6 +784,7 @@ export default function ProposalTab({ cabinets, countertopMat, materialsMap = {}
           <PriceRow label={t('unitPanels.cncRateHour')} value={production.cnc_rate_hour} onChange={v => updateProduction({ cnc_rate_hour: v })} unit="JD/h" />
           <PriceRow label={t('unitPanels.cncCutFeed')} value={production.cnc_cut_feed_m_min} onChange={v => updateProduction({ cnc_cut_feed_m_min: v })} unit="m/min" />
           <PriceRow label={t('unitPanels.cncGrooveFeed')} value={production.cnc_groove_feed_m_min} onChange={v => updateProduction({ cnc_groove_feed_m_min: v })} unit="m/min" />
+          </fieldset>
         </>}
 
         <button onClick={() => window.open('/catalog', '_blank')}

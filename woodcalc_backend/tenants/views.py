@@ -243,6 +243,9 @@ def _apply_height_standards(settings, patch):
 def company_settings(request):
     settings, _ = CompanySettings.objects.get_or_create(company=request.company)
     if request.method == 'PATCH':
+        # Every key here is a company-wide setting (pricing, materials, heights,
+        # machining ...), so only the owner or an admin may write any of them.
+        _require_settings_admin(request, 'settings')
         patch = dict(request.data)
         if 'delivery_method' in patch:
             error = _apply_delivery_method(request, settings, patch.pop('delivery_method'))

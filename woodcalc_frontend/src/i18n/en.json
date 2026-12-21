@@ -1224,6 +1224,7 @@
   "proposalTab": {
     "productionServices": "Production Services (company-wide)",
     "productionSettingsNote": "Saved for every proposal in your company.",
+    "productionSettingsAdminOnly": "Company-wide rates. Only the owner or an admin can change them.",
     "savingSettings": "Saving…",
     "settingsSaveFailed": "Couldn't save: {{error}}",
     "cuttingBandingPerBoard": "Cutting & edge banding (per board)",

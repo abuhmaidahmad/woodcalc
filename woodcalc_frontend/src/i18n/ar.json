@@ -1224,6 +1224,7 @@
   "proposalTab": {
     "productionServices": "خدمات الإنتاج (على مستوى الشركة)",
     "productionSettingsNote": "تُحفظ لجميع عروض الأسعار في شركتك.",
+    "productionSettingsAdminOnly": "أسعار على مستوى الشركة. يمكن للمالك أو المسؤول فقط تغييرها.",
     "savingSettings": "جارٍ الحفظ…",
     "settingsSaveFailed": "تعذّر الحفظ: {{error}}",
     "cuttingBandingPerBoard": "القص وتلبيس الحواف (لكل لوح)",
