@@ -459,7 +459,7 @@ function allocateProductionServices(pricedCabinets, cutting, productionPricing, 
 // prices: the proposal's own material/hardware price overrides (saved with the
 // room). production: the company's cutting/assembly/overhead settings.
 // sheetUsage: actual sheets from the room's optimized cutting jobs, if any.
-export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 30, extras = [], materialsMap = {}, drawerSystemsCatalog = [], countertopMat, backsplashLm = 0, backsplashHeight = 0, skirting = {}, skirtingHeight = 0, production, sheetUsage = [], discount = null, placedItems = [], t }) {
+export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 30, extras = [], materialsMap = {}, drawerSystemsCatalog = [], countertopMat, backsplashLm = 0, backsplashHeight = 0, skirting = {}, skirtingHeight = 0, production, sheetUsage = [], discount = null, placedItems = [], countertopLm: countertopLmGiven = null, t }) {
   // Older saved proposals may lack newer price keys -- fill them from the defaults.
   const prices = { ...DEFAULT_PRICES, ...(savedPrices || {}) }
   const productionPricing = normalizeProductionPricing(production)
@@ -489,7 +489,9 @@ export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 
   // cabinet and base-height filler (see hasCountertop), priced per running
   // meter at the selected countertop material's catalog rate (see
   // materialPricePerLm) -- not a flat guessed quantity/price.
-  const countertopLm         = cabinets.filter(hasCountertop).reduce((s, c) => s + countertopRunMm(c), 0) / 1000
+  // Quick Order has no layout to measure, so it passes its own meters instead.
+  const countertopLm         = countertopLmGiven != null ? Number(countertopLmGiven) || 0
+    : cabinets.filter(hasCountertop).reduce((s, c) => s + countertopRunMm(c), 0) / 1000
   const countertopPricePerLm = materialPricePerLm(countertopMat?.code, materialsMap, prices.countertop_lm)
   const countertopCost       = parseFloat((countertopLm * countertopPricePerLm).toFixed(2))
 
