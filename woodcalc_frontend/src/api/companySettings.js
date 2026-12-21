@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { authFetch, getToken } from './auth';
 import { BUILTIN_HEIGHT_STANDARDS, DEFAULT_HEIGHT_STANDARD_ID } from '../features/kitchen_planner/heights';
-import { getCompanyBackPanel, setCompanyBackPanel, getCompanyGlass, setCompanyGlass, getCompanyGlassDoor, setCompanyGlassDoor, getCompanyDrawerMaterials, setCompanyDrawerMaterials } from '../features/kitchen_planner/formulaEngine';
+import { getCompanyBackPanel, getCompanyGlass, getCompanyGlassDoor, getCompanyDrawerMaterials } from '../features/kitchen_planner/formulaEngine';
+import { applyEngineFlags } from '../features/kitchen_planner/engineFlags';
 
 const BASE_URL = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app';
 
@@ -93,13 +94,7 @@ function applyStandardFlags(flags) {
   dxfOutlineMode = flags.dxf_outline_mode === 'polyline' ? 'polyline' : 'lines';
   cncCutTool = { diameter: finiteOr(flags.cnc_cut_tool_diameter_mm, DEFAULT_CUT_TOOL_MM), name: flags.cnc_cut_tool_name || '' };
   claddingMinStrip = finiteOr(flags.cladding_min_strip_mm, DEFAULT_CLADDING_MIN_STRIP_MM);
-  setCompanyBackPanel({ thickness: flags.back_panel_thickness_mm, materialCode: flags.back_panel_material_sku, construction: flags.back_construction });
-  setCompanyGlass({ thickness: flags.glass_shelf_thickness_mm, materialCode: flags.glass_shelf_material_sku });
-  setCompanyGlassDoor({ materialCode: flags.glass_door_material_sku });
-  setCompanyDrawerMaterials({
-    boxMaterialCode: flags.drawer_box_material_sku, boxThickness: flags.drawer_box_thickness_mm,
-    bottomMaterialCode: flags.drawer_bottom_material_sku, bottomThickness: flags.drawer_bottom_thickness_mm,
-  });
+  applyEngineFlags(flags);
 }
 
 // One fetch per page load -- every cut list / proposal / optimizer view shares it.

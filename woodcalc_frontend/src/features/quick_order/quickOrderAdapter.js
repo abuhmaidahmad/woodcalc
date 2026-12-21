@@ -13,12 +13,13 @@
 //  - no backsplash;
 //  - the company's back panel / drawer settings are always used (a confirmed
 //    room would use its frozen ones).
-import { buildLibrary } from '../kitchen_planner/CabinetCatalog'
+import { buildLibrary } from '../kitchen_planner/cabinetLibrary'
 import { newPlannerCabinet } from '../kitchen_planner/newCabinet'
 import { projectHeightFields } from '../kitchen_planner/heights'
 import { libraryMaterial, frontThickness } from '../kitchen_planner/libraryMaterial'
 import { calculateCabinet, cabinetConfig, hasSingleDoorWidth, isCarcassCabinet, nonCarcassPieceDims, withRoomBackPanel } from '../kitchen_planner/formulaEngine'
 import { computeProposalTotals } from '../kitchen_planner/pricingEngine'
+import { accessorySpec } from '../kitchen_planner/accessories'
 
 export const OPENING_DOOR_STYLE = { gola: 'Gola', handle: 'Handle', push: 'Push' }
 
@@ -120,7 +121,10 @@ export function lineToPlannerCabinet(line, ctx, copy = 0) {
   if (line.lighting === 'under' || line.lighting === 'both') cab.ledStripUnder = true
   const accessories = (line.accessories || []).map((a, i) => ({
     uid: `qoa-${line.id ?? line.uid}-${i}`, accessoryId: a.accessory, qty: Math.max(1, Number(a.qty) || 1),
-    options: a.options || {}, spec: a.spec || {},
+    // Priced from the accessory's current catalog entry when there is one, so
+    // the browser and the server price the same spec (the saved snapshot is the
+    // fallback for an accessory since removed from the catalog).
+    options: a.options || {}, spec: ctx.accessoriesById?.[a.accessory] ? accessorySpec(ctx.accessoriesById[a.accessory]) : (a.spec || {}),
   }))
   if (accessories.length) cab.accessories = accessories
   return cab

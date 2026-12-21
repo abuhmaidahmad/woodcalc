@@ -531,3 +531,22 @@ export function computeProposalTotals({ cabinets, prices: savedPrices, margin = 
     marginAmount, afterMargin, discountType, discountValue, discountAmount, afterDiscount, vatAmount, grandTotal,
   }
 }
+
+// Board cost of cut pieces ({ sku, length, width, kind, name }, the work order
+// piece shape): area × the material's per-m² rate × (1 + its waste %), with the
+// same catalog rates and fallbacks as the proposal. Used to cost a factory's
+// edits to a Quick Order's frozen BOM (the difference before/after an edit).
+export function pieceMaterialCost(pieces, { materialsMap = {}, prices: savedPrices, production } = {}) {
+  const prices = { ...DEFAULT_PRICES, ...(savedPrices || {}) }
+  const wasteDefault = normalizeProductionPricing(production).waste_pct
+  let total = 0
+  ;(pieces || []).forEach(p => {
+    const m2 = (Number(p.length) || 0) * (Number(p.width) || 0) / 1e6
+    if (!(m2 > 0)) return
+    const bottom = p.kind === 'drawer' && /bottom/i.test(p.name || '')
+    const fallbackKey = p.kind === 'back' || bottom ? 'hdf8_m2' : p.kind === 'drawer' ? 'board12_m2' : null
+    const rate = materialPricePerM2(p.sku, materialsMap, prices, 'particleboard', fallbackKey) || 0
+    total += m2 * rate * (1 + wastePctFor(p.sku, materialsMap, wasteDefault) / 100)
+  })
+  return Math.round(total * 1000) / 1000
+}
