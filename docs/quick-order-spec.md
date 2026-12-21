@@ -15,12 +15,26 @@ Some companies (first: Demadera) do their design outside WoodCalc (2020 Design).
 
 The important rule: **Quick Order must not have its own BOM or pricing logic.** Every row becomes a "virtual cabinet" with the same shape the 3D planner stores, and goes through the same `formulaEngine.js` and the same pricing engine. The same cabinet entered in the planner and in Quick Order must give an identical BOM and price.
 
+## 0. Decisions after Phase 0 (these override the sections below)
+
+Phase 0 findings: `docs/quick-order-phase0.md`.
+
+1. **Door direction:** reuse the planner's `hingeSide` (`left` | `right`) and its rule `hasSingleDoorWidth()`. Default is the planner's (Left). No new field; two-door cabinets have no `hingeSide`, exactly as in the planner.
+2. **Pricing stays cost-plus**, the same engine as the planner proposal: cost → overhead → margin → discount → VAT 16%. There is no separate sale-price list. On send, the order's price is frozen (`price_locked`); factory BOM edits recalculate cost only.
+3. **Hardware rates + margin:** a company default in CompanySettings (`flags.proposal_defaults`, owner/admin only). Each Quick Order copies it when created; users with `can_see_costs` can override it on that order.
+4. **Reuse** the existing `inventory.Accessory` catalog (and its catalog page) and the existing per-meter countertop pricing (`Material.price_unit = 'lm'`). No new Accessory model, no new countertop fields. The existing Accessory endpoints are not gated by the flag (the planner uses them for every company).
+5. The `cabinetConfig` fix for `legDepth` / `blindSide` lands on main by its own PR, separate from the DXF branch.
+6. **Feature flag:** a separate `CompanySettings.features` field (not `flags`), toggled only by `is_staff` users (Django admin and the platform Companies page). The company settings endpoint never writes it.
+7. **Company settings writes:** only owner/admin may write any company setting (bug fix, separate commit).
+8. **Cost visibility:** new permission code `sales.view_costs`; `can_see_costs` = owner/admin always, staff/auditor with the code, field roles never. Returned in the user payload; cost fields are stripped from API responses when false.
+9. **WorkOrder** gets `source` (`''` = planner, `quick_order`) and a frozen BOM (`bom_pieces`). The optimizer, labels and DXF read the frozen BOM only for `source = quick_order`; planner work orders keep rebuilding from the room as today.
+
 ## 2. Feature flag (off by default, on per company)
 
-- If `CompanySettings` does not exist yet, create it in the `tenants` app: one-to-one with `Company`, `features` JSONField (default `{}`), plus typed fields as needed later.
+- `CompanySettings` already exists (tenants app). Add a `features` JSONField (default `{}`) to it — not inside `flags`, which the settings endpoint writes.
 - Flag key: `features.quick_order`, default `false`.
-- Only a WoodCalc superuser (Ahmad) can switch it on or off — via Django admin for now, and a simple toggle on a superuser-only Companies page if one exists.
-- Backend: a `FeatureEnabled("quick_order")` DRF permission on every Quick Order and Accessory endpoint. Flag off → 403.
+- Only WoodCalc platform staff (`is_staff`, like the other platform admin pages) can switch it on or off — via Django admin and a toggle on the platform Company detail page.
+- Backend: a `FeatureEnabled("quick_order")` DRF permission on every Quick Order endpoint. Flag off → 403. (Existing Accessory endpoints stay open: the planner uses them.)
 - Frontend: expose enabled features in the current-user/company payload. Flag off → no nav entry, no routes, no "Quick Order" buttons anywhere.
 - Companies with the flag off must see zero change anywhere in the app.
 
@@ -40,27 +54,22 @@ If pricing is inside a React component, extract it into a shared `pricingEngine.
 
 Put the order models in the `crm` app (it is a sales document). All tenant-scoped with the `tenant` FK and `TenantScopedMixin`, same as the rest of the app. All migrations additive only — no changes to existing tables except new nullable fields.
 
-### Accessory (inventory app)
+### Accessory — reuse `inventory.Accessory`
 
-- `tenant`, `name`, `sku` (`unique_together` with tenant), `category` (e.g. pull-out, corner, lift-up, basket, other)
-- `unit` (`piece` | `meter`)
-- `unit_price`, `unit_cost`
-- `allowed_cabinet_types` (JSON list, empty = any)
-- `image` (optional), `is_active`
-- Admin + a simple catalog page (list / add / edit / deactivate). Demadera's price list will be loaded later.
+The existing model already has tenant, `sku` unique per tenant, category, `compatible_cabinet_types`, size limits, `price` (a cost, per set), image, `is_active`, and an existing catalog page (`AccessoryCatalogTab`). Cabinets already carry accessory snapshots in `cab.accessories`, priced by the proposal engine. Quick Order lines use the same snapshot shape. Demadera's list is loaded later.
 
-### Countertop per meter
+### Countertop per meter — reuse `Material.price_unit = 'lm'`
 
-- Countertop pricing is **per linear meter only** (no cut-out or edge-profile charges for now).
-- Add nullable `price_per_meter` and `cost_per_meter` to `Material`, used when `material_type` is countertop. If the countertop picker already has a per-meter price somewhere, reuse it instead and note it in the PR.
+`price_per_board` with `price_unit = 'lm'` is already a per-meter cost (`materialPricePerLm`). Quick Order multiplies the order's `countertop_meters` by it. No new fields.
 
 ### QuickOrder
 
 - `tenant`, `client` FK, `project` FK (nullable), `reference` (auto, e.g. QO-2026-0001 per tenant)
 - `status`: `draft` | `sent_to_factory` | `in_production` | `completed` | `cancelled`
 - Order defaults: `carcass_material`, `front_material` (FK Material), `opening_style` (`gola` | `handle` | `push`), `drawer_system` (FK DrawerSystem), `handle_sku` (nullable)
-- Order-level extras: `countertop_material` (FK, nullable), `countertop_meters`, `skirting_meters`, `extras` (JSON list of `{description, qty, unit_price, unit_cost}`)
-- Totals: `price_total`, `cost_total`, `margin_pct`, `vat_amount`
+- Order-level extras: `countertop_material` (FK, nullable), `countertop_meters`, `skirting_meters`, `extras` (JSON list of `{label, qty, unitPrice}` — same shape as proposal extras, a cost)
+- Rates: `rates` (JSON, copied from the company default `flags.proposal_defaults.prices` on create), `margin_pct` (copied from the company default), `discount` (JSON, as the proposal)
+- Totals: `price_total`, `cost_total`, `vat_amount`
 - `price_locked` (decimal, set on send), `original_cost` (cost at send time), `current_cost` (after factory edits)
 - `work_order` FK (nullable, set on send), `created_by`, `sent_by`, `sent_at`, `notes`
 
@@ -71,16 +80,21 @@ Put the order models in the `crm` app (it is a sales document). All tenant-scope
 - `catalog_type` / `subtype`: same keys the planner catalog uses (base, wall, tall, drawer base, sink base, blind corner, etc.)
 - `width`, `height`, `depth`, `qty`
 - Overrides (all nullable, null = use order default): `carcass_material`, `front_material`, `opening_style`, `drawer_system`
-- `door_direction` (`left` | `right` | `pair` | null) — which side the door hinges on, see section 7a
+- `hinge_side` (`left` | `right` | null) — the planner's `hingeSide`, see section 7a
 - `lighting`: `none` | `interior` | `under` | `both`
 - `notes`
 - `line_price`, `line_cost` (snapshot, recalculated on save)
 
 ### QuickOrderLineAccessory
 
-- `line` FK, `accessory` FK, `qty`
-- `unit_price`, `unit_cost` (snapshot at the time it was added)
+- `line` FK, `accessory` FK (`inventory.Accessory`), `qty`
+- `spec` (JSON snapshot of the catalog entry, the same snapshot `cab.accessories[i].spec` uses), `options` (JSON, e.g. `hand`)
 - A line can have **more than one** accessory.
+
+### WorkOrder (manufacturing, additive)
+
+- `source`: `''` (planner, default) | `quick_order`
+- `bom_pieces`: JSON list, the frozen piece list (same shape `roomPieces()` returns). Empty for planner work orders.
 
 ### BomEditLog
 
@@ -111,7 +125,7 @@ Live recalculation on every change (debounced). Totals panel stays visible (stic
 ### Who sees what
 
 - All Quick Order users see **price**.
-- **Cost, margin, and cost deltas** only for users with the "can see costs" check (owner/admin, plus whatever Phase 0 recommends). Hide in the UI **and** strip from API responses for other users.
+- **Cost, margin, rates and cost deltas** only for users with `can_see_costs` (owner/admin, or staff/auditor with `sales.view_costs`). Hide in the UI **and** strip from API responses for other users. Only they can override the order's rates/margin.
 
 ## 7. Quick Order screen
 
@@ -129,12 +143,12 @@ Editor layout:
 ### 7a. Door direction (left / right)
 
 - Every door cabinet row has a door direction: **Left** or **Right** (the side the hinges are on, seen from the front).
-- Single-door cabinets: required. Default Right, the user switches to Left with one tap. A row cannot be sent to the factory without a direction.
-- Two-door cabinets (the planner's own door-count rule for the width): set automatically to `pair` (one left, one right); the toggle is hidden.
+- Single-door cabinets (`hasSingleDoorWidth()`): the planner's default (Left); the user switches with one tap.
+- Two-door cabinets: no `hingeSide`, doors open from the middle as in the planner; the toggle is hidden.
 - Tall cabinets with split doors: one direction for the whole cabinet by default, with an option to set the upper and lower doors separately.
 - Drawer-only cabinets, open shelves, side panels and fillers: no direction (toggle hidden, value null).
 - If the line has qty > 1 with mixed directions (e.g. 2 left, 1 right), the user splits it into two rows; the Duplicate button makes this quick.
-- The direction goes into the virtual cabinet (use the planner's existing hinge/door-side field if one exists; if not, add it to the planner cabinet shape as well so both paths stay identical).
+- The direction goes into the virtual cabinet as `hingeSide` (the planner's existing field).
 - It must reach the factory: shown in the BOM door rows, on the part labels for doors and the side panel that takes the hinge holes, and in the machining/DXF output for hinge-cup and mounting-plate holes when that exists.
 - Acceptance check: a 450 single-door base set to Left shows "Left" on the door row, the door label and the hinge-side panel; switching it to Right updates all three; price and cost do not change.
 
@@ -161,7 +175,7 @@ On the work order detail for `source = "quick_order"` orders:
 
 ## 10. Phases
 
-1. **Phase 1** — `CompanySettings` + flag + permission, models + migrations, Accessory catalog page, countertop per-meter fields, pricing engine extraction (if needed)
+1. **Phase 1** — `CompanySettings.features` + flag + `FeatureEnabled` + platform toggle, `sales.view_costs` / `can_see_costs`, company default rates/margin, models + migrations (QuickOrder, lines, line accessories, WorkOrder `source` / `bom_pieces`, BomEditLog), frozen-BOM read path for quick-order work orders, pricing engine extraction
 2. **Phase 2** — Quick Order list + editor, virtual cabinet adapter, live price/cost, role-based cost hiding
 3. **Phase 3** — Send to factory, frozen BOM on `WorkOrder`, factory BOM edit with cost-only recalculation, edit log, sales badge
 4. **Phase 4** — Quote PDF (company logo, lines, accessories, totals; no cost), Arabic version later
