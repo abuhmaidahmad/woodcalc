@@ -7,7 +7,7 @@ import ResetPassword from './pages/auth/ResetPassword';
 import TrialBanner from './components/TrialBanner';
 import FeedbackWidget from './components/FeedbackWidget';
 import LanguageSwitcher from './components/LanguageSwitcher';
-import { isStaff, isFieldRole, canOpenPath, homePath, canManageFieldOps, refreshCurrentUserOnce } from './api/auth';
+import { isStaff, isFieldRole, canOpenPath, homePath, canManageFieldOps, refreshCurrentUserOnce, hasFeature } from './api/auth';
 
 // Every page is loaded on demand so a visitor only downloads the code for the
 // route they open -- most importantly the public /view/:token 3D link, which
@@ -35,6 +35,8 @@ const CadCamImport = lazy(() => import('./pages/CadCamImport'));
 const CustomerList = lazy(() => import('./pages/CustomerList'));
 const RoomDetail = lazy(() => import('./pages/RoomDetail'));
 const ProductionBoard = lazy(() => import('./pages/ProductionBoard'));
+const QuickOrderList = lazy(() => import('./features/quick_order/QuickOrderList'));
+const QuickOrderEditor = lazy(() => import('./features/quick_order/QuickOrderEditor'));
 const CustomerDetail = lazy(() => import('./pages/CustomerDetail'));
 const ProjectDetail = lazy(() => import('./pages/ProjectDetail'));
 const MaterialCatalog = lazy(() => import('./pages/MaterialCatalog'));
@@ -100,6 +102,13 @@ function PrivateRoute({ children }) {
 
 function FieldOpsRoute({ children }) {
   if (localStorage.getItem('access_token') && !canManageFieldOps()) return <Navigate to={homePath()} replace />;
+  return <PrivateRoute>{children}</PrivateRoute>;
+}
+
+// Quick Order screens: only for companies platform staff switched the feature
+// on for (the API refuses everyone else anyway).
+function QuickOrderRoute({ children }) {
+  if (localStorage.getItem('access_token') && !hasFeature('quick_order')) return <Navigate to={homePath()} replace />;
   return <PrivateRoute>{children}</PrivateRoute>;
 }
 
@@ -188,6 +197,12 @@ export default function App() {
         } />
 
         {/* Production */}
+        <Route path="/quick-order" element={
+          <QuickOrderRoute><QuickOrderList /></QuickOrderRoute>
+        } />
+        <Route path="/quick-order/:id" element={
+          <QuickOrderRoute><QuickOrderEditor /></QuickOrderRoute>
+        } />
         <Route path="/production" element={
           <PrivateRoute><ProductionBoard /></PrivateRoute>
         } />
