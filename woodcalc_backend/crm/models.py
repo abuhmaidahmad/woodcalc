@@ -277,3 +277,167 @@ class RoomChangeLog(models.Model):
 
     def __str__(self):
         return f'{self.room_id} {self.action} {self.field_path}'
+
+
+# ─── Quick Order ──────────────────────────────────────────────────────────────
+# A list-based sales order for companies that design outside WoodCalc (see
+# docs/quick-order-spec.md). Each line becomes a "virtual cabinet" in the planner's
+# own shape on the frontend, so BOM and price come from the same formula and
+# pricing engines as the 3D planner; nothing here computes them.
+
+class QuickOrder(models.Model):
+    class Status(models.TextChoices):
+        DRAFT = 'draft', 'Draft'
+        SENT_TO_FACTORY = 'sent_to_factory', 'Sent to factory'
+        IN_PRODUCTION = 'in_production', 'In production'
+        COMPLETED = 'completed', 'Completed'
+        CANCELLED = 'cancelled', 'Cancelled'
+
+    class OpeningStyle(models.TextChoices):
+        GOLA = 'gola', 'Gola'
+        HANDLE = 'handle', 'Handle'
+        PUSH = 'push', 'Push'
+
+    tenant = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='quick_orders')
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, related_name='quick_orders')
+    project = models.ForeignKey(Project, on_delete=models.SET_NULL, null=True, blank=True, related_name='quick_orders')
+    # QO-2026-0001: numbered per company and year (sequence is the number alone).
+    reference = models.CharField(max_length=30, blank=True)
+    year = models.PositiveIntegerField(null=True, blank=True)
+    sequence = models.PositiveIntegerField(null=True, blank=True)
+    status = models.CharField(max_length=20, choices=Status.choices, default=Status.DRAFT)
+
+    # Order defaults; a line's own override wins.
+    carcass_material = models.ForeignKey('inventory.Material', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    front_material = models.ForeignKey('inventory.Material', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    opening_style = models.CharField(max_length=10, choices=OpeningStyle.choices, default=OpeningStyle.HANDLE)
+    drawer_system = models.ForeignKey('inventory.DrawerSystem', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    handle_sku = models.CharField(max_length=60, blank=True)
+    height_standard_id = models.CharField(max_length=40, blank=True, help_text='Company height standard preset id; blank = company default')
+
+    # Order-level extras. Countertop meters are priced by the countertop
+    # material's own per-meter cost (Material.price_unit = 'lm').
+    countertop_material = models.ForeignKey('inventory.Material', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    countertop_meters = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    skirting_meters = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    extras = models.JSONField(default=list, blank=True, help_text='[{label, qty, unitPrice}] — same shape as proposal extras (a cost)')
+
+    # Cost-plus pricing inputs, copied from CompanySettings.flags.proposal_defaults
+    # when the order is created; only users who can see costs may override them.
+    rates = models.JSONField(default=dict, blank=True)
+    margin_pct = models.DecimalField(max_digits=5, decimal_places=2, default=30)
+    discount = models.JSONField(default=dict, blank=True)
+
+    # Totals, recalculated by the shared pricing engine and saved with the order.
+    price_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    cost_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    vat_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    # Set on send to factory: the price never changes after this; factory BOM
+    # edits only move current_cost.
+    price_locked = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    original_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    current_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    work_order = models.ForeignKey('manufacturing.WorkOrder', on_delete=models.SET_NULL, null=True, blank=True, related_name='quick_orders')
+
+    notes = models.TextField(blank=True)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    sent_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    sent_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['-created_at']
+        constraints = [
+            models.UniqueConstraint(fields=['tenant', 'year', 'sequence'], name='unique_quick_order_sequence_per_company_year'),
+        ]
+
+    def save(self, *args, **kwargs):
+        # A new order takes its company's next number for the year. The company
+        # row is locked meanwhile so two orders created at once can't share one.
+        if self.sequence is None and self.tenant_id:
+            from django.db import transaction
+            from django.utils import timezone
+            with transaction.atomic():
+                Company.objects.select_for_update().filter(pk=self.tenant_id).first()
+                self.year = self.year or timezone.now().year
+                last = (QuickOrder.objects.filter(tenant_id=self.tenant_id, year=self.year)
+                        .aggregate(m=models.Max('sequence'))['m'] or 0)
+                self.sequence = last + 1
+                if not self.reference:
+                    self.reference = f'QO-{self.year}-{self.sequence:04d}'
+                super().save(*args, **kwargs)
+            return
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return self.reference or f'QuickOrder {self.pk}'
+
+
+class QuickOrderLine(models.Model):
+    class ItemType(models.TextChoices):
+        CABINET = 'cabinet', 'Cabinet'
+        SIDE_PANEL = 'side_panel', 'Side panel'
+        FILLER = 'filler', 'Filler'
+        CUSTOM = 'custom', 'Custom'
+
+    class Lighting(models.TextChoices):
+        NONE = 'none', 'None'
+        INTERIOR = 'interior', 'Interior'
+        UNDER = 'under', 'Under cabinet'
+        BOTH = 'both', 'Both'
+
+    class HingeSide(models.TextChoices):
+        LEFT = 'left', 'Left'
+        RIGHT = 'right', 'Right'
+
+    order = models.ForeignKey(QuickOrder, on_delete=models.CASCADE, related_name='lines')
+    line_no = models.PositiveIntegerField(default=0)
+    item_type = models.CharField(max_length=20, choices=ItemType.choices, default=ItemType.CABINET)
+    # The planner catalog's own keys: category (base / wall / tall / corner ...)
+    # and subtype ('Drawers', 'Sink', 'Blind', 'L-Shape', 'Side Panel' ...).
+    category = models.CharField(max_length=30, blank=True)
+    subtype = models.CharField(max_length=40, blank=True)
+    width = models.PositiveIntegerField(default=0)
+    height = models.PositiveIntegerField(null=True, blank=True, help_text='mm; blank = company height standard')
+    depth = models.PositiveIntegerField(null=True, blank=True, help_text='mm; blank = catalog default')
+    qty = models.PositiveIntegerField(default=1)
+    # Planner-shape fields a line may need beyond the basics (doorCount,
+    # zonePreset, legDepth, blindSide ...), passed through to the virtual cabinet.
+    options = models.JSONField(default=dict, blank=True)
+
+    # Overrides; null = use the order default.
+    carcass_material = models.ForeignKey('inventory.Material', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    front_material = models.ForeignKey('inventory.Material', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+    opening_style = models.CharField(max_length=10, choices=QuickOrder.OpeningStyle.choices, blank=True)
+    drawer_system = models.ForeignKey('inventory.DrawerSystem', on_delete=models.PROTECT, null=True, blank=True, related_name='+')
+
+    # The planner's hingeSide; only single-door-width cabinets have one.
+    hinge_side = models.CharField(max_length=5, choices=HingeSide.choices, blank=True)
+    lighting = models.CharField(max_length=10, choices=Lighting.choices, default=Lighting.NONE)
+    notes = models.TextField(blank=True)
+
+    # Snapshots from the shared pricing engine, refreshed on save.
+    line_price = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    line_cost = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ['line_no', 'id']
+
+    def __str__(self):
+        return f'{self.order} #{self.line_no} {self.subtype or self.category} {self.width}'
+
+
+class QuickOrderLineAccessory(models.Model):
+    """One accessory on a line (a line may have several). `spec` is the same
+    catalog snapshot the planner keeps in cab.accessories[i].spec, so a sent
+    order keeps pricing and building the same after the catalog changes."""
+    line = models.ForeignKey(QuickOrderLine, on_delete=models.CASCADE, related_name='accessories')
+    accessory = models.ForeignKey('inventory.Accessory', on_delete=models.PROTECT, related_name='+')
+    qty = models.PositiveIntegerField(default=1)
+    spec = models.JSONField(default=dict, blank=True)
+    options = models.JSONField(default=dict, blank=True)
+
+    def __str__(self):
+        return f'{self.line} + {self.accessory_id} × {self.qty}'

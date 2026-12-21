@@ -1,7 +1,8 @@
 from rest_framework import serializers
 from rest_framework_simplejwt.serializers import TokenObtainPairSerializer
 from django.contrib.auth import get_user_model
-from tenants.permissions import can_manage_field_ops
+from tenants.models import enabled_features
+from tenants.permissions import can_manage_field_ops, can_see_costs
 from .models import ArchitectProfile, ManufacturerProfile, SupplierProfile, EmailAccount
 
 User = get_user_model()
@@ -149,6 +150,8 @@ class UserMeSerializer(serializers.ModelSerializer):
             'role': membership.role,
             'permissions': membership.permissions,
             'can_manage_field_ops': can_manage_field_ops(obj, company),
+            'can_see_costs': can_see_costs(membership),
+            'features': enabled_features(company),
         }
 
 

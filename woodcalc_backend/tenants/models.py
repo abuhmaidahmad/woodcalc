@@ -112,6 +112,11 @@ class CompanySettings(models.Model):
 
     company = models.OneToOneField(Company, on_delete=models.CASCADE, related_name="settings")
     flags = models.JSONField(default=dict, blank=True)
+    # Paid/optional modules switched on per company by WoodCalc platform staff
+    # only (Django admin, platform Companies page), e.g. {"quick_order": true}.
+    # Kept apart from `flags`, which company owners/admins write through the
+    # settings endpoint.
+    features = models.JSONField(default=dict, blank=True)
     delivery_method = models.CharField(
         max_length=20, choices=DeliveryMethod.choices, default=DeliveryMethod.THIRD_PARTY_LINK
     )
@@ -119,6 +124,26 @@ class CompanySettings(models.Model):
 
     def __str__(self):
         return f"Settings for {self.company}"
+
+
+KNOWN_FEATURES = ("quick_order",)
+
+
+def feature_enabled(company, key):
+    """True when platform staff switched `key` on for this company. Missing
+    settings or a missing key mean off."""
+    if company is None:
+        return False
+    settings = CompanySettings.objects.filter(company=company).only("features").first()
+    return bool(settings and (settings.features or {}).get(key) is True)
+
+
+def enabled_features(company):
+    if company is None:
+        return []
+    settings = CompanySettings.objects.filter(company=company).only("features").first()
+    features = (settings.features if settings else None) or {}
+    return [k for k in KNOWN_FEATURES if features.get(k) is True]
 
 
 class SlidingDoorSettings(models.Model):

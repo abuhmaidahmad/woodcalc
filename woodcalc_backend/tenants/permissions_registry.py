@@ -10,6 +10,7 @@ PERMISSIONS = [
     {"code": "hr.manage_settings", "label": "Edit payroll settings, allowance & piece rates"},
     {"code": "hr.manage_advances", "label": "Approve salary advances & loans"},
     {"code": "field_ops.manage", "label": "Manage installations & field crews"},
+    {"code": "sales.view_costs", "label": "See costs, margins and rates on sales orders"},
 ]
 
 PERMISSION_CODES = {p["code"] for p in PERMISSIONS}

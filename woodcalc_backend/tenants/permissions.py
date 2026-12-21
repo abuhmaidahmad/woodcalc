@@ -1,6 +1,6 @@
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import BasePermission, SAFE_METHODS
-from .models import FIELD_ROLES, CompanyMembership
+from .models import FIELD_ROLES, CompanyMembership, feature_enabled
 from .utils import get_company_for_user, get_membership_for_user
 
 # Prefix the frontend's authFetch keys on to tell "read-only account" apart from
@@ -132,3 +132,35 @@ def RequirePermission(code):
             return user_has_permission(request, code)
 
     return _RequirePermission
+
+
+VIEW_COSTS = "sales.view_costs"
+
+
+def can_see_costs(membership):
+    """Costs, margins and rates on sales orders: owner/admin always, staff and
+    auditors only when granted sales.view_costs, field roles never."""
+    if membership is None:
+        return False
+    Role = CompanyMembership.Role
+    if membership.role in (Role.OWNER, Role.ADMIN):
+        return True
+    if membership.role in FIELD_ROLES:
+        return False
+    return VIEW_COSTS in (membership.permissions or [])
+
+
+def FeatureEnabled(key):
+    """Permission class factory: 403 unless platform staff switched `key` on for
+    the user's company. Put it after HasActiveCompany, which sets request.company:
+    permission_classes = [IsAuthenticated, HasActiveCompany, FeatureEnabled('quick_order')]."""
+
+    class _FeatureEnabled(BasePermission):
+        message = "This feature is not enabled for your company."
+
+        def has_permission(self, request, view):
+            company = getattr(request, "company", None) or get_company_for_user(request.user)
+            return feature_enabled(company, key)
+
+    _FeatureEnabled.__name__ = f"FeatureEnabled_{key}"
+    return _FeatureEnabled

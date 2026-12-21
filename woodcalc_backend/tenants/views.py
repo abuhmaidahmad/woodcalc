@@ -19,6 +19,7 @@ from .models import FIELD_WORKER_ROLES, CompanyMembership, CompanySettings, Slid
 from .permissions import (HasActiveCompany, HasActiveCompanyForFieldManager, can_manage_field_ops,
                           user_has_permission)
 from .utils import get_membership_for_user
+from .permissions import can_see_costs
 from .permissions_registry import PERMISSIONS
 from .serializers import ASSIGNABLE_ROLES, MembershipSerializer, MembershipCreateSerializer, SlidingDoorSettingsSerializer
 
@@ -182,7 +183,35 @@ def _clean_tool_name(value):
     return value.strip()
 
 
+PROPOSAL_DEFAULT_MAX_RATES = 80
+
+
+def _clean_proposal_defaults(value):
+    """Company default hardware/service rates and margin, copied into each new
+    Quick Order: {"prices": {"hinge_pc": 1.2, ...}, "margin": 30}. Rate keys are the
+    proposal's own price keys (snake_case); every value a non-negative number."""
+    if not isinstance(value, dict):
+        raise ValueError('Must be an object.')
+    clean = {}
+    if 'prices' in value:
+        prices = value['prices']
+        if not isinstance(prices, dict) or len(prices) > PROPOSAL_DEFAULT_MAX_RATES:
+            raise ValueError(f'prices must be an object of up to {PROPOSAL_DEFAULT_MAX_RATES} rates.')
+        clean['prices'] = {}
+        for key, rate in prices.items():
+            if not isinstance(key, str) or not key.replace('_', '').isalnum() or not key.islower() or len(key) > 40:
+                raise ValueError(f'Unknown rate key: {key!r}.')
+            clean['prices'][key] = _non_negative(rate, f'prices.{key}')
+    if 'margin' in value:
+        margin = _non_negative(value['margin'], 'margin')
+        if margin > 100:
+            raise ValueError('margin must be 100 or less.')
+        clean['margin'] = margin
+    return clean
+
+
 SETTING_CLEANERS = {
+    'proposal_defaults': _clean_proposal_defaults,
     'cnc_cut_tool_diameter_mm': lambda v: _clean_mm(v, *CNC_CUT_TOOL_RANGE_MM),
     'cnc_cut_tool_name': _clean_tool_name,
     'cladding_min_strip_mm': lambda v: _clean_mm(v, 0, CLADDING_MIN_STRIP_MAX_MM),
@@ -204,6 +233,13 @@ def _settings_payload(company, settings, request=None):
     payload['cnc_cut_tool_diameter_mm'] = settings.flags.get('cnc_cut_tool_diameter_mm', CNC_CUT_TOOL_DEFAULT_MM)
     payload['cnc_cut_tool_name'] = settings.flags.get('cnc_cut_tool_name', '')
     payload['cladding_min_strip_mm'] = settings.flags.get('cladding_min_strip_mm', CLADDING_MIN_STRIP_DEFAULT_MM)
+    payload.pop('features', None)  # lives on CompanySettings.features, never in flags
+    if request is not None:
+        membership = getattr(request, 'membership', None) or get_membership_for_user(request.user)
+        if can_see_costs(membership):
+            payload['proposal_defaults'] = settings.flags.get('proposal_defaults') or {}
+        else:
+            payload.pop('proposal_defaults', None)
     return payload
 
 
@@ -247,6 +283,8 @@ def company_settings(request):
         # machining ...), so only the owner or an admin may write any of them.
         _require_settings_admin(request, 'settings')
         patch = dict(request.data)
+        # Feature switches belong to platform staff (CompanySettings.features).
+        patch.pop('features', None)
         if 'delivery_method' in patch:
             error = _apply_delivery_method(request, settings, patch.pop('delivery_method'))
             if error is not None:

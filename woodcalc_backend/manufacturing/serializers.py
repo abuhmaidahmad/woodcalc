@@ -32,7 +32,9 @@ class WorkOrderSerializer(serializers.ModelSerializer):
         fields = '__all__'
         extra_kwargs = {'tenant': {'read_only': True}}
         # The number is given by the server: WO<next> for the company.
-        read_only_fields = ['revision_changed_after_start', 'status_reason', 'order_number', 'sequence', 'legacy_number']
+        read_only_fields = ['revision_changed_after_start', 'status_reason', 'order_number', 'sequence', 'legacy_number',
+                            # Set by the server when a Quick Order is sent; never by a client.
+                            'source', 'bom_pieces']
 
 
 class StationLogSerializer(serializers.ModelSerializer):
