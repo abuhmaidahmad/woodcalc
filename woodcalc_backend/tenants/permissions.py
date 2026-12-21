@@ -135,6 +135,7 @@ def RequirePermission(code):
 
 
 VIEW_COSTS = "sales.view_costs"
+EDIT_BOM = "production.edit_bom"
 
 
 def can_see_costs(membership):
@@ -164,3 +165,16 @@ def FeatureEnabled(key):
 
     _FeatureEnabled.__name__ = f"FeatureEnabled_{key}"
     return _FeatureEnabled
+
+
+def can_edit_bom(membership):
+    """Who may change a Quick Order work order's frozen cut list in the factory:
+    owner and admin always; staff with production.edit_bom; never field roles
+    or auditors."""
+    if membership is None:
+        return False
+    if membership.role in (membership.Role.OWNER, membership.Role.ADMIN):
+        return True
+    if membership.role in FIELD_ROLES or membership.role == membership.Role.AUDITOR:
+        return False
+    return EDIT_BOM in (membership.permissions or [])

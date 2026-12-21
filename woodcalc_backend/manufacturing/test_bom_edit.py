@@ -1,0 +1,159 @@
+"""Quick Order phase 3: factory edits to a sent order's frozen cut list."""
+from decimal import Decimal
+
+from django.test import TestCase
+
+from crm.models import QuickOrder
+from crm.qo_test_fixtures import URL, QuickOrderWorld, make_member
+from manufacturing.models import BomEditLog, WorkOrder
+from tenants.models import CompanyMembership
+
+WO_URL = '/api/manufacturing/work-orders/'
+
+
+class BomEditTests(TestCase):
+    def setUp(self):
+        self.w = QuickOrderWorld()
+        order = self.w.create_order()
+        totals, _ = self.w.browser_totals(order['id'])
+        res = self.w.api(self.w.owner).post(f"{URL}{order['id']}/send/", totals, format='json')
+        assert res.status_code == 200, res.content
+        self.order = QuickOrder.objects.get(pk=order['id'])
+        self.wo = self.order.work_order
+        self.price = self.order.price_locked
+
+    def edit(self, data, user=None):
+        return self.w.api(user or self.w.factory).post(f'{WO_URL}{self.wo.id}/bom-edit/', data, format='json')
+
+    def piece(self, name_part, sku=None):
+        return next(p for p in WorkOrder.objects.get(pk=self.wo.pk).bom_pieces
+                    if name_part in p['name'] and (sku is None or p['sku'] == sku))
+
+    def refresh(self):
+        self.order.refresh_from_db()
+        self.wo.refresh_from_db()
+
+    def test_resize_moves_cost_not_price(self):
+        door = self.piece('Door')
+        res = self.edit({'action': 'change', 'ids': [door['id']], 'changes': {'length': door['length'] + 200}})
+        self.assertEqual(res.status_code, 200, res.content)
+        self.refresh()
+        edited = next(p for p in self.wo.bom_pieces if p['id'] == door['id'])
+        self.assertEqual(edited['length'], door['length'] + 200)
+        self.assertTrue(edited['edited'])
+        self.assertIsNone(edited['part'], 'old machining dropped so the DXF is the new outline')
+        log = BomEditLog.objects.get(work_order=self.wo)
+        self.assertEqual((log.action, log.user), ('change', self.w.factory))
+        self.assertEqual(log.before[0]['length'], door['length'])
+        self.assertGreater(log.cost_delta, 0)
+        self.assertEqual(self.order.current_cost, self.order.original_cost + log.cost_delta)
+        self.assertEqual(self.order.price_locked, self.price)
+        self.assertEqual(self.order.price_total, self.price)
+
+    def test_material_change_uses_the_new_rate(self):
+        door = self.piece('Door', 'OAK')
+        res = self.edit({'action': 'change', 'ids': [door['id']], 'changes': {'sku': 'GRY'}})
+        self.assertEqual(res.status_code, 200, res.content)
+        self.refresh()
+        edited = next(p for p in self.wo.bom_pieces if p['id'] == door['id'])
+        self.assertEqual((edited['sku'], edited['materialName']), ('GRY', 'Grey'))
+        self.assertIsNotNone(edited['part'], 'same size keeps its machining')
+        self.assertLess(BomEditLog.objects.get().cost_delta, 0, 'Grey is cheaper per m² than Oak')
+
+    def test_qty_up_and_down_add_up(self):
+        shelf = self.piece('Shelf')
+        n = len(self.wo.bom_pieces)
+        self.assertEqual(self.edit({'action': 'add', 'copy_of': shelf['id'], 'count': 3}).status_code, 200)
+        self.refresh()
+        self.assertEqual(len(self.wo.bom_pieces), n + 3)
+        added = [p['id'] for p in self.wo.bom_pieces if p['id'].startswith(f'{self.wo.order_number}-R0-ADD-')]
+        self.assertEqual(len(added), 3)
+        self.assertEqual(self.edit({'action': 'remove', 'ids': added}).status_code, 200)
+        self.refresh()
+        self.assertEqual(len(self.wo.bom_pieces), n)
+        up, down = BomEditLog.objects.order_by('timestamp', 'id')
+        self.assertEqual(up.cost_delta, -down.cost_delta)
+        self.assertEqual(self.order.current_cost, self.order.original_cost)
+
+    def test_new_piece(self):
+        res = self.edit({'action': 'add', 'piece': {'name': 'Extra shelf', 'length': 564, 'width': 500, 'sku': 'WHT'}})
+        self.assertEqual(res.status_code, 200, res.content)
+        self.refresh()
+        new = self.wo.bom_pieces[-1]
+        self.assertEqual((new['name'], new['length'], new['thickness'], new['sku']), ('Extra shelf', 564, 18, 'WHT'))
+        self.assertGreater(self.order.current_cost, self.order.original_cost)
+
+    def test_bad_edits_change_nothing(self):
+        door = self.piece('Door')
+        for data in (
+            {'action': 'change', 'ids': [door['id']], 'changes': {'length': 0}},
+            {'action': 'change', 'ids': [door['id']], 'changes': {'sku': 'NOPE'}},
+            {'action': 'change', 'ids': ['not-a-piece'], 'changes': {'length': 100}},
+            {'action': 'change', 'ids': [door['id']], 'changes': {}},
+            {'action': 'add', 'copy_of': door['id'], 'count': 0},
+            {'action': 'add', 'piece': {'name': '', 'length': 10, 'width': 10}},
+            {'action': 'explode'},
+        ):
+            self.assertEqual(self.edit(data).status_code, 400, data)
+        self.refresh()
+        self.assertFalse(BomEditLog.objects.exists())
+        self.assertEqual(self.order.current_cost, self.order.original_cost)
+
+    def test_material_from_another_company_is_refused(self):
+        other = QuickOrderWorld('other')
+        other.carcass.sku = 'OTHER-ONLY'
+        other.carcass.save()
+        res = self.edit({'action': 'change', 'ids': [self.piece('Door')['id']], 'changes': {'sku': 'OTHER-ONLY'}})
+        self.assertEqual(res.status_code, 400)
+
+    def test_who_can_edit(self):
+        door = self.piece('Door')
+        data = {'action': 'change', 'ids': [door['id']], 'changes': {'length': 500}}
+        self.assertEqual(self.edit(data, user=self.w.sales).status_code, 403)
+        auditor = make_member(self.w.company, 'aud@demadera.test', CompanyMembership.Role.AUDITOR)
+        self.assertEqual(self.edit(data, user=auditor).status_code, 403)
+        admin = make_member(self.w.company, 'admin@demadera.test', CompanyMembership.Role.ADMIN)
+        self.assertEqual(self.edit(data, user=admin).status_code, 200)
+        other = QuickOrderWorld('other')
+        self.assertEqual(self.edit(data, user=other.owner).status_code, 404)
+
+    def test_planner_work_orders_and_closed_ones_are_not_editable(self):
+        planner = WorkOrder.objects.create(tenant=self.w.company, product_name='Kitchen')
+        res = self.w.api(self.w.owner).post(f'{WO_URL}{planner.id}/bom-edit/', {'action': 'remove', 'ids': ['x']}, format='json')
+        self.assertEqual(res.status_code, 400)
+        WorkOrder.objects.filter(pk=self.wo.pk).update(status='COMPLETED')
+        self.assertEqual(self.edit({'action': 'remove', 'ids': [self.piece('Door')['id']]}).status_code, 400)
+
+    def test_sales_sees_bom_changed_badge_but_no_costs(self):
+        self.assertFalse(self.w.api(self.w.sales).get(f'{URL}{self.order.id}/').json()['bom_changed'])
+        self.edit({'action': 'remove', 'ids': [self.piece('Shelf')['id']]})
+        detail = self.w.api(self.w.sales).get(f'{URL}{self.order.id}/').json()
+        self.assertTrue(detail['bom_changed'])
+        self.assertNotIn('current_cost', detail)
+        rows = self.w.api(self.w.sales).get(URL).json()
+        rows = rows['results'] if isinstance(rows, dict) else rows
+        self.assertTrue(rows[0]['bom_changed'])
+        self.assertNotIn('current_cost', rows[0])
+
+    def test_work_order_cost_summary_only_for_cost_users(self):
+        self.edit({'action': 'remove', 'ids': [self.piece('Shelf')['id']]})
+        self.refresh()
+        owner = self.w.api(self.w.owner).get(f'{WO_URL}{self.wo.id}/').json()['quick_order']
+        self.assertEqual(owner['reference'], self.order.reference)
+        self.assertEqual(owner['bom_edits'], 1)
+        self.assertEqual(Decimal(owner['original_cost']), self.order.original_cost)
+        self.assertEqual(Decimal(owner['current_cost']), self.order.current_cost)
+        self.assertEqual(Decimal(owner['net_price']), self.order.price_locked - self.order.vat_amount)
+        factory = self.w.api(self.w.factory).get(f'{WO_URL}{self.wo.id}/').json()['quick_order']
+        self.assertEqual(set(factory), {'id', 'reference', 'bom_edits'})
+        history = self.w.api(self.w.factory).get(f'{WO_URL}{self.wo.id}/bom-edits/').json()
+        self.assertEqual(len(history), 1)
+        self.assertNotIn('cost_delta', history[0])
+        self.assertIn('cost_delta', self.w.api(self.w.owner).get(f'{WO_URL}{self.wo.id}/bom-edits/').json()[0])
+
+    def test_generic_work_order_update_cannot_touch_the_bom(self):
+        before = WorkOrder.objects.get(pk=self.wo.pk).bom_pieces
+        res = self.w.api(self.w.owner).patch(f'{WO_URL}{self.wo.id}/', {'bom_pieces': [], 'source': ''}, format='json')
+        self.assertIn(res.status_code, (200, 400))
+        wo = WorkOrder.objects.get(pk=self.wo.pk)
+        self.assertEqual((wo.bom_pieces, wo.source), (before, 'quick_order'))

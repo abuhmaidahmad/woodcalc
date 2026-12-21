@@ -2,7 +2,11 @@ from django.db.models import Count, Q
 from rest_framework.viewsets import ModelViewSet
 from rest_framework.permissions import IsAuthenticated
 from tenants.mixins import TenantScopedMixin
-from tenants.permissions import HasActiveCompany
+from tenants.permissions import HasActiveCompany, can_edit_bom
+from rest_framework import status
+from rest_framework.exceptions import PermissionDenied
+from crm.quick_order_engine import EngineError
+from .bom_edit import edit_bom
 from crm.locking import RoomNotLocked, ensure_room_unlocked, room_for_ref
 from crm.models import Room
 from crm.revisions import revision_chain
@@ -51,6 +55,33 @@ class WorkOrderViewSet(TenantScopedMixin, ModelViewSet):
                 return qs.none()
             qs = qs.filter(room_id_ref__in=[r.id for r in revision_chain(chain_room)])
         return qs
+
+    @action(detail=True, methods=['post'], url_path='bom-edit')
+    def bom_edit(self, request, pk=None):
+        """Factory change to a Quick Order work order's cut list (manufacturing/
+        bom_edit.py). Moves the order's current cost, never its price."""
+        work_order = self.get_object()
+        if not can_edit_bom(getattr(request, 'membership', None)):
+            raise PermissionDenied('You cannot change cut lists.')
+        try:
+            work_order, _, _ = edit_bom(work_order.pk, request.data, request.user)
+        except EngineError as e:
+            return Response({'detail': str(e)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        return Response(self.get_serializer(work_order).data)
+
+    @action(detail=True, methods=['get'], url_path='bom-edits')
+    def bom_edits(self, request, pk=None):
+        """The edit history of a Quick Order work order's cut list; cost changes
+        only for users who can see costs."""
+        from tenants.permissions import can_see_costs
+        work_order = self.get_object()
+        show_cost = can_see_costs(getattr(request, 'membership', None))
+        rows = [{'id': log.id, 'action': log.action, 'timestamp': log.timestamp,
+                 'user': (log.user.get_full_name() or log.user.email) if log.user else '',
+                 'before': log.before, 'after': log.after,
+                 **({'cost_delta': str(log.cost_delta)} if show_cost else {})}
+                for log in work_order.bom_edits.select_related('user')]
+        return Response(rows)
 
     def perform_create(self, serializer):
         room = room_for_ref(serializer.validated_data.get('room_id_ref'), self.request.company)

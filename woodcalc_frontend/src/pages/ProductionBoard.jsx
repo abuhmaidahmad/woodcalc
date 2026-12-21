@@ -8,6 +8,7 @@ import { loadDrawerSystems } from '../api/drawerSystems'
 import { roomPieces, hasFrozenBom } from '../features/rooms/roomPieces'
 import PieceCutList from '../features/manufacturing/PieceCutList'
 import CncExportButton from '../features/manufacturing/CncExportButton'
+import BomEditor from '../features/quick_order/BomEditor'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
@@ -266,6 +267,12 @@ export default function ProductionBoard() {
                   })}
                 </div>
               </div>
+
+              {/* A Quick Order's frozen cut list: the factory edits it here, and
+                  the cut list, optimizer, labels and CNC files all follow it. */}
+              {hasFrozenBom(selected) && (
+                <BomEditor workOrder={selected} onChange={wo => { setSelected(wo); setRoom({ workOrderId: wo.id }); fetchOrders() }} />
+              )}
 
               {/* Cut list: the room's pieces grouped for the saw, each group opening
                   to its piece IDs; a work order with no room keeps its saved lines. */}
