@@ -4,6 +4,14 @@ html, body, #root { min-height: 100%; width: 100%; overflow-y: auto; font-family
 .page-loader-spinner { width: 28px; height: 28px; border: 3px solid rgba(200, 144, 42, 0.25); border-top-color: #C8902A; border-radius: 50%; animation: page-loader-spin 0.8s linear infinite; }
 @keyframes page-loader-spin { to { transform: rotate(360deg); } }
 
+/* The language pill (components/LanguageSwitcher.jsx) is fixed at the top-right
+   corner over every page. Keep the top bars' own buttons (Save, Sign out, ...)
+   clear of it by reserving that corner, in both directions: the pill stays on
+   the right in Arabic too. Phones move the pill to the bottom instead (below). */
+@media (min-width: 641px) {
+  .app-topbar, .planner-topbar { padding-right: 124px !important; }
+}
+
 /* Phone layout. Pages are styled inline, so these hooks need !important to
    override those inline values below 640px. */
 @media (max-width: 640px) {
