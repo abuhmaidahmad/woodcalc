@@ -134,6 +134,10 @@ class CostVisibilityTests(Base):
             self.api.force_authenticate(user)
             self.assertEqual(self.api.get(ME_URL).json()['company']['can_see_costs'], expected)
 
+    def test_field_roles_get_no_cost_key_at_all(self):
+        self.api.force_authenticate(self.installer)
+        self.assertNotIn('can_see_costs', self.api.get(ME_URL).json()['company'])
+
 
 class ProposalDefaultsTests(Base):
     DEFAULTS = {'prices': {'hinge_pc': 1.5, 'led_strip_m': 9}, 'margin': 25}
