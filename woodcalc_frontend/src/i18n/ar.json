@@ -1054,6 +1054,10 @@
     "statusSuspended": "موقوف"
   },
   "adminCompanyDetail": {
+    "featuresTitle": "الميزات",
+    "featureQuickOrder": "الطلب السريع",
+    "featureQuickOrderHint": "طلبات بيع على شكل قائمة للشركات التي تصمم خارج WoodCalc. عند الإيقاف: لا قائمة ولا مسارات ولا أزرار.",
+    "featuresError": "تعذّر تحديث الميزات: {{error}}",
     "notFound": "الشركة غير موجودة",
     "maxUsers": "الحد الأقصى {{count}} مستخدم",
     "createdAt": "أُنشئت في {{date}}",

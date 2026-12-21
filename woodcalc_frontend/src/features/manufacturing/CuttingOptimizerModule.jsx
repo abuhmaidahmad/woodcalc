@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isBackPanelMaterial } from '../kitchen_planner/formulaEngine'
-import { roomPieces } from '../rooms/roomPieces'
+import { roomPieces, hasFrozenBom } from '../rooms/roomPieces'
 import CncExportButton from './CncExportButton'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { isReadOnly } from '../../api/auth'
@@ -347,6 +347,7 @@ function CuttingOptimizerModule() {
 
   const selectedWorkOrder = workOrders.find(w => String(w.id) === String(workOrderId)) || null
   async function loadWorkOrderRoom() {
+    if (hasFrozenBom(selectedWorkOrder)) return {}
     const res = await fetch(`${API}/api/crm/rooms/${selectedWorkOrder.room_id_ref}/`, { headers: authHeaders })
     return res.ok ? res.json() : null
   }
@@ -358,15 +359,18 @@ function CuttingOptimizerModule() {
       setError(t('cuttingOptimizer.errSelectWorkOrder'))
       return
     }
-    if (!wo.room_id_ref) {
+    if (!wo.room_id_ref && !hasFrozenBom(wo)) {
       setError(t('cuttingOptimizer.errNoLinkedRoom'))
       return
     }
     setBomLoading(true)
     try {
-      const res = await fetch(`${API}/api/crm/rooms/${wo.room_id_ref}/`, { headers: authHeaders })
-      if (!res.ok) throw new Error(t('cuttingOptimizer.errLoadBom'))
-      const room = await res.json()
+      let room = {}
+      if (!hasFrozenBom(wo)) {
+        const res = await fetch(`${API}/api/crm/rooms/${wo.room_id_ref}/`, { headers: authHeaders })
+        if (!res.ok) throw new Error(t('cuttingOptimizer.errLoadBom'))
+        room = await res.json()
+      }
       const [, drawerSystems] = await Promise.all([loadCompanyStandards(), loadDrawerSystems()])
       const pieces = roomPieces(wo, room, { drawerSystems })
       if (pieces.length === 0) {

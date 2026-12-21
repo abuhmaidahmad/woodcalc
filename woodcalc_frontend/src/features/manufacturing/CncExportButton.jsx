@@ -3,6 +3,7 @@ import { cncExport, cncZip } from '../kitchen_planner/machining/cncExport'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { loadCompanyStandards } from '../../api/companySettings'
 import { loadDrawerSystems } from '../../api/drawerSystems'
+import { hasFrozenBom } from '../rooms/roomPieces'
 
 function download(bytes, name) {
   const url = window.URL.createObjectURL(new Blob([bytes], { type: 'application/zip' }))
@@ -27,7 +28,7 @@ export default function CncExportButton({ workOrder, loadRoom, style }) {
   const start = async () => {
     setMessage(''); setReview(null); setBusy(true)
     try {
-      const room = workOrder?.room_id_ref ? await loadRoom() : null
+      const room = hasFrozenBom(workOrder) ? {} : workOrder?.room_id_ref ? await loadRoom() : null
       if (!room) { setMessage(t('cncExport.noRoom')); return }
       const [, drawerSystems] = await Promise.all([loadCompanyStandards(), loadDrawerSystems()])
       const out = cncExport(workOrder, room, { drawerSystems })

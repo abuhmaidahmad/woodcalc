@@ -74,3 +74,19 @@ export async function updateFeedback(feedbackId, data) {
   });
   return res.json();
 }
+
+// Optional modules for a company ({ quick_order: true, ... }); platform staff only.
+export async function getCompanyFeatures(companyId) {
+  const res = await authFetch(`${BASE_URL}/api/platform-admin/companies/${companyId}/features/`);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+export async function setCompanyFeatures(companyId, data) {
+  const res = await authFetch(`${BASE_URL}/api/platform-admin/companies/${companyId}/features/`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}

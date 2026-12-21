@@ -85,6 +85,18 @@ export function isStaff() {
 
 export const FIELD_ROLES = ['field_manager', 'installer', 'driver'];
 
+// Optional modules WoodCalc staff switched on for this company (e.g.
+// 'quick_order'); off means no nav entry, no routes and no buttons for it.
+export function hasFeature(key) {
+  return (getCompany()?.features || []).includes(key);
+}
+
+// Costs, margins and rates on sales orders (server rule: owner/admin, or the
+// sales.view_costs permission; never field roles). The API strips them too.
+export function canSeeCosts() {
+  return getCompany()?.can_see_costs === true;
+}
+
 export function hasPermission(code) {
   const company = getCompany();
   if (!company) return false;

@@ -5,7 +5,7 @@ import { authFetch, isReadOnly } from '../api/auth'
 import { useTranslation } from '../i18n/LanguageContext'
 import { useCompanyStandards } from '../api/companySettings'
 import { loadDrawerSystems } from '../api/drawerSystems'
-import { roomPieces } from '../features/rooms/roomPieces'
+import { roomPieces, hasFrozenBom } from '../features/rooms/roomPieces'
 import PieceCutList from '../features/manufacturing/PieceCutList'
 import CncExportButton from '../features/manufacturing/CncExportButton'
 
@@ -73,7 +73,9 @@ export default function ProductionBoard() {
   const openOrder = async (order) => {
     setSelected(order)
     setRoom(null)
-    if (order.room_id_ref) {
+    if (hasFrozenBom(order)) {
+      setRoom({ workOrderId: order.id })
+    } else if (order.room_id_ref) {
       authFetch(API + `/api/crm/rooms/${order.room_id_ref}/`)
         .then(r => (r.ok ? r.json() : null))
         .then(data => setRoom(data ? { ...data, workOrderId: order.id } : null))
@@ -127,6 +129,7 @@ export default function ProductionBoard() {
   // The selected work order's room, already loaded or fetched now.
   const loadRoom = async () => {
     if (room && room.workOrderId === selected?.id) return room
+    if (hasFrozenBom(selected)) return { workOrderId: selected.id }
     const res = await authFetch(API + `/api/crm/rooms/${selected.room_id_ref}/`)
     return res.ok ? res.json() : null
   }

@@ -1054,6 +1054,10 @@
     "statusSuspended": "SUSPENDED"
   },
   "adminCompanyDetail": {
+    "featuresTitle": "Features",
+    "featureQuickOrder": "Quick Order",
+    "featureQuickOrderHint": "List-based sales orders for companies that design outside WoodCalc. Off: no menu, routes or buttons.",
+    "featuresError": "Could not update features: {{error}}",
     "notFound": "Company not found",
     "maxUsers": "max {{count}} users",
     "createdAt": "created {{date}}",
