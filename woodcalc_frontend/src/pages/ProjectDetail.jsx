@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react'
 import Logo from '../components/Logo'
 import { authFetch, isReadOnly, canManageFieldOps } from '../api/auth'
 import { useNavigate, useParams } from 'react-router-dom'
+import NewQuickOrderButton from '../features/quick_order/NewQuickOrderButton'
 import { useTranslation } from '../i18n/LanguageContext'
 import { revisionChains } from '../features/kitchen_planner/revisions'
 import ProjectInstallations from '../components/field_ops/ProjectInstallations'
@@ -285,10 +286,13 @@ export default function ProjectDetail() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
               <div style={{ fontSize: 14, fontWeight: 700, color: DARK }}>{chains.length === 1 ? t('projectDetail.roomCount', { count: chains.length }) : t('projectDetail.roomCountPlural', { count: chains.length })}</div>
               {!readOnly && (
-                <button onClick={() => setShowAddRoom(true)}
-                  style={{ padding: '8px 16px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>
-                  {t('projectDetail.newRoom')}
-                </button>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <NewQuickOrderButton client={project.client} project={id} />
+                  <button onClick={() => setShowAddRoom(true)}
+                    style={{ padding: '8px 16px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>
+                    {t('projectDetail.newRoom')}
+                  </button>
+                </div>
               )}
             </div>
             {rooms.length === 0 ? (

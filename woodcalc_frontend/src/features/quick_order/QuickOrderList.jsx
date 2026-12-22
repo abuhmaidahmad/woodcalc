@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { errorText } from './issueMessages'
 import { useNavigate } from 'react-router-dom'
 import Logo from '../../components/Logo'
 import { canSeeCosts, isReadOnly } from '../../api/auth'
@@ -25,7 +26,7 @@ export default function QuickOrderList() {
   useEffect(() => {
     Promise.all([listQuickOrders(), loadClients()])
       .then(([rows, cl]) => { setOrders(rows); setClients(cl) })
-      .catch(e => setError(e.message))
+      .catch(e => setError(errorText(e, t)))
       .finally(() => setLoading(false))
   }, [])
 
@@ -35,7 +36,7 @@ export default function QuickOrderList() {
       const order = await createQuickOrder({ client: Number(newClient), lines: [] })
       navigate(`/quick-order/${order.id}`)
     } catch (e) {
-      setError(e.message)
+      setError(errorText(e, t))
     }
   }
 

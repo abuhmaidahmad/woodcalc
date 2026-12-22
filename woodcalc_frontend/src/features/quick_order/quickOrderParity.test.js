@@ -7,6 +7,7 @@ import { calculateCabinet, cabinetConfig, hasSingleDoorWidth, withRoomBackPanel 
 import { computeProposalTotals } from '../kitchen_planner/pricingEngine'
 import { withAccessoryAdded, accessorySpec } from '../kitchen_planner/accessories'
 import { catalogTemplates, orderCabinets, orderProjectDefaults, priceOrder } from './quickOrderAdapter'
+import { orderPieces } from './quickOrderQuote'
 
 // The acceptance test for Quick Order's engine reuse (spec §5): the same cabinet
 // put in a kitchen through the 3D planner and through a Quick Order line gives
@@ -17,8 +18,9 @@ const t = (k, vars) => (vars ? `${k} ${JSON.stringify(vars)}` : k)
 const OAK = { id: 11, sku: 'OAK', name: 'Oak', fallback_hex: '#A07850', finish: 'wood', material_type: 'front', board_thickness: 0, texture_image: 'http://x/oak.jpg', price_per_board: '58.80', price_unit: 'board', board_width: 2800, board_height: 2100, waste_pct: '15.00', core_material: 'mdf' }
 const WHT = { id: 12, sku: 'WHT', name: 'White PB', fallback_hex: '#FFFFFF', finish: 'matt', material_type: 'carcass', board_thickness: 18, price_per_board: '24.00', price_unit: 'board', board_width: 2440, board_height: 1220 }
 const GRY = { id: 14, sku: 'GRY', name: 'Grey matt', fallback_hex: '#888888', finish: 'matt', material_type: 'front', board_thickness: 18, price_per_board: '40', price_unit: 'board', board_width: 2800, board_height: 2070 }
+const BLK = { id: 15, sku: 'BLK', name: 'Black PB', fallback_hex: '#222222', finish: 'matt', material_type: 'carcass', board_thickness: 18, price_per_board: '31.00', price_unit: 'board', board_width: 2440, board_height: 1220 }
 const QTZ = { id: 13, sku: 'QTZ', name: 'Quartz', fallback_hex: '#EEEEEE', finish: 'stone', material_type: 'worktop', price_per_board: '120', price_unit: 'lm' }
-const materials = [OAK, WHT, GRY, QTZ]
+const materials = [OAK, WHT, GRY, BLK, QTZ]
 const materialsById = Object.fromEntries(materials.map(m => [m.id, m]))
 const materialsMap = Object.fromEntries(materials.map(m => [m.sku, m]))
 const TANDEM = { id: 5, name: 'Tandem', box_construction: 'metal_sided', back_height_mm: 90 }
@@ -48,12 +50,16 @@ function plannerCabinet(templateId, edit = {}, id = 1) {
   const setup = plannerSetup(edit.setup)
   const cab = newPlannerCabinet(templates[templateId], setup, setup.baseHeight, { id })
   // The properties panel edits.
-  for (const k of ['width', 'height', 'depth', 'hingeSide', 'ledStripInterior', 'ledStripUnder', 'legDepth', 'blindSide']) {
+  for (const k of ['width', 'height', 'depth', 'hingeSide', 'ledStripInterior', 'ledStripUnder', 'legDepth', 'blindSide', 'blindWidth']) {
     if (edit[k] !== undefined) cab[k] = edit[k]
   }
   if (edit.front) {
     const m = libraryMaterial(edit.front)
     Object.assign(cab, { frontColor: m.hex, frontMaterial: m.finish, frontMaterialCode: m.code, frontMaterialName: m.name, frontTextureUrl: m.textureUrl || null, frontMaterialThickness: frontThickness(m) })
+  }
+  if (edit.carcass) {
+    const m = libraryMaterial(edit.carcass)
+    Object.assign(cab, { carcassColor: m.hex, carcassMaterial: m.finish, carcassMaterialCode: m.code, carcassMaterialName: m.name, carcassTextureUrl: m.textureUrl || null })
   }
   if (edit.accessory) cab.accessories = withAccessoryAdded(cab, edit.accessory)
   return cab
@@ -83,11 +89,14 @@ const CASES = [
   ['wall door with under-cabinet LED', 'wall_std_600_720', { ledStripUnder: true, hingeSide: 'left' }, { lighting: 'under', hinge_side: 'left' }],
   ['tall pantry with interior LED', 'tall_pantry_600', { ledStripInterior: true }, { lighting: 'interior' }],
   ['L-shape corner', 'corner_l_900', { legDepth: 590 }, { options: { templateId: 'corner_l_900', legDepth: 590 } }],
-  ['blind corner', 'base_blind_1000', { blindSide: 'right' }, { options: { templateId: 'base_blind_1000', blindSide: 'right' } }],
+  ['blind corner, blind side left', 'base_blind_1000', { blindSide: 'left' }, { options: { templateId: 'base_blind_1000', blindSide: 'left' } }],
+  ['blind corner, blind side right', 'base_blind_1000', { blindSide: 'right' }, { options: { templateId: 'base_blind_1000', blindSide: 'right' } }],
+  ['blind corner, own blind width', 'base_blind_1200', { blindSide: 'right', blindWidth: 700 }, { options: { templateId: 'base_blind_1200', blindSide: 'right', blindWidth: 700 } }],
   ['open box', 'base_open_600', {}, {}],
   ['filler', 'acc_filler_50', {}, {}],
   ['side panel', 'acc_sidepanel_base', {}, {}],
   ['own front material', 'base_std_600', { front: GRY }, { front_material: GRY.id }],
+  ['own carcass and front material', 'base_drw_600', { carcass: BLK, front: GRY }, { carcass_material: BLK.id, front_material: GRY.id }],
   ['with an accessory', 'base_std_400', { accessory: PULLOUT }, { accessories: [{ accessory: PULLOUT.id, qty: 1, spec: accessorySpec(PULLOUT) }] }],
 ]
 
@@ -146,5 +155,42 @@ describe('Quick Order ↔ planner parity', () => {
     // Line shares add back up to the order.
     const sum = Object.values(priced.lines).reduce((s, l) => s + l.price, 0) + priced.orderItemsPrice
     expect(Math.abs(sum - priced.price)).toBeLessThan(0.01 * (lines.length + 1))
+  })
+})
+
+// Blind corners: the side and the blind width reach the cut list the same way
+// they do from the planner.
+describe('Quick Order blind corner', () => {
+  const blindBom = (side, extra = {}) => {
+    const o = order([qoLine('base_blind_1000', { options: { templateId: 'base_blind_1000', blindSide: side, ...extra } })])
+    const [cab] = orderCabinets(o, ctxFor(o))
+    return { cab, result: bom(cab) }
+  }
+  const panel = (r, name) => r.panels.find(p => p.name === name)
+
+  it.each(['left', 'right'])('blind side %s goes into the virtual cabinet and the cutting notes', (side) => {
+    const { cab, result } = blindBom(side)
+    expect(cab.blindSide).toBe(side)
+    expect(panel(result, 'Blind panel').notes).toBe(`Closes the blind section on the ${side.toUpperCase()}, no edge banding`)
+    expect(panel(result, 'Blind filler').notes).toBe(`150mm fascia on the ${side.toUpperCase()} of the door (blind side), door height`)
+  })
+
+  it.each(['left', 'right'])('the frozen cut list says the blind side (%s) on the blind pieces', (side) => {
+    const o = order([qoLine('base_blind_1000', { options: { templateId: 'base_blind_1000', blindSide: side } })])
+    const pieces = orderPieces(orderCabinets(o, ctxFor(o)), { drawerSystems: [] }, 'WO1')
+    const blindPieces = pieces.filter(p => p.name.startsWith('Blind'))
+    expect(blindPieces.map(p => p.name).sort()).toEqual(['Blind filler', 'Blind panel', 'Blind stile', 'Blind stile'])
+    expect(new Set(blindPieces.map(p => p.note))).toEqual(new Set([side === 'right' ? 'Blind side RIGHT / الجهة العمياء يمين' : 'Blind side LEFT / الجهة العمياء يسار']))
+    expect(pieces.filter(p => !p.name.startsWith('Blind')).every(p => p.note === undefined)).toBe(true)
+  })
+
+  it('the blind width is 650 unless the line sets its own; it changes the blind panel and the door', () => {
+    const std = blindBom('left').result
+    const wide = blindBom('left', { blindWidth: 700 }).result
+    expect(panel(std, 'Blind panel').width).toBe(650 - 36)
+    expect(panel(wide, 'Blind panel').width).toBe(700 - 36)
+    expect(std.doors[0].width).toBe(1000 - 650 - 3)
+    expect(wide.doors[0].width).toBe(1000 - 700 - 3)
+    expect(panel(wide, 'Blind filler')).toEqual(panel(std, 'Blind filler'))
   })
 })

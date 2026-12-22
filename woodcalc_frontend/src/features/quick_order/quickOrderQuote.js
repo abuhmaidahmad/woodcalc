@@ -5,12 +5,14 @@
 // the server by running the bundled copy in Node (npm run build:engine).
 import { applyEngineFlags } from '../kitchen_planner/engineFlags'
 import { cabinetBadges, isCarcassCabinet, setDrawerSystemCatalog } from '../kitchen_planner/formulaEngine'
+import { BLIND_FILLER_WIDTH, blindPanelWidth } from '../kitchen_planner/blindCorner'
+import { QTY_LIMITS, sizeRange } from './sizeLimits'
 import { cabinetPieces, pieceId } from '../kitchen_planner/machining/pieces'
 import { hasCatalogPrice, pieceMaterialCost } from '../kitchen_planner/pricingEngine'
 import { normalizeProductionPricing } from '../kitchen_planner/productionPricing'
 import { textureMapFrom } from '../kitchen_planner/textureMap'
 import {
-  catalogTemplates, lineTakesHingeSide, orderCabinets, orderProjectDefaults, orderStandard, priceOrder,
+  catalogTemplates, fixedDimension, lineTakesHingeSide, orderCabinets, orderProjectDefaults, orderStandard, priceOrder,
 } from './quickOrderAdapter'
 
 const byId = (rows) => Object.fromEntries((rows || []).map(r => [r.id, r]))
@@ -51,36 +53,84 @@ function cabinetContext(order, ec) {
 
 const positive = (v) => Number(v) > 0
 const lineKey = (line) => line.id ?? line.uid
+const isEmpty = (v) => v == null || String(v).trim() === ''
+const DIMS = ['width', 'height', 'depth']
 
-// What stops an order going to the factory: [{ code, line? }] (line = its key).
-// Codes are i18n keys under quickOrder.issue_<code>.
-export function validateOrder(order, ec) {
+// What's wrong with a line's own fields (sizes, quantity): checked before a
+// draft is saved. [{ code, line, field, params? }].
+export function lineFieldIssues(line) {
   const issues = []
-  if (!order.client) issues.push({ code: 'no_client' })
-  if (!(order.lines || []).length) issues.push({ code: 'no_lines' })
-  if (!order.carcass_material || !ec.materialsById[order.carcass_material]) issues.push({ code: 'no_carcass' })
-  if (!order.front_material || !ec.materialsById[order.front_material]) issues.push({ code: 'no_front' })
-  if (positive(order.countertop_meters) && !ec.materialsById[order.countertop_material]) issues.push({ code: 'no_countertop' })
+  const key = lineKey(line)
+  const fixed = fixedDimension(line)
+  for (const dim of DIMS) {
+    if (dim === fixed) continue
+    const v = line[dim]
+    if (isEmpty(v) || !positive(v)) { issues.push({ code: 'size_required', line: key, field: dim, params: { dim } }); continue }
+    const range = sizeRange(line, dim)
+    if (range && (Number(v) < range[0] || Number(v) > range[1])) {
+      issues.push({ code: 'size_range', line: key, field: dim, params: { dim, min: range[0], max: range[1] } })
+    }
+  }
+  const qty = Number(line.qty)
+  if (isEmpty(line.qty) || !Number.isInteger(qty) || qty < QTY_LIMITS[0] || qty > QTY_LIMITS[1]) {
+    issues.push({ code: 'qty_range', line: key, field: 'qty', params: { min: QTY_LIMITS[0], max: QTY_LIMITS[1] } })
+  }
+  return issues
+}
+
+// What stops a draft being saved: no customer, or a line with a missing or
+// impossible size or quantity.
+export function draftIssues(order) {
+  const issues = []
+  if (!order.client) issues.push({ code: 'no_client', field: 'client' })
+  for (const line of order.lines || []) issues.push(...lineFieldIssues(line))
+  return issues
+}
+
+// What stops an order going to the factory: [{ code, line?, field?, params? }]
+// (line = its key, field = the input to mark). Codes are i18n keys under
+// quickOrder.issue_<code>; the server sends the same ones.
+export function validateOrder(order, ec) {
+  const issues = draftIssues(order)
+  if (!(order.lines || []).length) issues.push({ code: 'no_lines', field: 'cabinet_search' })
+  if (!order.carcass_material || !ec.materialsById[order.carcass_material]) issues.push({ code: 'no_carcass', field: 'carcass_material' })
+  if (!order.front_material || !ec.materialsById[order.front_material]) issues.push({ code: 'no_front', field: 'front_material' })
+  if (positive(order.countertop_meters) && !ec.materialsById[order.countertop_material]) issues.push({ code: 'no_countertop', field: 'countertop_material' })
   const cc = cabinetContext(order, ec)
-  if (!cc) return [...issues, { code: 'no_height_standard' }]
+  if (!cc) return [...issues, { code: 'no_height_standard', field: 'height_standard' }]
+  const badLines = new Set(issues.filter(i => i.line != null).map(i => i.line))
   for (const line of order.lines || []) {
     const key = lineKey(line)
-    // A typed 0 would quietly fall back to the catalog size, so it's caught
-    // here; an empty height/depth means the catalog's.
-    const zero = !positive(line.width) || !positive(line.qty)
-      || (line.height != null && line.height !== '' && !positive(line.height))
-      || (line.depth != null && line.depth !== '' && !positive(line.depth))
-    if (zero) { issues.push({ code: 'zero_size', line: key }); continue }
+    // A line with a bad size isn't built: its size issues say what to fix.
+    if (badLines.has(key)) continue
     for (const ref of ['carcass_material', 'front_material', 'drawer_system']) {
       if (line[ref] && !(ref === 'drawer_system' ? ec.drawerSystemsById : ec.materialsById)[line[ref]]) {
-        issues.push({ code: 'unknown_material', line: key })
+        issues.push({ code: 'unknown_material', line: key, field: ref === 'carcass_material' ? 'carcass' : 'front' })
       }
     }
     const [cab] = orderCabinets({ ...order, lines: [{ ...line, qty: 1 }] }, cc.ctx)
-    if (!(cab.width > 0 && cab.height > 0 && cab.depth > 0)) issues.push({ code: 'zero_size', line: key })
     const codes = isCarcassCabinet(cab) ? [cab.carcassMaterialCode, cab.frontMaterialCode] : [cab.frontMaterialCode]
-    if (codes.some(code => !code || !ec.materialsMap[code])) issues.push({ code: 'unresolved_material', line: key })
-    if (lineTakesHingeSide(line, cc.ctx) && !['left', 'right'].includes(line.hinge_side)) issues.push({ code: 'no_hinge', line: key })
+    // A line on the order's materials while the order has none picked: the
+    // header's own issue says it once, not again on every line.
+    const headerMissing = issues.some(i => i.code === 'no_carcass' || i.code === 'no_front')
+    const ownMaterials = line.carcass_material || line.front_material
+    if ((ownMaterials || !headerMissing) && codes.some(code => !code || !ec.materialsMap[code])) {
+      issues.push({ code: 'unresolved_material', line: key, field: line.front_material || !line.carcass_material ? 'front' : 'carcass' })
+    }
+    if (lineTakesHingeSide(line, cc.ctx) && !['left', 'right'].includes(line.hinge_side)) issues.push({ code: 'no_hinge', line: key, field: 'hinge' })
+    if (cab.subtype === 'Blind') {
+      // Like the hinge side, the blind side has no default: it decides where
+      // the blind panel, the fascia and the door go.
+      if (!['left', 'right'].includes(line.options?.blindSide)) issues.push({ code: 'no_blind_side', line: key, field: 'blindSide' })
+      // The blind section holds the fascia and the side; the door keeps 100 mm.
+      const set = line.options?.blindWidth
+      const min = BLIND_FILLER_WIDTH + 50
+      const max = Math.max(min, Number(cab.width) - 103)
+      const bw = blindPanelWidth(cab)
+      if ((!isEmpty(set) && !positive(set)) || bw < min || bw > max) {
+        issues.push({ code: 'bad_blind_width', line: key, field: 'blindWidth', params: { min, max } })
+      }
+    }
   }
   return issues
 }

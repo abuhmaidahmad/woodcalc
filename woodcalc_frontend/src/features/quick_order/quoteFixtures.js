@@ -1,6 +1,11 @@
 // Engine inputs and an order in the API's shapes (GET engine-inputs/ and
 // QuickOrderSerializer), for the Quick Order quote tests.
 import { BUILTIN_HEIGHT_STANDARDS } from '../kitchen_planner/heights'
+import { catalogTemplates } from './quickOrderAdapter'
+
+// The editor fills a new line's height and depth with its cabinet's own, so a
+// saved line always has them.
+const TEMPLATES = catalogTemplates(BUILTIN_HEIGHT_STANDARDS.find(s => s.id === 'h720'))
 
 export const INPUTS = {
   materials: [
@@ -18,11 +23,14 @@ export const INPUTS = {
   },
 }
 
-export const line = (id, fields) => ({
-  id, item_type: 'cabinet', category: 'base', subtype: 'Standard', width: 600, height: null, depth: null, qty: 1,
-  hinge_side: '', lighting: 'none', options: {}, carcass_material: null, front_material: null, opening_style: '',
-  drawer_system: null, notes: '', accessories: [], ...fields,
-})
+export const line = (id, fields) => {
+  const tpl = TEMPLATES[fields?.options?.templateId] || {}
+  return {
+    id, item_type: 'cabinet', category: 'base', subtype: 'Standard', width: 600, height: tpl.height ?? 720, depth: tpl.depth ?? 560, qty: 1,
+    hinge_side: '', lighting: 'none', options: {}, carcass_material: null, front_material: null, opening_style: '',
+    drawer_system: null, notes: '', accessories: [], ...fields,
+  }
+}
 
 export const ORDER = {
   id: 1, client: 3, carcass_material: 12, front_material: 11, opening_style: 'handle', drawer_system: 5,

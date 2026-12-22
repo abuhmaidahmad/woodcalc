@@ -2,11 +2,17 @@ import { authFetch } from './auth';
 
 const BASE = (import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app') + '/api/crm/quick-orders/';
 
+// A failed request throws an Error carrying the status and the parsed body
+// (the editor turns both into translated messages; the body is never shown).
 async function json(res) {
   if (res.ok) return res.status === 204 ? null : res.json();
-  let detail = `HTTP ${res.status}`;
-  try { const body = await res.json(); detail = body.detail || JSON.stringify(body); } catch { /* not JSON */ }
-  throw new Error(detail);
+  let body = null;
+  try { body = await res.json(); } catch { /* not JSON */ }
+  const err = new Error(`HTTP ${res.status}`);
+  err.status = res.status;
+  err.body = body;
+  err.code = body?.code || null;
+  throw err;
 }
 
 
@@ -24,8 +30,9 @@ export async function sendQuickOrder(id, totals) {
   if (res.ok) return res.json()
   let body = {}
   try { body = await res.json() } catch { /* not JSON */ }
-  const err = new Error(body.detail || `HTTP ${res.status}`)
+  const err = new Error(`HTTP ${res.status}`)
   err.status = res.status
+  err.body = body
   err.issues = body.issues || null
   err.code = body.code || null
   err.materials = body.materials || null
@@ -50,6 +57,12 @@ const API = (import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.rai
 // (materials, drawer systems, accessories and the company's engine settings).
 export const loadEngineInputs = () => authFetch(`${BASE}engine-inputs/`).then(json)
 export const loadClients = () => getAll(`${API}/crm/clients/`)
+// A customer's projects (the client list doesn't carry them; its detail does).
+export const loadClientProjects = (clientId) => authFetch(`${API}/crm/clients/${clientId}/`).then(json).then(c => c.projects || [])
+// How often the company uses each catalog cabinet (most used first in the editor).
+export const loadCabinetUsage = () => authFetch(`${BASE}cabinet-usage/`).then(json)
+// A new customer from the order editor: { name, phone, email?, address? }.
+export const createClient = (data) => authFetch(`${API}/crm/clients/`, { method: 'POST', body: JSON.stringify(data) }).then(json)
 
 // Factory edits to a Quick Order work order's cut list.
 const WO = `${API}/manufacturing/work-orders/`

@@ -126,11 +126,27 @@ class SendValidationTests(TestCase):
     def test_hinge_side_required_on_single_door_cabinets(self):
         codes, browser = self.issues_for(lines=self.lines(hinge_side=''))
         self.assertEqual(codes, {'no_hinge'})
-        self.assertEqual(browser, [{'code': 'no_hinge', 'line': browser[0]['line']}], 'the editor sees the same issue')
+        self.assertEqual(browser, [{'code': 'no_hinge', 'line': browser[0]['line'], 'field': 'hinge'}], 'the editor sees the same issue')
 
-    def test_zero_sizes(self):
-        self.assertEqual(self.issues_for(lines=self.lines(width=0))[0], {'zero_size'})
-        self.assertEqual(self.issues_for(lines=self.lines(depth=0))[0], {'zero_size'})
+    def test_zero_sizes_are_refused_when_saved(self):
+        for change in ({'width': 0}, {'depth': 0}, {'height': 0}, {'qty': 0}):
+            res = self.w.api(self.w.owner).post(URL, self.w.order_payload(lines=self.lines(**change)), format='json')
+            self.assertEqual(res.status_code, 400, change)
+            self.assertIn(next(iter(change)), res.json()['lines'][0])
+
+    def test_empty_and_out_of_range_sizes_are_refused_on_send(self):
+        codes, browser = self.issues_for(lines=self.lines(height=None))
+        self.assertEqual(codes, {'size_required'})
+        self.assertEqual(browser[0]['field'], 'height')
+        codes, browser = self.issues_for(lines=self.lines(width=4000))
+        self.assertEqual(codes, {'size_range'})
+        self.assertEqual(browser[0]['params'], {'dim': 'width', 'min': 100, 'max': 1500})
+
+    def test_blind_corner_needs_its_side(self):
+        blind = {'item_type': 'cabinet', 'category': 'corner', 'subtype': 'Blind', 'width': 1200, 'height': 720, 'depth': 560,
+                 'qty': 1, 'options': {'templateId': 'base_blind_1200'}}
+        codes, _ = self.issues_for(lines=[blind])
+        self.assertEqual(codes, {'no_blind_side'})
 
     def test_materials_must_be_resolved(self):
         self.assertIn('no_front', self.issues_for(front_material=None)[0])

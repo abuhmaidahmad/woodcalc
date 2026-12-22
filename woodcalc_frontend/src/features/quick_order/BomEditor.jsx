@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react'
+import { errorText } from './issueMessages'
 import { canSeeCosts, getRole, hasPermission, isReadOnly } from '../../api/auth'
 import { editWorkOrderBom, loadEngineInputs, workOrderBomEdits } from '../../api/quickOrders'
 import { useTranslation } from '../../i18n/LanguageContext'
@@ -48,7 +49,7 @@ export default function BomEditor({ workOrder, onChange }) {
       onChange(await editWorkOrderBom(workOrder.id, edit))
       setEditing(null); setAdding(null)
     } catch (e) {
-      setError(e.message)
+      setError(errorText(e, t))
     }
     setBusy(false)
   }
@@ -114,6 +115,7 @@ export default function BomEditor({ workOrder, onChange }) {
                     <td style={{ ...cell, fontFamily: 'monospace', fontSize: 11, color: '#777' }}>{p.id}</td>
                     <td style={cell}>
                       {p.name} <span style={{ color: '#999' }}>{p.cabinet}</span>
+                      {p.note && <div data-piece-note style={{ fontSize: 11, color: '#8a6200', fontWeight: 600 }}>{p.note}</div>}
                       {p.edited && <span style={{ marginInlineStart: 6, fontSize: 10, color: '#8a4b00' }}>{t('quickOrder.edited')}</span>}
                     </td>
                     {e ? (

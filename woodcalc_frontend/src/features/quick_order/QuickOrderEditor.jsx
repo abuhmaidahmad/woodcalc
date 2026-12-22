@@ -1,19 +1,25 @@
-import React, { useEffect, useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Logo from '../../components/Logo'
 import { canSeeCosts, isReadOnly } from '../../api/auth'
 import {
   getQuickOrder, saveQuickOrder, deleteQuickOrder, duplicateQuickOrder, sendQuickOrder, loadEngineInputs, loadClients,
+  loadCabinetUsage, createClient, loadClientProjects,
 } from '../../api/quickOrders'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { buildLibrary } from '../kitchen_planner/cabinetLibrary'
 import { forceHttps } from '../kitchen_planner/textureMap'
 import { accessorySpec } from '../kitchen_planner/accessories'
 import { DEFAULT_PRICES } from '../kitchen_planner/pricingEngine'
+import { BLIND_PANEL_WIDTH } from '../kitchen_planner/blindCorner'
 import {
-  CATALOG_GROUPS, catalogTemplates, itemTypeFor, lineTakesHingeSide, lineTemplate,
+  catalogTemplates, fixedDimension, isBlindLine, itemTypeFor, lineSizes, lineTakesHingeSide, lineTemplate,
   orderProjectDefaults, orderStandard,
 } from './quickOrderAdapter'
+import { searchableTemplates } from './cabinetSearch'
+import { draftIssues } from './quickOrderQuote'
+import { errorText, issueShort, issueSummary, serverIssues } from './issueMessages'
+import CabinetPicker, { templateTag } from './CabinetPicker'
 import { quoteOrder } from './quickOrderQuote'
 import { ENGINE_VERSION } from './engineVersion'
 import BomChangedBadge from './BomChangedBadge'
@@ -23,18 +29,22 @@ const DARK = '#1A1A1A'
 const money = (v) => (Number(v) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const byId = (rows) => Object.fromEntries((rows || []).map(r => [r.id, r]))
 const lineKey = (line) => line.id ?? line.uid
+const sameIssue = (a, b) => a.code === b.code && String(a.line ?? '') === String(b.line ?? '') && a.field === b.field
 let uidSeq = 0
 const newUid = () => `n${Date.now().toString(36)}${uidSeq++}`
 
 const RESPONSIVE_CSS = `
+.qo-invalid input, .qo-invalid select, input.qo-invalid, .qo-invalid button { border-color: #c33 !important; box-shadow: 0 0 0 1px #c33; }
+.qo-field-msg { color: #c33; font-size: 10.5px; font-weight: 600; line-height: 1.25; margin-top: 3px; }
+.qo-issue-link { background: none; border: none; padding: 0; color: #a33; cursor: pointer; text-align: start; font: inherit; text-decoration: underline; text-decoration-color: rgba(170,51,51,.35); }
 .qo-line { display: grid; gap: 8px; align-items: center;
-  grid-template-columns: 44px minmax(140px, 1.4fr) repeat(3, 72px) 56px 90px 110px 130px 90px 32px;
-  grid-template-areas: "sw name w h d qty hinge light front price del"; }
+  grid-template-columns: 44px minmax(130px, 1.3fr) repeat(3, 66px) 52px 84px 100px minmax(110px, 1fr) minmax(110px, 1fr) 84px 28px;
+  grid-template-areas: "sw name w h d qty hinge light carc front price del"; }
 .qo-line-head { font-size: 10px; font-weight: 700; color: #999; text-transform: uppercase; letter-spacing: .06em; }
 .qo-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
 @media (max-width: 1100px) {
   .qo-line { grid-template-columns: 44px repeat(4, minmax(0, 1fr)) 32px;
-    grid-template-areas: "sw name name name price del" ". w h d qty ." ". hinge light front front ."; }
+    grid-template-areas: "sw name name name price del" ". w h d qty ." ". hinge light light . ." ". carc carc front front ."; }
   .qo-line-head { display: none; }
 }
 `
@@ -49,13 +59,37 @@ function Swatch({ mat, size = 36 }) {
   )
 }
 
-function Field({ label, children }) {
+function Field({ label, children, field, issue, t }) {
   return (
-    <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#777', fontWeight: 600 }}>
+    <label data-qo-field={field} className={issue ? 'qo-invalid' : undefined}
+      style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: 11, color: '#777', fontWeight: 600 }}>
       {label}
       {children}
+      {issue && <span className="qo-field-msg" role="alert">{issueShort(issue, t)}</span>}
     </label>
   )
+}
+
+// A line's cell with its field's issue: red border and the short message under it.
+function Cell({ area, line, field, issue, t, children, style }) {
+  return (
+    <div style={{ gridArea: area, minWidth: 0, ...style }} data-qo-line={line} data-qo-field={field} className={issue ? 'qo-invalid' : undefined}>
+      {children}
+      {issue && <div className="qo-field-msg" role="alert">{issueShort(issue, t)}</div>}
+    </div>
+  )
+}
+
+// Focus the input an issue is about: a line's field, or the order header's.
+function focusIssue(issue) {
+  const sel = issue.line != null
+    ? `[data-qo-line="${issue.line}"][data-qo-field="${issue.field}"]`
+    : `[data-qo-field="${issue.field}"]`
+  const box = issue.field === 'cabinet_search' ? document.getElementById('qo-cabinet-search') : document.querySelector(sel)
+  if (!box) return
+  const el = box.matches('input, select, button, textarea') ? box : box.querySelector('input, select, button, textarea')
+  box.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  if (el) setTimeout(() => { el.focus({ preventScroll: true }); if (el.select) el.select() }, 250)
 }
 
 const inputStyle = { padding: '7px 9px', border: '1px solid #ddd', borderRadius: 6, fontSize: 13, background: '#fff', minWidth: 0, width: '100%', boxSizing: 'border-box' }
@@ -88,9 +122,19 @@ export default function QuickOrderEditor() {
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [pickGroup, setPickGroup] = useState('base')
-  const [pickTemplate, setPickTemplate] = useState('')
-  const [showIssues, setShowIssues] = useState(false)
+  // How often the company uses each cabinet (most used first in the box).
+  const [usage, setUsage] = useState(null)
+  // The "+ New customer" form, open while not null.
+  const [newClient, setNewClient] = useState(null)
+  const [savingClient, setSavingClient] = useState(false)
+  // Where the keyboard goes next: { key, field } of a line input, or 'search'.
+  const [focusNext, setFocusNext] = useState(null)
+  // Which checks are shown in the summary: null (none yet), 'draft' (after a
+  // save) or 'send' (after Send to factory). Field marks for sizes show live.
+  const [checkLevel, setCheckLevel] = useState(null)
+  // Issues the server reported on the last save or send (cleared on edit).
+  const [serverProblems, setServerProblems] = useState([])
+  const summaryRef = useRef(null)
   const [confirmSend, setConfirmSend] = useState(null)
   // Materials quoted at the default rate for lack of a price of their own:
   // a cost user ticks to accept them; anyone else is sent to an admin.
@@ -103,12 +147,34 @@ export default function QuickOrderEditor() {
     let alive = true
     Promise.all([getQuickOrder(id), loadEngineInputs(), loadClients()])
       .then(([o, inp, cl]) => { if (alive) { setOrder(o); setInputs(inp); setClients(cl) } })
-      .catch(e => alive && setError(e.message))
+      .catch(e => alive && setError(errorText(e, t)))
+    // Only orders the list; without it the box keeps catalog order.
+    loadCabinetUsage().then(u => alive && setUsage(u)).catch(() => {})
     return () => { alive = false }
   }, [id])
 
+  // The picked customer's projects, for the project picker.
+  const [projects, setProjects] = useState([])
+  const clientId = order?.client
+  useEffect(() => {
+    let alive = true
+    setProjects([])
+    if (clientId) loadClientProjects(clientId).then(list => alive && setProjects(list)).catch(() => {})
+    return () => { alive = false }
+  }, [clientId])
+
+  // Order-entry keyboard flow: cabinet → width → height → qty → next line's cabinet.
+  useEffect(() => {
+    if (!focusNext) return
+    const el = focusNext === 'search'
+      ? document.getElementById('qo-cabinet-search')
+      : document.querySelector(`[data-qo-line="${focusNext.key}"][data-qo-field="${focusNext.field}"]`)
+    if (el) { el.focus(); if (el.select) el.select() }
+    setFocusNext(null)
+  }, [focusNext, order])
+
   const editable = order?.status === 'draft' && !isReadOnly()
-  const update = (patch) => { setOrder(o => ({ ...o, ...patch })); setDirty(true) }
+  const update = (patch) => { setOrder(o => ({ ...o, ...patch })); setDirty(true); setServerProblems([]) }
   const updateLine = (key, patch) => update({ lines: order.lines.map(l => (lineKey(l) === key ? { ...l, ...patch } : l)) })
 
   const materials = useMemo(() => inputs?.materials || [], [inputs])
@@ -125,6 +191,7 @@ export default function QuickOrderEditor() {
   const standard = order && inputs ? orderStandard(order, heightStandards) : null
   const templates = useMemo(() => (standard ? catalogTemplates(standard) : {}), [standard])
   const library = useMemo(() => (standard ? buildLibrary(standard) : {}), [standard])
+  const searchable = useMemo(() => searchableTemplates(library), [library])
   const ctx = useMemo(() => (order && standard ? {
     projectDefaults: orderProjectDefaults(order, { materialsById, drawerSystemsById, standard }),
     templates, materialsById, drawerSystemsById,
@@ -138,7 +205,8 @@ export default function QuickOrderEditor() {
     try {
       return quoteOrder(o, inputs)
     } catch (e) {
-      return { error: e.message, issues: [] }
+      console.error(e) // eslint-disable-line no-console
+      return { error: t('quickOrder.err_engine'), issues: [] }
     }
   }
   const draft = order?.status === 'draft'
@@ -147,25 +215,71 @@ export default function QuickOrderEditor() {
   const lockedLines = useMemo(() => Object.fromEntries((order?.lines || []).map(l => [lineKey(l), { price: l.line_price, cost: l.line_cost }])), [order])
   const linePrices = draft ? priced?.lines : lockedLines
   const issues = priced?.issues || []
+  // Sizes and quantities are checked as they are typed; the rest on save/send.
+  const liveDraft = useMemo(() => (order && draft ? draftIssues(order) : []), [order, draft])
+  const shown = useMemo(() => {
+    const base = checkLevel === 'send' ? [...liveDraft, ...issues.filter(i => !liveDraft.some(d => sameIssue(d, i)))] : liveDraft
+    return [...base, ...serverProblems.filter(i => !base.some(d => sameIssue(d, i)))]
+  }, [checkLevel, liveDraft, issues, serverProblems])
+  const fieldIssue = (line, field) => shown.find(i => (line == null ? i.line == null : String(i.line) === String(line)) && i.field === field)
+  const summaryIssues = checkLevel || serverProblems.length ? shown : []
   // This page's engine is older than the server's: sending would be refused.
   const engineOutdated = outdated || Boolean(inputs?.engine_version && inputs.engine_version !== ENGINE_VERSION)
-  const issueLines = new Set(issues.map(i => i.line).filter(k => k != null))
+  const issueLines = new Set(summaryIssues.map(i => i.line).filter(k => k != null))
 
-  const addLine = () => {
-    const tpl = templates[pickTemplate]
+  // An older draft may have left height or depth empty (= the catalog's): fill
+  // them with the cabinet's own, as a new line gets them.
+  useEffect(() => {
+    if (!ctx || !order || order.status !== 'draft') return
+    if (!order.lines.some(l => l.height == null || l.height === '' || l.depth == null || l.depth === '')) return
+    setOrder(o => ({ ...o, lines: o.lines.map(l => {
+      if (!(l.height == null || l.height === '' || l.depth == null || l.depth === '')) return l
+      try {
+        const sizes = lineSizes(l, ctx)
+        return { ...l, height: l.height == null || l.height === '' ? sizes.height : l.height, depth: l.depth == null || l.depth === '' ? sizes.depth : l.depth }
+      } catch { return l }
+    }) }))
+  }, [ctx]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const addLine = (tpl) => {
     if (!tpl) return
-    update({ lines: [...order.lines, {
-      uid: newUid(), item_type: itemTypeFor(tpl), category: tpl.category, subtype: tpl.subtype,
+    const uid = newUid()
+    const line = {
+      uid, item_type: itemTypeFor(tpl), category: tpl.category, subtype: tpl.subtype,
       width: tpl.width, height: null, depth: null, qty: 1, hinge_side: '', lighting: 'none',
+      // A blind corner's side has no default (chosen before sending, like the
+      // hinge side); its blind width is the planner's 650 until changed.
       options: { templateId: tpl.id }, accessories: [], notes: '',
-    }] })
+    }
+    // Every size filled in, as the cabinet gets them (the planner does the same on drop).
+    Object.assign(line, lineSizes(line, ctx))
+    update({ lines: [...order.lines, line] })
+    setFocusNext({ key: uid, field: 'width' })
+  }
+
+  const saveNewClient = async () => {
+    if (!newClient?.name?.trim()) return
+    setSavingClient(true); setError(null)
+    try {
+      const { name, phone, email, address } = newClient
+      const made = await createClient({ name: name.trim(), phone: phone.trim(), email: email.trim(), address: address.trim() })
+      setClients(cs => [...cs, { ...made, projects: [] }])
+      update({ client: made.id, project: null })
+      setNewClient(null)
+    } catch (e) {
+      setError(e.body?.name ? t('quickOrder.issue_customer_name') : errorText(e, t))
+    }
+    setSavingClient(false)
   }
 
   // Saves the draft; returns the saved order (or null on failure).
   const save = async () => {
     // Priced from the order as it is now, not the debounced preview.
+    // Checked here first: the server checks again, as a backup.
+    if (draftIssues(order).length) { showSummary('draft'); return null }
     const priced = computePrice(order)
-    if (!priced || priced.error || priced.price == null) { setError(priced?.error || null); return null }
+    if (!priced || priced.error) { setError(priced?.error || t('quickOrder.err_engine')); return null }
+    if (priced.price == null) { showSummary('send'); return null }
     setSaving(true); setError(null)
     const { lines, ...rest } = order
     const payload = {
@@ -191,8 +305,10 @@ export default function QuickOrderEditor() {
       saved = await saveQuickOrder(order.id, payload)
       setOrder(saved)
       setDirty(false)
+      setCheckLevel(null)
     } catch (e) {
-      setError(e.message)
+      const found = serverIssues(e.body, order.lines)
+      if (found.length) { setServerProblems(found); showSummary('draft') } else setError(errorText(e, t))
     }
     setSaving(false)
     return saved
@@ -204,9 +320,9 @@ export default function QuickOrderEditor() {
     const saved = dirty ? await save() : order
     if (!saved) return
     const q = computePrice(saved)
-    if (!q || q.error) { setError(q?.error || null); return }
-    if (q.issues.length) { setShowIssues(true); return }
-    setShowIssues(false)
+    if (!q || q.error) { setError(q?.error || t('quickOrder.err_engine')); return }
+    if (q.issues.length) { showSummary('send'); return }
+    setCheckLevel(null)
     setUnpricedBlock(null)
     if (q.unpriced?.length && !showCosts) { setUnpricedBlock(q.unpriced); return }
     setAcceptUnpriced(false)
@@ -226,37 +342,41 @@ export default function QuickOrderEditor() {
       } else if (e.code === 'unpriced_blocked') {
         setUnpricedBlock(e.materials || [])
       } else if (e.code === 'unpriced_materials') {
-        setError(e.message)
+        setError(t('quickOrder.err_unpriced_materials'))
       } else if (e.status === 409 && order.status === 'draft') {
         setError(t('quickOrder.priceMismatch'))
         const [o, inp] = await Promise.all([getQuickOrder(order.id), loadEngineInputs()]).catch(() => [null, null])
         if (o && inp) { setOrder(o); setInputs(inp) }
       } else if (e.issues) {
-        setShowIssues(true)
+        setServerProblems(serverIssues(e.body, order.lines))
+        showSummary('send')
       } else {
-        setError(e.message)
+        setError(errorText(e, t))
       }
     }
     setSending(false)
     setConfirmSend(null)
   }
 
+  const showSummary = (level) => {
+    setCheckLevel(level)
+    setTimeout(() => summaryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0)
+  }
+  const lineLabel = (line) => lineTemplate(line, templates).label || `${line.subtype || ''} ${line.width || ''}`.trim()
+
   const remove = async () => {
     if (!window.confirm(t('quickOrder.confirmDelete'))) return
-    try { await deleteQuickOrder(order.id); navigate('/quick-order') } catch (e) { setError(e.message) }
+    try { await deleteQuickOrder(order.id); navigate('/quick-order') } catch (e) { setError(errorText(e, t)) }
   }
 
   const duplicate = async () => {
-    try { const copy = await duplicateQuickOrder(order.id); navigate(`/quick-order/${copy.id}`) } catch (e) { setError(e.message) }
+    try { const copy = await duplicateQuickOrder(order.id); navigate(`/quick-order/${copy.id}`) } catch (e) { setError(errorText(e, t)) }
   }
 
   const dir = language === 'ar' ? 'rtl' : 'ltr'
   if (!order) {
     return <div dir={dir} style={{ padding: 40, fontFamily: "'Inter', sans-serif", color: error ? '#c33' : '#888' }}>{error || t('common.loading')}</div>
   }
-  const client = clients.find(c => c.id === order.client)
-  const projects = client?.projects || []
-  const groupTemplates = (library[pickGroup] || [])
 
   return (
     <div dir={dir} style={{ minHeight: '100vh', background: '#F7F4F0', fontFamily: "'Inter', sans-serif" }}>
@@ -304,14 +424,17 @@ export default function QuickOrderEditor() {
             <UnpricedList materials={unpricedBlock} />
           </div>
         )}
-        {editable && showIssues && issues.length > 0 && (
-          <div role="alert" style={{ padding: 12, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13 }}>
-            <div style={{ fontWeight: 700, marginBottom: 4 }}>{t('quickOrder.issuesTitle')}</div>
-            <ul style={{ margin: 0, paddingInlineStart: 18 }}>
-              {issues.map((i, n) => {
-                const at = i.line != null ? order.lines.findIndex(l => String(lineKey(l)) === String(i.line)) : -1
-                return <li key={n}>{at >= 0 ? `${t('quickOrder.lineN', { n: at + 1 })}: ` : ''}{t(`quickOrder.issue_${i.code}`)}</li>
-              })}
+        {editable && summaryIssues.length > 0 && (
+          <div role="alert" ref={summaryRef} data-qo-issues style={{ padding: 12, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13, border: '1px solid #f3c4bf' }}>
+            <div style={{ fontWeight: 700, marginBottom: 6 }}>
+              {checkLevel === 'send' ? t('quickOrder.issuesTitle') : t('quickOrder.issuesTitleSave')}
+            </div>
+            <ul style={{ margin: 0, paddingInlineStart: 18, display: 'flex', flexDirection: 'column', gap: 3 }}>
+              {summaryIssues.map((i, n) => (
+                <li key={n}>
+                  <button type="button" className="qo-issue-link" onClick={() => focusIssue(i)}>{issueSummary(i, order.lines, lineLabel, t)}</button>
+                </li>
+              ))}
             </ul>
           </div>
         )}
@@ -320,18 +443,23 @@ export default function QuickOrderEditor() {
           <section style={card}>
             <h3 style={h3}>{t('quickOrder.orderDefaults')}</h3>
             <div className="qo-grid">
-              <Field label={t('quickOrder.client')}>
-                <select style={inputStyle} value={order.client} onChange={e => update({ client: Number(e.target.value), project: null })}>
+              <Field label={t('quickOrder.client')} field="client" issue={fieldIssue(null, 'client')} t={t}>
+                <select style={inputStyle} value={order.client ?? ''} data-qo-client
+                  onChange={e => (e.target.value === 'new'
+                    ? setNewClient({ name: '', phone: '', email: '', address: '' })
+                    : update({ client: Number(e.target.value), project: null }))}>
+                  {!order.client && <option value="">{t('quickOrder.pick')}</option>}
                   {clients.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                  <option value="new">{t('quickOrder.newCustomerOption')}</option>
                 </select>
               </Field>
-              <Field label={t('quickOrder.project')}>
+              <Field label={t('quickOrder.project')} field="project" issue={fieldIssue(null, 'project')} t={t}>
                 <select style={inputStyle} value={order.project ?? ''} onChange={e => update({ project: e.target.value ? Number(e.target.value) : null })}>
                   <option value="">{t('quickOrder.noProject')}</option>
                   {projects.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </Field>
-              <Field label={t('quickOrder.heightStandard')}>
+              <Field label={t('quickOrder.heightStandard')} field="height_standard" issue={fieldIssue(null, 'height_standard')} t={t}>
                 <select style={inputStyle} value={standard.id} onChange={e => update({ height_standard_id: e.target.value })}>
                   {heightStandards.standards.map(s => <option key={s.id} value={s.id}>{s.name || s.id}</option>)}
                 </select>
@@ -341,25 +469,25 @@ export default function QuickOrderEditor() {
                   {['handle', 'gola', 'push'].map(s => <option key={s} value={s}>{t(`quickOrder.opening_${s}`)}</option>)}
                 </select>
               </Field>
-              <Field label={t('quickOrder.carcassMaterial')}>
+              <Field label={t('quickOrder.carcassMaterial')} field="carcass_material" issue={fieldIssue(null, 'carcass_material')} t={t}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <Swatch mat={materialsById[order.carcass_material]} size={32} />
                   <MaterialSelect value={order.carcass_material} onChange={v => update({ carcass_material: v })} materials={boards} emptyLabel={t('quickOrder.pick')} />
                 </div>
               </Field>
-              <Field label={t('quickOrder.frontMaterial')}>
+              <Field label={t('quickOrder.frontMaterial')} field="front_material" issue={fieldIssue(null, 'front_material')} t={t}>
                 <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                   <Swatch mat={materialsById[order.front_material]} size={32} />
                   <MaterialSelect value={order.front_material} onChange={v => update({ front_material: v })} materials={boards} emptyLabel={t('quickOrder.pick')} />
                 </div>
               </Field>
-              <Field label={t('quickOrder.drawerSystem')}>
+              <Field label={t('quickOrder.drawerSystem')} field="drawer_system" issue={fieldIssue(null, 'drawer_system')} t={t}>
                 <select style={inputStyle} value={order.drawer_system ?? ''} onChange={e => update({ drawer_system: e.target.value ? Number(e.target.value) : null })}>
                   <option value="">{t('quickOrder.defaultDrawerSystem')}</option>
                   {drawerSystems.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </Field>
-              <Field label={t('quickOrder.countertop')}>
+              <Field label={t('quickOrder.countertop')} field="countertop_material" issue={fieldIssue(null, 'countertop_material')} t={t}>
                 <MaterialSelect value={order.countertop_material} onChange={v => update({ countertop_material: v })} materials={worktops} emptyLabel={t('quickOrder.noCountertop')} />
               </Field>
               <Field label={t('quickOrder.countertopMeters')}>
@@ -369,6 +497,27 @@ export default function QuickOrderEditor() {
                 <input style={inputStyle} type="number" min="0" step="0.1" value={order.skirting_meters ?? 0} onChange={e => update({ skirting_meters: e.target.value })} />
               </Field>
             </div>
+            {newClient && (
+              <div data-qo-new-client style={{ marginTop: 12, padding: 12, border: '1px solid #e6dccb', borderRadius: 8, background: '#fbf8f3' }}>
+                <div style={{ fontSize: 13, fontWeight: 700, color: DARK, marginBottom: 8 }}>{t('quickOrder.newCustomer')}</div>
+                <div className="qo-grid">
+                  {['name', 'phone', 'email', 'address'].map(f => (
+                    <Field key={f} label={`${t(`quickOrder.customer_${f}`)}${f === 'email' || f === 'address' ? ` (${t('quickOrder.optional')})` : ''}`}>
+                      <input style={inputStyle} name={`qo-new-client-${f}`} type={f === 'email' ? 'email' : f === 'phone' ? 'tel' : 'text'} autoFocus={f === 'name'}
+                        value={newClient[f]} onChange={e => setNewClient(c => ({ ...c, [f]: e.target.value }))}
+                        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); saveNewClient() } }} />
+                    </Field>
+                  ))}
+                </div>
+                <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 10 }}>
+                  <button type="button" style={btn} onClick={() => setNewClient(null)}>{t('quickOrder.cancel')}</button>
+                  <button type="button" disabled={savingClient || !newClient.name.trim()} onClick={saveNewClient}
+                    style={{ ...btn, background: ACCENT, color: '#fff', border: 'none', fontWeight: 600, opacity: savingClient || !newClient.name.trim() ? 0.5 : 1 }}>
+                    {savingClient ? t('common.saving') : t('quickOrder.createCustomer')}
+                  </button>
+                </div>
+              </div>
+            )}
           </section>
 
           <section style={card}>
@@ -379,30 +528,33 @@ export default function QuickOrderEditor() {
               <span style={{ gridArea: 'h' }}>{t('quickOrder.height')}</span>
               <span style={{ gridArea: 'd' }}>{t('quickOrder.depth')}</span>
               <span style={{ gridArea: 'qty' }}>{t('quickOrder.qty')}</span>
-              <span style={{ gridArea: 'hinge' }}>{t('quickOrder.hinge')}</span>
+              <span style={{ gridArea: 'hinge' }}>{t('quickOrder.hingeOrBlind')}</span>
               <span style={{ gridArea: 'light' }}>{t('quickOrder.lighting')}</span>
+              <span style={{ gridArea: 'carc' }}>{t('quickOrder.carcass')}</span>
               <span style={{ gridArea: 'front' }}>{t('quickOrder.front')}</span>
               <span style={{ gridArea: 'price', textAlign: 'end' }}>{t('quickOrder.linePrice')}</span>
             </div>
             {order.lines.length === 0 && <div style={{ color: '#999', fontSize: 13, padding: '12px 0' }}>{t('quickOrder.noLines')}</div>}
             {order.lines.map(line => (
               <LineRow key={lineKey(line)} line={line} ctx={ctx} orderFront={materialsById[order.front_material]} templates={templates} materialsById={materialsById} boards={boards}
+                onNext={field => setFocusNext(field === 'search' ? 'search' : { key: lineKey(line), field })}
                 accessories={accessories} accessoriesById={accessoriesById}
-                priced={linePrices?.[lineKey(line)]} showCosts={showCosts} t={t}
-                flagged={showIssues && issueLines.has(lineKey(line))}
+                // No price for a line whose size can't be built yet (it would be the catalog size's).
+                priced={liveDraft.some(i => String(i.line) === String(lineKey(line))) ? { invalid: true } : linePrices?.[lineKey(line)]} showCosts={showCosts} t={t}
+                flagged={issueLines.has(lineKey(line))}
+                issueFor={field => fieldIssue(lineKey(line), field)}
                 onChange={patch => updateLine(lineKey(line), patch)}
                 onRemove={() => update({ lines: order.lines.filter(l => lineKey(l) !== lineKey(line)) })} />
             ))}
-            <div style={{ display: 'flex', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
-              <select style={{ ...inputStyle, width: 160 }} value={pickGroup} onChange={e => { setPickGroup(e.target.value); setPickTemplate('') }}>
-                {CATALOG_GROUPS.map(g => <option key={g} value={g}>{t(`quickOrder.group_${g}`)}</option>)}
-              </select>
-              <select style={{ ...inputStyle, width: 260 }} value={pickTemplate} onChange={e => setPickTemplate(e.target.value)}>
-                <option value="">{t('quickOrder.pickCabinet')}</option>
-                {groupTemplates.map(tp => <option key={tp.id} value={tp.id}>{tp.label}</option>)}
-              </select>
-              <button type="button" onClick={addLine} disabled={!pickTemplate} style={{ ...btn, background: ACCENT, color: '#fff', border: 'none' }}>{t('quickOrder.addLine')}</button>
-            </div>
+            {editable && (
+              // The next line: type a cabinet name here (every group at once).
+              <div className="qo-line" data-qo-new-line style={{ borderTop: '1px solid #eee', padding: '10px 0' }}>
+                <div style={{ gridArea: 'sw', fontSize: 18, color: '#C8902A', textAlign: 'center' }}>＋</div>
+                <div style={{ gridColumn: '2 / -2', gridRow: 1 }}>
+                  <CabinetPicker all={searchable} usage={usage} onPick={addLine} t={t} inputId="qo-cabinet-search" />
+                </div>
+              </div>
+            )}
           </section>
 
           <section style={card}>
@@ -443,7 +595,8 @@ export default function QuickOrderEditor() {
         <section style={{ ...card, position: 'sticky', bottom: 12, display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'baseline' }}>
           {priced?.error && <span style={{ color: '#c33', fontSize: 13 }}>{priced.error}</span>}
           {!draft && <LockedTotals order={order} showCosts={showCosts} t={t} />}
-          {priced && !priced.error && priced.price != null && (
+          {draft && liveDraft.some(i => i.line != null) && <span data-qo-fix-to-price style={{ color: '#a33', fontSize: 13 }}>{t('quickOrder.fixToPrice')}</span>}
+          {priced && !priced.error && priced.price != null && !(draft && liveDraft.some(i => i.line != null)) && (
             <>
               <Total label={t('quickOrder.total')} value={money(priced.price)} big />
               <Total label={t('quickOrder.vat')} value={money(priced.vat)} />
@@ -531,10 +684,33 @@ function Total({ label, value, big, tone }) {
   )
 }
 
-function LineRow({ line, ctx, orderFront, templates, materialsById, boards, accessories, accessoriesById, priced, showCosts, flagged, t, onChange, onRemove }) {
+function LineRow({ line, ctx, orderFront, templates, materialsById, boards, accessories, accessoriesById, priced, showCosts, flagged, issueFor, t, onChange, onRemove, onNext }) {
   const tpl = lineTemplate(line, templates)
   const frontMat = materialsById[line.front_material] || orderFront
   const takesHinge = ctx ? lineTakesHingeSide(line, ctx) : false
+  const blind = isBlindLine(line, templates)
+  const fixedDim = fixedDimension(line)
+  const hasCarcass = line.item_type === 'cabinet' || line.item_type === 'custom'
+  const key = lineKey(line)
+  const setOption = (patch) => onChange({ options: { ...(line.options || {}), ...patch } })
+  // Enter moves on like an order-entry screen: width → height → qty → next line.
+  const enterTo = (next) => (e) => { if (e.key === 'Enter') { e.preventDefault(); onNext(next) } }
+  const sideToggle = (value, onPick, label) => (
+    <Cell area="hinge" line={key} field={label} issue={issueFor(label)} t={t} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+      <div style={{ display: 'flex' }}>
+        {['left', 'right'].map(side => {
+          const on = value === side
+          return (
+            <button key={side} type="button" onClick={() => onPick(side)} aria-pressed={on} aria-label={`${t(`quickOrder.${label}`)} ${side}`}
+              style={{ ...btn, flex: 1, padding: '6px 0', borderRadius: side === 'left' ? '6px 0 0 6px' : '0 6px 6px 0', background: on ? DARK : '#fff', color: on ? '#fff' : '#555' }}>
+              {side === 'left' ? 'L' : 'R'}
+            </button>
+          )
+        })}
+      </div>
+      {label === 'blindSide' && !issueFor(label) && <span style={{ fontSize: 10, color: '#999', textAlign: 'center' }}>{t('quickOrder.blindSide')}</span>}
+    </Cell>
+  )
   const [pickAcc, setPickAcc] = useState('')
   const addAccessory = () => {
     const acc = accessoriesById[pickAcc]
@@ -548,36 +724,57 @@ function LineRow({ line, ctx, orderFront, templates, materialsById, boards, acce
         <div style={{ gridArea: 'sw' }}><Swatch mat={frontMat} /></div>
         <div style={{ gridArea: 'name', fontSize: 13, fontWeight: 600, color: DARK }}>
           {tpl.label || `${line.subtype} ${line.width}`}
-          <div style={{ fontSize: 11, color: '#999', fontWeight: 400 }}>{t(`quickOrder.group_${line.category}`)}</div>
+          <div style={{ fontSize: 11, color: '#999', fontWeight: 400 }}>{tpl.label ? templateTag(tpl, t) : t(`quickOrder.group_${line.category}`)}</div>
         </div>
-        <input style={{ ...inputStyle, gridArea: 'w' }} type="number" aria-label={t('quickOrder.width')} value={line.width ?? ''} onChange={e => onChange({ width: e.target.value })} />
-        <input style={{ ...inputStyle, gridArea: 'h' }} type="number" aria-label={t('quickOrder.height')} placeholder={String(tpl.height ?? '')} value={line.height ?? ''} onChange={e => onChange({ height: e.target.value || null })} />
-        <input style={{ ...inputStyle, gridArea: 'd' }} type="number" aria-label={t('quickOrder.depth')} placeholder={String(tpl.depth ?? '')} value={line.depth ?? ''} onChange={e => onChange({ depth: e.target.value || null })} />
-        <input style={{ ...inputStyle, gridArea: 'qty' }} type="number" min="1" aria-label={t('quickOrder.qty')} value={line.qty} onChange={e => onChange({ qty: Math.max(1, Number(e.target.value) || 1) })} />
-        {takesHinge ? (
-          <div style={{ display: 'flex', gridArea: 'hinge' }}>
-            {['left', 'right'].map(side => {
-              const on = line.hinge_side === side
-              return (
-                <button key={side} type="button" onClick={() => onChange({ hinge_side: side })}
-                  style={{ ...btn, flex: 1, padding: '6px 0', borderRadius: side === 'left' ? '6px 0 0 6px' : '0 6px 6px 0', background: on ? DARK : '#fff', color: on ? '#fff' : '#555' }}>
-                  {side === 'left' ? 'L' : 'R'}
-                </button>
-              )
-            })}
-          </div>
-        ) : <span style={{ gridArea: 'hinge', color: '#ccc', fontSize: 12, textAlign: 'center' }}>—</span>}
+        {[['width', 'w', 'height'], ['height', 'h', 'qty'], ['depth', 'd', 'qty'], ['qty', 'qty', 'search']].map(([field, area, next]) => {
+          const issue = issueFor(field)
+          // A panel's thickness side is the material's: shown, not edited.
+          const locked = field === fixedDim
+          return (
+            <div key={field} style={{ gridArea: area, minWidth: 0 }}>
+              <input style={{ ...inputStyle, width: '100%', boxSizing: 'border-box', ...(locked ? { background: '#f4f4f4', color: '#999' } : {}) }}
+                className={issue ? 'qo-invalid' : undefined} aria-invalid={Boolean(issue)}
+                type="number" min={field === 'qty' ? 1 : 0} step="1" readOnly={locked}
+                aria-label={t(`quickOrder.${field}`)} data-qo-line={key} data-qo-field={field} onKeyDown={enterTo(next)}
+                value={line[field] ?? ''} onChange={e => onChange({ [field]: e.target.value })} />
+              {issue && <div className="qo-field-msg" role="alert">{issueShort(issue, t)}</div>}
+            </div>
+          )
+        })}
+        {blind
+          ? sideToggle(line.options?.blindSide, side => setOption({ blindSide: side }), 'blindSide')
+          : takesHinge
+            ? sideToggle(line.hinge_side, side => onChange({ hinge_side: side }), 'hinge')
+            : <span style={{ gridArea: 'hinge', color: '#ccc', fontSize: 12, textAlign: 'center' }}>—</span>}
         <select style={{ ...inputStyle, gridArea: 'light' }} aria-label={t('quickOrder.lighting')} value={line.lighting || 'none'} onChange={e => onChange({ lighting: e.target.value })}>
           {['none', 'interior', 'under', 'both'].map(v => <option key={v} value={v}>{t(`quickOrder.lighting_${v}`)}</option>)}
         </select>
-        <div style={{ gridArea: 'front', minWidth: 0 }}><MaterialSelect value={line.front_material} onChange={v => onChange({ front_material: v })} materials={boards} emptyLabel={t('quickOrder.orderFront')} /></div>
+        <Cell area="carc" line={key} field="carcass" issue={issueFor('carcass')} t={t}>
+          {hasCarcass
+            ? <MaterialSelect value={line.carcass_material} onChange={v => onChange({ carcass_material: v })} materials={boards} emptyLabel={t('quickOrder.sameAsOrder')} />
+            : <span style={{ color: '#ccc', fontSize: 12 }}>—</span>}
+        </Cell>
+        <Cell area="front" line={key} field="front" issue={issueFor('front')} t={t}>
+          <MaterialSelect value={line.front_material} onChange={v => onChange({ front_material: v })} materials={boards} emptyLabel={t('quickOrder.sameAsOrder')} />
+        </Cell>
         <div style={{ gridArea: 'price', textAlign: 'end', fontSize: 13, fontWeight: 700 }}>
-          {priced ? money(priced.price) : '…'}
+          {priced?.invalid ? '—' : priced ? money(priced.price) : '…'}
           {showCosts && priced && priced.cost != null && <div style={{ fontSize: 11, color: '#999', fontWeight: 400 }}>{t('quickOrder.costShort')} {money(priced.cost)}</div>}
         </div>
         <button type="button" style={{ ...btn, gridArea: 'del', padding: '4px 8px' }} aria-label={t('quickOrder.removeLine')} onClick={onRemove}>×</button>
       </div>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', marginTop: 6, paddingInlineStart: 52 }}>
+        {blind && (
+          <label data-qo-blind-width data-qo-line={key} data-qo-field="blindWidth" className={issueFor('blindWidth') ? 'qo-invalid' : undefined}
+            style={{ display: 'inline-flex', gap: 6, alignItems: 'center', fontSize: 12, color: '#555', fontWeight: 600, flexWrap: 'wrap' }}>
+            {t('quickOrder.blindWidth')}
+            <input type="number" min="1" style={{ ...inputStyle, width: 72, padding: '3px 6px' }} aria-label={t('quickOrder.blindWidth')}
+              value={line.options?.blindWidth ?? BLIND_PANEL_WIDTH}
+              onChange={e => setOption({ blindWidth: e.target.value === '' ? '' : Number(e.target.value) })} />
+            <span style={{ fontWeight: 400, color: '#999' }}>{t('quickOrder.mm')}</span>
+            {issueFor('blindWidth') && <span className="qo-field-msg" role="alert">{issueShort(issueFor('blindWidth'), t)}</span>}
+          </label>
+        )}
         {(line.accessories || []).map((a, i) => (
           <span key={i} style={{ display: 'inline-flex', gap: 4, alignItems: 'center', fontSize: 12, whiteSpace: 'nowrap', background: '#f3efe8', borderRadius: 12, padding: '2px 4px 2px 10px' }}>
             {a.accessory_name || a.spec?.name || accessoriesById[a.accessory]?.name}

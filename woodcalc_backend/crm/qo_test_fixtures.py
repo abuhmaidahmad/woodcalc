@@ -50,6 +50,7 @@ class QuickOrderWorld:
         client.force_authenticate(user)
         return client
 
+    # Every size set, as the editor saves a line (an empty size is refused on send).
     def order_payload(self, **extra):
         return {
             'client': self.client.id, 'carcass_material': self.carcass.id, 'front_material': self.front.id,
@@ -57,14 +58,14 @@ class QuickOrderWorld:
             'countertop_material': self.worktop.id, 'countertop_meters': '3.00', 'skirting_meters': '2.00',
             'extras': [{'label': 'Delivery', 'qty': 1, 'unitPrice': 30}],
             'lines': [
-                {'item_type': 'cabinet', 'category': 'base', 'subtype': 'Standard', 'width': 600, 'qty': 2,
+                {'item_type': 'cabinet', 'category': 'base', 'subtype': 'Standard', 'width': 600, 'height': 720, 'depth': 560, 'qty': 2,
                  'hinge_side': 'left', 'options': {'templateId': 'base_std_600'},
                  'accessories': [{'accessory': self.pullout.id, 'qty': 1, 'spec': {}}]},
-                {'item_type': 'cabinet', 'category': 'base', 'subtype': 'Drawers', 'width': 600, 'qty': 1,
+                {'item_type': 'cabinet', 'category': 'base', 'subtype': 'Drawers', 'width': 600, 'height': 720, 'depth': 560, 'qty': 1,
                  'options': {'templateId': 'base_drw_600'}},
-                {'item_type': 'cabinet', 'category': 'tall', 'subtype': 'Pantry', 'width': 600, 'qty': 1,
+                {'item_type': 'cabinet', 'category': 'tall', 'subtype': 'Pantry', 'width': 600, 'height': 2220, 'depth': 560, 'qty': 1,
                  'hinge_side': 'right', 'lighting': 'interior', 'options': {'templateId': 'tall_pantry_600'}},
-                {'item_type': 'filler', 'category': 'accessories', 'subtype': 'Filler', 'width': 50, 'qty': 1,
+                {'item_type': 'filler', 'category': 'accessories', 'subtype': 'Filler', 'width': 50, 'height': 720, 'depth': 560, 'qty': 1,
                  'options': {'templateId': 'acc_filler_50'}},
             ],
             **extra,

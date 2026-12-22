@@ -29,7 +29,7 @@ from tenants.utils import get_membership_for_user
 
 from manufacturing.models import WorkOrder
 
-from .models import Client, Project, QuickOrder, QuickOrderLine, QuickOrderLineAccessory
+from .models import Client, Project, QuickOrder, QuickOrderLine, QuickOrderLineAccessory, Room
 from .quick_order_engine import EngineError, engine_inputs, engine_version, quote
 
 ORDER_COST_FIELDS = ('cost_total', 'original_cost', 'current_cost')
@@ -91,6 +91,25 @@ class QuickOrderLineSerializer(serializers.ModelSerializer):
     def validate_qty(self, value):
         if value < 1 or value > 500:
             raise serializers.ValidationError('Quantity must be between 1 and 500.')
+        return value
+
+    # The editor checks sizes before saving (with the allowed range per cabinet
+    # type, translated); these are the server's backup: no zero sizes. A blank
+    # height or depth is still accepted from older drafts and API clients; the
+    # engine refuses it on send.
+    def validate_width(self, value):
+        if not value:
+            raise serializers.ValidationError('Width must be more than 0 mm.')
+        return value
+
+    def validate_height(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError('Height must be more than 0 mm.')
+        return value
+
+    def validate_depth(self, value):
+        if value is not None and value <= 0:
+            raise serializers.ValidationError('Depth must be more than 0 mm.')
         return value
 
     def validate_accessories(self, value):
@@ -282,6 +301,31 @@ class QuickOrderViewSet(TenantScopedMixin, ModelViewSet):
                                 rates=source.rates, margin_pct=source.margin_pct)
         return Response(QuickOrderSerializer(order, context=self.get_serializer_context()).data,
                         status=status.HTTP_201_CREATED)
+
+    # Most recent planner rooms counted for usage: enough to know what a
+    # company builds, without reading every room it ever drew.
+    USAGE_ROOMS = 300
+
+    @action(detail=False, methods=['get'], url_path='cabinet-usage')
+    def cabinet_usage(self, request):
+        """How often the company uses each catalog cabinet, so the order
+        editor's cabinet box can list the most used first: Quick Order lines by
+        template id (times qty), planner rooms by category and label."""
+        templates = {}
+        lines = QuickOrderLine.objects.filter(order__tenant=request.company).values_list('options', 'qty')
+        for options, qty in lines:
+            tid = (options or {}).get('templateId')
+            if tid:
+                templates[tid] = templates.get(tid, 0) + max(1, qty or 1)
+        labels = {}
+        rooms = (Room.objects.filter(project__client__tenant=request.company)
+                 .order_by('-updated_at').values_list('planner_data', flat=True)[:self.USAGE_ROOMS])
+        for data in rooms:
+            for cab in (data or {}).get('cabinets') or []:
+                if isinstance(cab, dict) and cab.get('category') and cab.get('label'):
+                    key = f"{cab['category']}|{cab['label']}"
+                    labels[key] = labels.get(key, 0) + 1
+        return Response({'templates': templates, 'labels': labels})
 
     @action(detail=False, methods=['get'], url_path='engine-inputs')
     def engine_inputs(self, request):

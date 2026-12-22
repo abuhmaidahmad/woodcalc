@@ -49,6 +49,13 @@ function mergeConfig(base, overrides = {}) {
 	});
 	return out;
 }
+function blindPanelWidth(cab) {
+	const w = Number(cab?.blindWidth);
+	return w > 0 ? w : 650;
+}
+function blindSideOf(cab) {
+	return cab?.blindSide === "right" ? "right" : "left";
+}
 //#endregion
 //#region src/features/kitchen_planner/accessories.js
 var SPEC_FIELDS = [
@@ -743,6 +750,7 @@ function cabinetConfig(c) {
 		accessories: c.accessories,
 		legDepth: c.legDepth,
 		blindSide: c.blindSide,
+		blindWidth: c.blindWidth,
 		...c.floating && FLOATING_CATEGORIES.includes(c.category) ? { floating: true } : {}
 	};
 }
@@ -1280,10 +1288,10 @@ function calculateCabinet(config) {
 			panels.push({
 				name: "Blind panel",
 				qty: 1,
-				width: round2$3(650 - 2 * T$2),
+				width: round2$3(blindPanelWidth(config) - 2 * T$2),
 				depth: blindH,
 				thickness: T$2,
-				notes: "Closes the blind section, no edge banding"
+				notes: `Closes the blind section on the ${blindSideOf(config).toUpperCase()}, no edge banding`
 			});
 			panels.push({
 				name: "Blind stile",
@@ -1361,7 +1369,7 @@ function calculateCabinet(config) {
 	const fullDoorHeight = round2$3(H - 3);
 	const isBlind = config.subtype === "Blind";
 	const isHobOven = config.subtype === "Hob + Oven";
-	const oneDoorWidth = isBlind ? round2$3(W - 650 - 3) : round2$3(W - 3);
+	const oneDoorWidth = isBlind ? round2$3(W - blindPanelWidth(config) - 3) : round2$3(W - 3);
 	const splitDoorWidth = (n) => round2$3(W / n - 3);
 	const twoDoorWidthEach = splitDoorWidth(2);
 	const defaultDoorCount = getDefaultDoorCount(W);
@@ -1725,7 +1733,7 @@ function calculateCabinet(config) {
 		depth: 150,
 		thickness: T$2,
 		faceMaterial: "front",
-		notes: `150mm fascia beside the door, door height`
+		notes: `150mm fascia on the ${blindSideOf(config).toUpperCase()} of the door (blind side), door height`
 	});
 	const summary = {
 		width: W,
@@ -1790,6 +1798,75 @@ function applyEngineFlags(flags = {}) {
 		bottomMaterialCode: flags.drawer_bottom_material_sku,
 		bottomThickness: flags.drawer_bottom_thickness_mm
 	});
+}
+//#endregion
+//#region src/features/quick_order/sizeLimits.js
+var SIZE_LIMITS = {
+	base: {
+		width: [100, 1500],
+		height: [300, 1e3],
+		depth: [250, 800]
+	},
+	wall: {
+		width: [100, 1500],
+		height: [150, 1500],
+		depth: [150, 600]
+	},
+	tall: {
+		width: [200, 1500],
+		height: [1200, 2800],
+		depth: [250, 800]
+	},
+	corner: {
+		width: [600, 1600],
+		height: [150, 2800],
+		depth: [250, 1200]
+	},
+	vanity: {
+		width: [200, 1500],
+		height: [300, 1e3],
+		depth: [250, 700]
+	},
+	"Side Panel": {
+		width: [10, 60],
+		height: [100, 2800],
+		depth: [100, 1200]
+	},
+	Panel: {
+		width: [10, 60],
+		height: [100, 2800],
+		depth: [100, 1200]
+	},
+	"Top Panel": {
+		width: [100, 3e3],
+		height: [10, 60],
+		depth: [100, 1200]
+	},
+	Filler: {
+		width: [10, 600],
+		height: [100, 2800],
+		depth: [20, 1200]
+	},
+	Shelf: {
+		width: [100, 2500],
+		height: [10, 80],
+		depth: [100, 800]
+	},
+	"Toe Kick": {
+		width: [100, 3e3],
+		height: [50, 250],
+		depth: [10, 200]
+	},
+	appliance: {
+		width: [300, 1500],
+		height: [300, 2500],
+		depth: [300, 1e3]
+	}
+};
+var QTY_LIMITS = [1, 500];
+function sizeRange(line, dim) {
+	const sub = line?.subtype || "";
+	return (SIZE_LIMITS[sub] || (sub.startsWith("Freestanding") ? SIZE_LIMITS.appliance : SIZE_LIMITS[line?.category]))?.[dim] || null;
 }
 //#endregion
 //#region src/features/kitchen_planner/partNamesAr.js
@@ -4418,9 +4495,17 @@ function cabinetPieces(cab, badge, idFor, { constructionSettings = null, kitchen
 		if (part.source === "Door" || part.source === "Drawer front") return piece(code, part.source === "Door" ? "Door" : "Drawer Front", part.length, part.width, part.thickness, "front", cab.frontMaterialCode, frontName, true, allRound(frontName), part);
 		const p = panelFor(part.source);
 		const eb = panelEdgeBanding(p, null, null, carcassName, frontName, cab.doorStyle);
-		if (isBackPanel(p)) return piece(code, p.name, part.length, part.width, p.thickness, "back", p.materialCode, p.materialCode || `HDF ${p.thickness}mm`, false, eb, part);
-		if (panelFace(p) === "front") return piece(code, p.name, part.length, part.width, part.thickness, "front", cab.frontMaterialCode, frontName, true, eb, part);
-		return piece(code, p.name, part.length, part.width, part.thickness, "carcass", cab.carcassMaterialCode, carcassName, false, eb, part);
+		if (cab.subtype === "Blind" && p.name.startsWith("Blind")) {
+			const made = pieceFor(p, eb);
+			made.note = blindSideNote(cab.blindSide);
+			return made;
+		}
+		return pieceFor(p, eb);
+		function pieceFor(p, eb) {
+			if (isBackPanel(p)) return piece(code, p.name, part.length, part.width, p.thickness, "back", p.materialCode, p.materialCode || `HDF ${p.thickness}mm`, false, eb, part);
+			if (panelFace(p) === "front") return piece(code, p.name, part.length, part.width, part.thickness, "front", cab.frontMaterialCode, frontName, true, eb, part);
+			return piece(code, p.name, part.length, part.width, part.thickness, "carcass", cab.carcassMaterialCode, carcassName, false, eb, part);
+		}
 	});
 	const box = result.drawerBox;
 	const drawerMats = resolveDrawerMaterials();
@@ -4460,6 +4545,9 @@ function metalSidedBack(cab, result, n, drawerSystems) {
 		height,
 		thickness
 	};
+}
+function blindSideNote(blindSide) {
+	return blindSide === "right" ? "Blind side RIGHT / الجهة العمياء يمين" : "Blind side LEFT / الجهة العمياء يسار";
 }
 //#endregion
 //#region src/features/library/pricing.js
@@ -6342,6 +6430,7 @@ var PASSTHROUGH_OPTIONS = [
 	"zonePreset",
 	"legDepth",
 	"blindSide",
+	"blindWidth",
 	"hob",
 	"shelves",
 	"shelfMaterial",
@@ -6452,6 +6541,9 @@ function lineToPlannerCabinet(line, ctx, copy = 0) {
 	}));
 	if (accessories.length) cab.accessories = accessories;
 	return cab;
+}
+function fixedDimension(line) {
+	return PANEL_THICKNESS_SUBTYPES[line?.subtype] || null;
 }
 function lineTakesHingeSide(line, ctx) {
 	return hasSingleDoorWidth(lineToPlannerCabinet({
@@ -6565,31 +6657,96 @@ function cabinetContext(order, ec) {
 }
 var positive = (v) => Number(v) > 0;
 var lineKey = (line) => line.id ?? line.uid;
-function validateOrder(order, ec) {
+var isEmpty = (v) => v == null || String(v).trim() === "";
+var DIMS = [
+	"width",
+	"height",
+	"depth"
+];
+function lineFieldIssues(line) {
 	const issues = [];
-	if (!order.client) issues.push({ code: "no_client" });
-	if (!(order.lines || []).length) issues.push({ code: "no_lines" });
-	if (!order.carcass_material || !ec.materialsById[order.carcass_material]) issues.push({ code: "no_carcass" });
-	if (!order.front_material || !ec.materialsById[order.front_material]) issues.push({ code: "no_front" });
-	if (positive(order.countertop_meters) && !ec.materialsById[order.countertop_material]) issues.push({ code: "no_countertop" });
-	const cc = cabinetContext(order, ec);
-	if (!cc) return [...issues, { code: "no_height_standard" }];
-	for (const line of order.lines || []) {
-		const key = lineKey(line);
-		if (!positive(line.width) || !positive(line.qty) || line.height != null && line.height !== "" && !positive(line.height) || line.depth != null && line.depth !== "" && !positive(line.depth)) {
+	const key = lineKey(line);
+	const fixed = fixedDimension(line);
+	for (const dim of DIMS) {
+		if (dim === fixed) continue;
+		const v = line[dim];
+		if (isEmpty(v) || !positive(v)) {
 			issues.push({
-				code: "zero_size",
-				line: key
+				code: "size_required",
+				line: key,
+				field: dim,
+				params: { dim }
 			});
 			continue;
 		}
+		const range = sizeRange(line, dim);
+		if (range && (Number(v) < range[0] || Number(v) > range[1])) issues.push({
+			code: "size_range",
+			line: key,
+			field: dim,
+			params: {
+				dim,
+				min: range[0],
+				max: range[1]
+			}
+		});
+	}
+	const qty = Number(line.qty);
+	if (isEmpty(line.qty) || !Number.isInteger(qty) || qty < QTY_LIMITS[0] || qty > QTY_LIMITS[1]) issues.push({
+		code: "qty_range",
+		line: key,
+		field: "qty",
+		params: {
+			min: QTY_LIMITS[0],
+			max: QTY_LIMITS[1]
+		}
+	});
+	return issues;
+}
+function draftIssues(order) {
+	const issues = [];
+	if (!order.client) issues.push({
+		code: "no_client",
+		field: "client"
+	});
+	for (const line of order.lines || []) issues.push(...lineFieldIssues(line));
+	return issues;
+}
+function validateOrder(order, ec) {
+	const issues = draftIssues(order);
+	if (!(order.lines || []).length) issues.push({
+		code: "no_lines",
+		field: "cabinet_search"
+	});
+	if (!order.carcass_material || !ec.materialsById[order.carcass_material]) issues.push({
+		code: "no_carcass",
+		field: "carcass_material"
+	});
+	if (!order.front_material || !ec.materialsById[order.front_material]) issues.push({
+		code: "no_front",
+		field: "front_material"
+	});
+	if (positive(order.countertop_meters) && !ec.materialsById[order.countertop_material]) issues.push({
+		code: "no_countertop",
+		field: "countertop_material"
+	});
+	const cc = cabinetContext(order, ec);
+	if (!cc) return [...issues, {
+		code: "no_height_standard",
+		field: "height_standard"
+	}];
+	const badLines = new Set(issues.filter((i) => i.line != null).map((i) => i.line));
+	for (const line of order.lines || []) {
+		const key = lineKey(line);
+		if (badLines.has(key)) continue;
 		for (const ref of [
 			"carcass_material",
 			"front_material",
 			"drawer_system"
 		]) if (line[ref] && !(ref === "drawer_system" ? ec.drawerSystemsById : ec.materialsById)[line[ref]]) issues.push({
 			code: "unknown_material",
-			line: key
+			line: key,
+			field: ref === "carcass_material" ? "carcass" : "front"
 		});
 		const [cab] = orderCabinets({
 			...order,
@@ -6598,18 +6755,38 @@ function validateOrder(order, ec) {
 				qty: 1
 			}]
 		}, cc.ctx);
-		if (!(cab.width > 0 && cab.height > 0 && cab.depth > 0)) issues.push({
-			code: "zero_size",
-			line: key
-		});
-		if ((isCarcassCabinet(cab) ? [cab.carcassMaterialCode, cab.frontMaterialCode] : [cab.frontMaterialCode]).some((code) => !code || !ec.materialsMap[code])) issues.push({
+		const codes = isCarcassCabinet(cab) ? [cab.carcassMaterialCode, cab.frontMaterialCode] : [cab.frontMaterialCode];
+		const headerMissing = issues.some((i) => i.code === "no_carcass" || i.code === "no_front");
+		if ((line.carcass_material || line.front_material || !headerMissing) && codes.some((code) => !code || !ec.materialsMap[code])) issues.push({
 			code: "unresolved_material",
-			line: key
+			line: key,
+			field: line.front_material || !line.carcass_material ? "front" : "carcass"
 		});
 		if (lineTakesHingeSide(line, cc.ctx) && !["left", "right"].includes(line.hinge_side)) issues.push({
 			code: "no_hinge",
-			line: key
+			line: key,
+			field: "hinge"
 		});
+		if (cab.subtype === "Blind") {
+			if (!["left", "right"].includes(line.options?.blindSide)) issues.push({
+				code: "no_blind_side",
+				line: key,
+				field: "blindSide"
+			});
+			const set = line.options?.blindWidth;
+			const min = 200;
+			const max = Math.max(min, Number(cab.width) - 103);
+			const bw = blindPanelWidth(cab);
+			if (!isEmpty(set) && !positive(set) || bw < min || bw > max) issues.push({
+				code: "bad_blind_width",
+				line: key,
+				field: "blindWidth",
+				params: {
+					min,
+					max
+				}
+			});
+		}
 	}
 	return issues;
 }
@@ -6675,7 +6852,7 @@ function bomCost(pieces, inputs, rates) {
 }
 //#endregion
 //#region src/features/quick_order/server/engineCli.js
-var ENGINE_VERSION = "2a3f100b0d3e";
+var ENGINE_VERSION = "da547d8377c5";
 function run(req) {
 	if (req.op === "quote") {
 		const { _totals, _cabinets, ...out } = quoteOrder(req.order, req.inputs, { woNumber: req.wo_number || null });

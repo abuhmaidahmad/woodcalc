@@ -10,6 +10,7 @@ RectAreaLightUniformsLib.init()
 import React, { useMemo, Suspense, useState, useEffect, useCallback, useContext, useRef, createContext } from 'react'
 import { COUNTERTOP_MATERIALS } from './CabinetCatalog'
 import { CT_OVERHANG_DEFAULTS, countertopOverhang, hasCountertop } from './countertopOverhang'
+import { blindPanelWidth } from './blindCorner'
 import { isLShape, lShapeLeg, lShapeSide, lShapeDoorWidths, L_DOOR_GAP } from './lShape'
 import { sinkRenderProps } from './sinkOptions'
 import { MATERIAL_DB, lamToCt } from './materialData'
@@ -725,9 +726,8 @@ function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
 const CHROME = { color: '#d9dcdf', metalness: 0.9, roughness: 0.2 }
 const RAIL_POST_ANGLES = [0.3, 0.85, 1.57, 2.29, 2.84]
 
-function HalfMoonTrays({ W, H, D, hand = 'left' }) {
+function HalfMoonTrays({ W, H, D, hand = 'left', blindW = BLIND_PANEL_WIDTH / 1000 }) {
   const T = 0.018
-  const blindW = BLIND_PANEL_WIDTH / 1000
   const px = hand === 'right' ? W / 2 - blindW - 0.03 : -W / 2 + blindW + 0.03
   const pz = D / 2 - 0.05
   const reachOpening = W - blindW - 0.03 - T - 0.012
@@ -812,9 +812,8 @@ function leMansOutline(reachBlind, reachOpening, depth) {
   return pts
 }
 
-function LeMansTrays({ W, H, D, hand = 'left' }) {
+function LeMansTrays({ W, H, D, hand = 'left', blindW = BLIND_PANEL_WIDTH / 1000 }) {
   const T = 0.018
-  const blindW = BLIND_PANEL_WIDTH / 1000
   const toBlind = hand === 'right' ? 1 : -1
   const px = hand === 'right' ? W / 2 - blindW - 0.03 : -W / 2 + blindW + 0.03
   const pz = D / 2 - 0.05
@@ -1109,9 +1108,9 @@ function insertsFor3D(cab) {
 // The panel closing the blind section's front (formulaEngine's 'Blind panel'
 // and its stile). The closed cabinet's solid block stands in for it; once the
 // cabinet is opened and drawn as real panels it has to be drawn itself.
-function BlindFrontPanel({ W, H, D, blindSide = 'left', color, matProps }) {
+function BlindFrontPanel({ W, H, D, blindSide = 'left', blindW = BLIND_PANEL_WIDTH / 1000, color, matProps }) {
   const T = 0.018
-  const w = BLIND_PANEL_WIDTH / 1000 - T
+  const w = blindW - T
   const x = blindSide === 'right' ? W / 2 - T - w / 2 : -W / 2 + T + w / 2
   return (
     <SmartBox args={[w, H - 0.002, T]} position={[x, H / 2, D / 2 - T / 2]}
@@ -1360,13 +1359,13 @@ function doorHinge(i, count, singleSide = 'left') {
   return i % 2 === 0 ? 'left' : 'right'
 }
 
-function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null, pullOut = null, inserts = null, keyPrefix = '', openAngle = DOOR_OPEN_ANGLE }) {
+function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', blindWidthMm = BLIND_PANEL_WIDTH, hingeSide = 'left', niche = null, lift = null, pullOut = null, inserts = null, keyPrefix = '', openAngle = DOOR_OPEN_ANGLE }) {
   const matProps = getMaterialProps(frontMaterial)
   const golaHex = GOLA_COLORS[golaColor] || GOLA_COLORS.black
   const effectiveDoorStyle = isWallCabinet ? 'Push' : doorStyle
   const GOLA_RECESS = (effectiveDoorStyle === 'Gola' && !isTall) ? GOLA_FRONT_DROP : 0
   const doorH = H - GOLA_RECESS
-  const BLIND_PANEL_W_M = BLIND_PANEL_WIDTH / 1000
+  const BLIND_PANEL_W_M = blindWidthMm / 1000
   const doorW = isBlind ? Math.max(0.05, W - BLIND_PANEL_W_M - 0.003) : W / numDoors
   const doors = []
 
@@ -3331,12 +3330,12 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         )
       })()}
       {showInterior && isBlindCab && (
-        <BlindFrontPanel W={W} H={H} D={D} blindSide={cab.blindSide || 'left'} color={carcassColor} matProps={carcassMatProps} />
+        <BlindFrontPanel W={W} H={H} D={D} blindSide={cab.blindSide || 'left'} blindW={blindPanelWidth(cab) / 1000} color={carcassColor} matProps={carcassMatProps} />
       )}
       {showInterior && isBlindCab && cornerFittingEntry(cab) && (() => {
         const fitting = cornerFittingEntry(cab)
         const Trays = cornerFittingKind(fitting) === 'lemans' ? LeMansTrays : HalfMoonTrays
-        return <Trays W={W} H={H} D={D} hand={accessoryHand(cab, fitting)} />
+        return <Trays W={W} H={H} D={D} hand={accessoryHand(cab, fitting)} blindW={blindPanelWidth(cab) / 1000} />
       })()}
       {showLegs && !isLCab && cab.skirtingSides && cab.skirtingSides.length > 0 && (
         <SkirtingBoard sides={cab.skirtingSides} W={W} D={D} legH={legH} skirtingMaterial={cab.skirtingMaterial} countertopMat={countertopMat} />
@@ -3467,6 +3466,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
               splitEnabled={requestedDoorCount > 1}
               isBlind={isBlindCab}
               blindSide={cab.blindSide || 'left'}
+              blindWidthMm={blindPanelWidth(cab)}
               hingeSide={cab.hingeSide || 'left'}
               niche={niche}
               lift={liftFor3D(cab)}

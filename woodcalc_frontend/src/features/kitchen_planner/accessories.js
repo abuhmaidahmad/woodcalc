@@ -26,14 +26,14 @@ const SPEC_FIELDS = [
 
 const num = (v) => (v === null || v === undefined || v === '' ? null : Number(v));
 
-// Hidden section of a blind corner; must match BLIND_PANEL_WIDTH in
-// formulaEngine.js (not imported: formulaEngine imports this module).
-export const BLIND_SECTION_MM = 650;
+// Hidden section of a blind corner (blindCorner.js, shared with formulaEngine.js).
+import { BLIND_PANEL_WIDTH, blindPanelWidth } from './blindCorner';
+export const BLIND_SECTION_MM = BLIND_PANEL_WIDTH;
 
 // Clear door opening of a blind corner (mm), or null for other cabinets.
 export function blindDoorOpening(cab) {
   if (cab?.subtype !== 'Blind') return null;
-  return Math.max(0, (Number(cab.width) || 0) - BLIND_SECTION_MM);
+  return Math.max(0, (Number(cab.width) || 0) - blindPanelWidth(cab));
 }
 
 export function accessorySpec(acc) {

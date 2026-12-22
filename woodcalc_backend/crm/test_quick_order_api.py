@@ -3,7 +3,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from rest_framework.test import APIClient
 
-from crm.models import Client, Project, QuickOrder
+from crm.models import Client, Project, QuickOrder, Room
 from inventory.models import Accessory, DrawerSystem, Material
 from tenants.models import Company, CompanyMembership, CompanySettings
 
@@ -25,7 +25,7 @@ def enable(company):
     settings.save()
 
 
-class QuickOrderApiTests(TestCase):
+class QuickOrderApiBase(TestCase):
     def setUp(self):
         self.d = Company.objects.create(name='Demadera', slug='demadera', status=Company.Status.ACTIVE)
         self.o = Company.objects.create(name='Other', slug='other', status=Company.Status.ACTIVE)
@@ -72,6 +72,8 @@ class QuickOrderApiTests(TestCase):
         self.assertEqual(res.status_code, 201, res.content)
         return res.json()
 
+
+class QuickOrderApiTests(QuickOrderApiBase):
     # ── flag ────────────────────────────────────────────────────────────────
     def test_flag_off_company_gets_403_everywhere(self):
         api = self.as_(self.other_owner)
@@ -189,3 +191,62 @@ class QuickOrderApiTests(TestCase):
         self.assertNotEqual(copy['reference'], order['reference'])
         self.assertEqual(len(copy['lines']), 2)
         self.assertEqual(len(copy['lines'][0]['accessories']), 2)
+
+
+class QuickOrderLineChecksTests(QuickOrderApiBase):
+    """The server's backup checks on a line, behind the editor's own."""
+
+    def line_errors(self, **fields):
+        payload = self.payload()
+        payload['lines'][0].update(fields)
+        res = self.as_(self.owner).post(URL, payload, format='json')
+        self.assertEqual(res.status_code, 400, res.content)
+        return res.json()['lines'][0]
+
+    def test_zero_width_is_refused(self):
+        self.assertIn('width', self.line_errors(width=0))
+
+    def test_zero_height_and_depth_are_refused(self):
+        errors = self.line_errors(height=0, depth=0)
+        self.assertIn('height', errors)
+        self.assertIn('depth', errors)
+
+    def test_zero_quantity_is_refused(self):
+        self.assertIn('qty', self.line_errors(qty=0))
+
+    def test_negative_width_is_refused(self):
+        self.assertIn('width', self.line_errors(width=-5))
+
+
+class CabinetUsageTests(QuickOrderApiBase):
+    """Most-used cabinets for the order editor's cabinet box."""
+    USAGE = URL + 'cabinet-usage/'
+
+    def test_counts_quick_order_lines_by_template_and_qty(self):
+        self.create()
+        self.create()
+        res = self.as_(self.owner).get(self.USAGE)
+        self.assertEqual(res.status_code, 200)
+        self.assertEqual(res.json()['templates'], {'base_std_450': 2})
+
+    def test_counts_planner_rooms_by_category_and_label(self):
+        Room.objects.create(project=self.project_d, name='Kitchen', planner_data={'cabinets': [
+            {'category': 'base', 'label': 'Base 600'}, {'category': 'base', 'label': 'Base 600'},
+            {'category': 'corner', 'label': 'Blind 1200'}, {'label': 'no category'}, 'not a cabinet',
+        ]})
+        labels = self.as_(self.owner).get(self.USAGE).json()['labels']
+        self.assertEqual(labels, {'base|Base 600': 2, 'corner|Blind 1200': 1})
+
+    def test_only_the_companys_own(self):
+        other_project = Project.objects.create(client=self.client_o, name='Theirs')
+        Room.objects.create(project=other_project, name='K', planner_data={'cabinets': [{'category': 'base', 'label': 'Base 900'}]})
+        enable(self.o)
+        self.create()
+        mine = self.as_(self.owner).get(self.USAGE).json()
+        self.assertNotIn('base|Base 900', mine['labels'])
+        theirs = self.as_(self.other_owner).get(self.USAGE).json()
+        self.assertEqual(theirs['templates'], {})
+        self.assertEqual(theirs['labels'], {'base|Base 900': 1})
+
+    def test_needs_the_feature(self):
+        self.assertEqual(self.as_(self.other_owner).get(self.USAGE).status_code, 403)

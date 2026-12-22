@@ -30,7 +30,7 @@ const PANEL_THICKNESS_SUBTYPES = { 'Side Panel': 'width', 'Top Panel': 'height' 
 
 // Planner fields a line may carry in `options` and pass straight to its cabinet.
 const PASSTHROUGH_OPTIONS = [
-  'doorCount', 'zonePreset', 'legDepth', 'blindSide', 'hob', 'shelves', 'shelfMaterial', 'shelfDouble',
+  'doorCount', 'zonePreset', 'legDepth', 'blindSide', 'blindWidth', 'hob', 'shelves', 'shelfMaterial', 'shelfDouble',
   'openBoxMaterialSource', 'nicheLowerDoorH', 'nicheUpperDoorH', 'hoodFrontH', 'hoodShelfH', 'floating',
 ]
 
@@ -128,6 +128,25 @@ export function lineToPlannerCabinet(line, ctx, copy = 0) {
   }))
   if (accessories.length) cab.accessories = accessories
   return cab
+}
+
+// A line's sizes as its cabinet gets them, for the editor to fill in when a
+// line is added (or an older draft left one empty): the planner also fixes a
+// cabinet's sizes when it's dropped in a room. A panel's thickness side is the
+// material's and isn't the line's to set.
+export function lineSizes(line, ctx) {
+  const cab = lineToPlannerCabinet({ ...line, qty: 1 }, ctx)
+  return { width: cab.width, height: cab.height, depth: cab.depth }
+}
+
+export function fixedDimension(line) {
+  return PANEL_THICKNESS_SUBTYPES[line?.subtype] || null
+}
+
+// A blind corner line: its blind side (left/right, no default) and blind width
+// (the planner's 650 mm unless the line sets its own) go into options.
+export function isBlindLine(line, templates) {
+  return lineTemplate(line, templates).subtype === 'Blind'
 }
 
 // Whether the line's cabinet takes a hinge side (one door across its width).

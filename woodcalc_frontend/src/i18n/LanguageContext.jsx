@@ -14,6 +14,15 @@ function interpolate(str, vars) {
   return str.replace(/\{\{(\w+)\}\}/g, (match, name) => (name in vars ? vars[name] : match))
 }
 
+// t() for a language: the key's text, English when the language lacks it.
+export function translator(language) {
+  return (key, vars) => {
+    if (typeof key !== 'string' || !key) return ''
+    const value = lookup(DICTIONARIES[language], key) ?? lookup(DICTIONARIES.en, key) ?? key
+    return typeof value === 'string' ? interpolate(value, vars) : value
+  }
+}
+
 function detectInitialLanguage() {
   try {
     const stored = localStorage.getItem('language')
@@ -34,11 +43,7 @@ export function LanguageProvider({ children }) {
     try { localStorage.setItem('language', lang) } catch {}
   }
 
-  const t = (key, vars) => {
-    if (typeof key !== 'string' || !key) return ''
-    const value = lookup(DICTIONARIES[language], key) ?? lookup(DICTIONARIES.en, key) ?? key
-    return typeof value === 'string' ? interpolate(value, vars) : value
-  }
+  const t = translator(language)
 
   return (
     <LanguageCtx.Provider value={{ language, setLanguage, t }}>

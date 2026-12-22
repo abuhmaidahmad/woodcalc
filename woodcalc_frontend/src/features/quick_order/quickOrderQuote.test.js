@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { quoteOrder, validateOrder, engineContext, bomCost } from './quickOrderQuote'
+import { quoteOrder, validateOrder, draftIssues, engineContext, bomCost } from './quickOrderQuote'
 import { hasCatalogPrice } from '../kitchen_planner/pricingEngine'
 import { INPUTS, ORDER, line } from './quoteFixtures'
 import { roomPieces } from '../rooms/roomPieces'
@@ -23,16 +23,46 @@ describe('Quick Order send validation', () => {
     expect(codes(withLine({ front_material: 999 }))).toContain('unknown_material')
   })
 
-  it('catches zero sizes, including a typed 0 the catalog would hide', () => {
-    expect(codes(withLine({ width: 0 }))).toEqual(['zero_size'])
-    expect(codes(withLine({ height: 0 }))).toEqual(['zero_size'])
-    expect(codes(withLine({ depth: '0' }))).toEqual(['zero_size'])
-    expect(codes(withLine({ qty: 0 }))).toEqual(['zero_size'])
-    expect(codes(withLine({ height: null, depth: '' }))).toEqual([])
+  it('refuses empty and zero sizes and a quantity under 1, on the field', () => {
+    const one = (fields) => validateOrder(withLine(fields), engineContext(INPUTS))
+    expect(one({ width: '' })).toEqual([{ code: 'size_required', line: 9, field: 'width', params: { dim: 'width' } }])
+    expect(one({ width: 0 })).toEqual([{ code: 'size_required', line: 9, field: 'width', params: { dim: 'width' } }])
+    expect(one({ height: null })).toEqual([{ code: 'size_required', line: 9, field: 'height', params: { dim: 'height' } }])
+    expect(one({ depth: '0' })).toEqual([{ code: 'size_required', line: 9, field: 'depth', params: { dim: 'depth' } }])
+    expect(one({ qty: 0 })).toEqual([{ code: 'qty_range', line: 9, field: 'qty', params: { min: 1, max: 500 } }])
+    expect(one({ qty: '' }).map(i => i.code)).toEqual(['qty_range'])
+    expect(one({ qty: 1.5 }).map(i => i.code)).toEqual(['qty_range'])
+  })
+
+  it('refuses sizes outside the range for the cabinet type, and says the range', () => {
+    const one = (fields) => validateOrder(withLine(fields), engineContext(INPUTS))
+    expect(one({ width: 60 })).toEqual([{ code: 'size_range', line: 9, field: 'width', params: { dim: 'width', min: 100, max: 1500 } }])
+    expect(one({ width: 6000 })[0].params).toEqual({ dim: 'width', min: 100, max: 1500 })
+    expect(one({ height: 2200 })[0]).toMatchObject({ code: 'size_range', field: 'height', params: { min: 300, max: 1000 } })
+    // A tall cabinet has its own range.
+    expect(codes(withLine({ category: 'tall', subtype: 'Pantry', height: 2200, options: { templateId: 'tall_pantry_600' }, hinge_side: 'right' }))).toEqual([])
+    expect(one({ width: 100 })).toEqual([])
+    expect(one({ width: 1500 })).toEqual([])
+  })
+
+  it('says a missing order material once, not again on each line using it', () => {
+    const list = validateOrder({ ...ORDER, front_material: null }, engineContext(INPUTS))
+    expect(list.map(i => i.code)).toEqual(['no_front'])
+  })
+
+  it('checks the order header with the field to mark', () => {
+    const fields = validateOrder({ ...ORDER, client: null, carcass_material: null, front_material: null }, engineContext(INPUTS)).filter(i => i.line == null).map(i => i.field)
+    expect(fields).toEqual(['client', 'carcass_material', 'front_material'])
+  })
+
+  it('a draft can be saved with no hinge or materials yet, but not with a bad size or no customer', () => {
+    expect(draftIssues({ ...ORDER, carcass_material: null, lines: [line(1, { hinge_side: '', options: { templateId: 'base_std_600' } })] })).toEqual([])
+    expect(draftIssues({ ...ORDER, client: null }).map(i => i.code)).toEqual(['no_client'])
+    expect(draftIssues(withLine({ width: '' })).map(i => i.code)).toEqual(['size_required'])
   })
 
   it('needs a hinge side on single-door cabinets only', () => {
-    expect(validateOrder(withLine({ hinge_side: '' }), engineContext(INPUTS))).toEqual([{ code: 'no_hinge', line: 9 }])
+    expect(validateOrder(withLine({ hinge_side: '' }), engineContext(INPUTS))).toEqual([{ code: 'no_hinge', line: 9, field: 'hinge' }])
     expect(codes(withLine({ hinge_side: '', width: 800, options: { templateId: 'base_std_800' } }))).toEqual([])
     expect(codes(withLine({ hinge_side: '', subtype: 'Drawers', options: { templateId: 'base_drw_600' } }))).toEqual([])
   })
@@ -110,5 +140,24 @@ describe('materials with no price of their own', () => {
     const inputs = { ...INPUTS, materials: INPUTS.materials.map(m => (m.sku === 'QTZ' ? { ...m, price_per_board: null } : m)) }
     expect(quoteOrder(ORDER, inputs).unpriced.map(m => m.sku)).toEqual(['QTZ'])
     expect(quoteOrder({ ...ORDER, countertop_meters: '0' }, inputs).unpriced).toEqual([])
+  })
+})
+
+describe('blind corner checks before sending', () => {
+  const blind = (options) => ({ ...ORDER, lines: [line(9, { category: 'corner', subtype: 'Blind', width: 1200, options: { templateId: 'base_blind_1200', ...options } })] })
+  const issues = (options) => validateOrder(blind(options), engineContext(INPUTS))
+
+  it('needs the blind side chosen (no default)', () => {
+    expect(issues({})).toEqual([{ code: 'no_blind_side', line: 9, field: 'blindSide' }])
+    expect(issues({ blindSide: 'left' })).toEqual([])
+    expect(issues({ blindSide: 'right' })).toEqual([])
+  })
+
+  it('takes a blind width that leaves the door at least 100 mm', () => {
+    expect(issues({ blindSide: 'left', blindWidth: 700 })).toEqual([])
+    const bad = { code: 'bad_blind_width', line: 9, field: 'blindWidth', params: { min: 200, max: 1097 } }
+    expect(issues({ blindSide: 'left', blindWidth: 1150 })).toEqual([bad])
+    expect(issues({ blindSide: 'left', blindWidth: 100 })).toEqual([bad])
+    expect(issues({ blindSide: 'left', blindWidth: -5 })).toEqual([bad])
   })
 })
