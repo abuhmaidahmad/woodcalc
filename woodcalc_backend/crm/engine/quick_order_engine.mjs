@@ -304,6 +304,11 @@ function lShapeLeg(cab) {
 	const max = Math.max(100, Math.min(W, D) - 150);
 	return Math.max(100, Math.min(want, max));
 }
+function lShapeDoorWidths(cab, panelT = 18) {
+	const leg = lShapeLeg(cab);
+	const round2 = (n) => Math.round(n * 100) / 100;
+	return [round2((Number(cab.width) || 0) - leg - panelT - 3), round2((Number(cab.depth) || 0) - leg - panelT - 3)];
+}
 //#endregion
 //#region src/features/kitchen_planner/formulaEngine.js
 var T$2 = 18;
@@ -1375,14 +1380,12 @@ function calculateCabinet(config) {
 		accessories: config.accessories
 	}) : null;
 	const pullFront = pullOut && pullOutMount(pullOut) === "front";
-	if (isLShape(config)) {
-		const lLeg = lShapeLeg({
-			width: W,
-			depth: D,
-			legDepth: config.legDepth
-		});
-		doorWidths.push(round2$3(W - lLeg - T$2 - 3), round2$3(D - lLeg - T$2 - 3));
-	} else if (columnCount === 1) doorWidths.push(oneDoorWidth);
+	if (isLShape(config)) doorWidths.push(...lShapeDoorWidths({
+		width: W,
+		depth: D,
+		legDepth: config.legDepth
+	}, T$2));
+	else if (columnCount === 1) doorWidths.push(oneDoorWidth);
 	else if (columnCount === 2) doorWidths.push(twoDoorWidthEach, twoDoorWidthEach);
 	else {
 		const each = splitDoorWidth(columnCount);
@@ -6672,7 +6675,7 @@ function bomCost(pieces, inputs, rates) {
 }
 //#endregion
 //#region src/features/quick_order/server/engineCli.js
-var ENGINE_VERSION = "8308a8996f3b";
+var ENGINE_VERSION = "2a3f100b0d3e";
 function run(req) {
 	if (req.op === "quote") {
 		const { _totals, _cabinets, ...out } = quoteOrder(req.order, req.inputs, { woNumber: req.wo_number || null });
