@@ -12,10 +12,11 @@ describe('cabinetConfig carries legDepth and blindSide', () => {
     expect(cfg.blindSide).toBe('right')
   })
 
+  // Corner door = corner width - arm depth - 18 (side panel) - 3 (gap).
   it('sizes L-shape doors from the cabinet legDepth', () => {
     const withLeg = calculateCabinet(cabinetConfig({ ...lShape, legDepth: 590 }))
-    expect(withLeg.doors.map(d => d.width)).toEqual([307, 307])
+    expect(withLeg.doors.map(d => d.width)).toEqual([289, 289])
     const def = calculateCabinet(cabinetConfig(lShape))
-    expect(def.doors.map(d => d.width)).not.toEqual([307, 307])
+    expect(def.doors.map(d => d.width)).not.toEqual([289, 289])
   })
 })

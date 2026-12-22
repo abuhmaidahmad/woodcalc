@@ -1381,7 +1381,7 @@ function calculateCabinet(config) {
 			depth: D,
 			legDepth: config.legDepth
 		});
-		doorWidths.push(round2$3(W - lLeg - 3), round2$3(D - lLeg - 3));
+		doorWidths.push(round2$3(W - lLeg - T$2 - 3), round2$3(D - lLeg - T$2 - 3));
 	} else if (columnCount === 1) doorWidths.push(oneDoorWidth);
 	else if (columnCount === 2) doorWidths.push(twoDoorWidthEach, twoDoorWidthEach);
 	else {
@@ -6672,7 +6672,7 @@ function bomCost(pieces, inputs, rates) {
 }
 //#endregion
 //#region src/features/quick_order/server/engineCli.js
-var ENGINE_VERSION = "514844b1c85f";
+var ENGINE_VERSION = "8308a8996f3b";
 function run(req) {
 	if (req.op === "quote") {
 		const { _totals, _cabinets, ...out } = quoteOrder(req.order, req.inputs, { woNumber: req.wo_number || null });
