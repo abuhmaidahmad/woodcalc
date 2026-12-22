@@ -13,9 +13,7 @@ const grooved = (c) => ({ ...c, backConstruction: 'groove' })
 afterEach(() => setCompanyBackPanel({}))
 
 describe("backConstruction 'surface' (the default)", () => {
-  // Expected to fail: the cut sizes are 5 mm deeper than the saved fixtures.
-  // https://github.com/abuhmaidahmad/woodcalc/issues/62 -- remove .fails once fixed.
-  it.fails('gives every cabinet exactly the cut sizes it had before grooves existed', () => {
+  it('gives every cabinet exactly the cut sizes it had before grooves existed', () => {
     Object.entries(SURFACE_CABINETS).forEach(([name, cab]) => {
       expect(cutSizes(calculateCabinet(cab)), name).toEqual(surfaceCutSizes[name])
       expect(cutSizes(calculateCabinet({ ...cab, backConstruction: 'surface' })), name).toEqual(surfaceCutSizes[name])
@@ -67,9 +65,7 @@ describe("backConstruction 'groove'", () => {
     expect(calculateCabinet(base600).backConstruction).toBe('surface')
   })
 
-  // Expected to fail: the cut sizes are 5 mm deeper than the saved fixtures.
-  // https://github.com/abuhmaidahmad/woodcalc/issues/62 -- remove .fails once fixed.
-  it.fails('leaves open boxes and sinks as they are', () => {
+  it('leaves open boxes and sinks as they are', () => {
     ['base_open', 'base_sink'].forEach(name => {
       const r = calculateCabinet(grooved(SURFACE_CABINETS[name]))
       expect(r.backGroove).toBeNull()

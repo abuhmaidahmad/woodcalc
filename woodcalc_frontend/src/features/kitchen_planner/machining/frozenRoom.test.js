@@ -12,9 +12,7 @@ const FROZEN_TODAY = { back_construction: 'surface', back_panel_thickness_mm: 8,
 afterEach(() => { setCompanyBackPanel({}); setRoomBackPanel(null) })
 
 describe('a confirmed room keeps its construction settings', () => {
-  // Expected to fail: the cut sizes are 5 mm deeper than the saved fixtures.
-  // https://github.com/abuhmaidahmad/woodcalc/issues/62 -- remove .fails once fixed.
-  it.fails('keeps identical cut sizes after the company switches to groove', () => {
+  it('keeps identical cut sizes after the company switches to groove', () => {
     setCompanyBackPanel({ construction: 'groove', thickness: 3 })
     Object.entries(SURFACE_CABINETS).forEach(([name, cab]) => {
       const sizes = withRoomBackPanel(FROZEN_TODAY, () => cutSizes(calculateCabinet(cab)))

@@ -69,7 +69,7 @@
     {
      "label": "Bottom panel / قاعدة",
      "width": "564",
-     "height": "522",
+     "height": "527",
      "quantity": 1,
      "grain_locked": false
     },
@@ -90,14 +90,14 @@
     {
      "label": "Shelf (18mm) / رف (18مم)",
      "width": "563",
-     "height": "512",
+     "height": "517",
      "quantity": 1,
      "grain_locked": false
     },
     {
      "label": "Bottom panel / قاعدة",
      "width": "764",
-     "height": "522",
+     "height": "527",
      "quantity": 1,
      "grain_locked": false
     },
@@ -118,14 +118,14 @@
     {
      "label": "Shelf (18mm) / رف (18مم)",
      "width": "763",
-     "height": "512",
+     "height": "517",
      "quantity": 1,
      "grain_locked": false
     },
     {
      "label": "Bottom panel / قاعدة",
      "width": "964",
-     "height": "522",
+     "height": "527",
      "quantity": 1,
      "grain_locked": false
     },
@@ -160,7 +160,7 @@
     {
      "label": "Shelf (18mm) / رف (18مم)",
      "width": "963",
-     "height": "437",
+     "height": "442",
      "quantity": 1,
      "grain_locked": false
     },

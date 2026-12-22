@@ -1,6 +1,8 @@
 // Cabinets whose cut sizes are pinned in __fixtures__/surfaceCutSizes.json:
 // the cut list as it was before backConstruction existed, which 'surface'
-// must keep reproducing exactly.
+// must keep reproducing exactly. Depths follow the Dec 2026 construction
+// standard: base/tall bottom and top = side depth - 33, wall = side depth -
+// 18 - back thickness (shelves and fixed panels follow the bottom).
 const b = { cabinetType: 'base', doorStyle: 'Handle' }
 export const SURFACE_CABINETS = {
   base600_1shelf: { ...b, width: 600, height: 720, depth: 560, subtype: 'Single Door', shelves: 1 },

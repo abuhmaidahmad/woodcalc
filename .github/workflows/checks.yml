@@ -50,8 +50,6 @@ jobs:
           cache: npm
           cache-dependency-path: woodcalc_frontend/package-lock.json
       - run: npm ci
-      # The 4 known machining failures are marked it.fails (issue #62), so
-      # they don't break the run, and the run fails once they start passing.
       - name: Tests (vitest, all)
         run: npx vitest run
       - run: npm run build

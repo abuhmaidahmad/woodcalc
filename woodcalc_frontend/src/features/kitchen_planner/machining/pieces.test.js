@@ -49,11 +49,10 @@ describe('work order pieces', () => {
     expect(bk).toMatchObject({ length: 578, thickness: 3, sku: 'HDF3' })
   })
 
-  // Expected to fail: the cut sizes are 5 mm deeper than the saved fixtures.
-  // https://github.com/abuhmaidahmad/woodcalc/issues/62 -- remove .fails once fixed.
-  it.fails('adds up to exactly what the optimizer used to load, per board', () => {
+  it('adds up to exactly what the optimizer used to load, per board', () => {
     // __fixtures__/legacyOptimizerLoad.json: these cabinets as the optimizer's
-    // BOM import grouped them (merged, with quantities) before pieces existed.
+    // BOM import grouped them (merged, with quantities) before pieces existed,
+    // with depths updated to the Dec 2026 construction standard (issue #62).
     const pieces = workOrderPieces(wo(), room(legacy.cabinets)).filter(p => p.kind !== 'drawer')
     const bySku = (sku) => groupPieces(pieces.filter(p => (p.sku || null) === sku))
       .map(g => `${g.label}|${g.length}|${g.width}|${g.quantity}`).sort()
