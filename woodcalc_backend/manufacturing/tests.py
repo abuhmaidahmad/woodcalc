@@ -432,6 +432,31 @@ class PackPartsTests(SimpleTestCase):
         self.assertEqual(len(sheets), 7)
         self._assert_valid(sheets, parts, 2800, 1220, 4)
 
+    def test_job_145_is_the_same_on_a_slow_machine(self):
+        """The search is a fixed number of steps, not a time limit: a clock
+        running 20x fast (a busy server) gets the same 7 boards and layout."""
+        from unittest import mock
+        from . import cutting_service
+        from .cutting_service import pack_parts, search_steps_for
+        parts = self._parts(self.JOB_145)
+        args = (parts, Decimal(2800), Decimal(1220), Decimal(4), Decimal(10), Decimal(10), Decimal(10), Decimal(10))
+        layout = lambda sheets: [[(p.part.label, p.x, p.y, p.rotated) for p in s.placements] for s in sheets]
+        normal, _ = pack_parts(*args)
+        clock = iter(i * 0.02 for i in range(10 ** 6))
+        with mock.patch.object(cutting_service.time, 'monotonic', lambda: next(clock)):
+            slow, _ = pack_parts(*args)
+            # The old 1.5 s limit would have stopped this clock after ~75 steps.
+            self.assertEqual(pack_parts.last_search_steps, search_steps_for(len(parts)))
+        self.assertEqual(len(slow), 7)
+        self.assertEqual(layout(slow), layout(normal))
+
+    def test_search_budget_shrinks_with_job_size(self):
+        from .cutting_service import search_steps_for
+        self.assertGreater(search_steps_for(58), 377, 'job 145 needs 377 steps for its best layout')
+        self.assertGreater(search_steps_for(174), search_steps_for(58) // 4)
+        self.assertLess(search_steps_for(174), search_steps_for(58))
+        self.assertEqual(search_steps_for(1), 3000)
+
     def test_grain_locked_parts_are_never_turned(self):
         from .cutting_service import pack_parts
         parts = self._parts(self.JOB_115, grain_locked=True)
