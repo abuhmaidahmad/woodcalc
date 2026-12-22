@@ -73,6 +73,7 @@ import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBa
 import ShapedPanel3D from '../unitPanels/ShapedPanel3D'
 import { isFloating } from './floating'
 import { useShownKeys, FRONT_CLOSE_MS } from './useShownKeys'
+import { usePhotoEdgeColor } from './photoEdgeColor'
 import PlacedModels3D from '../library/PlacedModels3D'
 import { ShapedPanelsContext, kitchenOrient, kitchenShapes } from '../unitPanels/shaped3d'
 
@@ -613,7 +614,7 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
       {!isOpen && !noBacking && !shape && (
         <mesh position={[0, 0, D / 2 + 0.001]}>
           <boxGeometry args={[panelW + GAP * 2 + 0.002, panelH + GAP * 2 + 0.002, 0.002]} />
-          <meshStandardMaterial color={edgeColor || carcassColor} roughness={0.8} />
+          <meshStandardMaterial key={edgeColor || carcassColor} color={edgeColor || carcassColor} roughness={0.8} />
         </mesh>
       )}
       {canOpen ? (
@@ -695,7 +696,7 @@ function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
       {!shownKeys.includes(frontKey) && (
         <mesh position={[0, 0, D / 2 + 0.001]}>
           <boxGeometry args={[W, H, 0.002]} />
-          <meshStandardMaterial color={edgeColor || carcassColor} roughness={0.8} />
+          <meshStandardMaterial key={edgeColor || carcassColor} color={edgeColor || carcassColor} roughness={0.8} />
         </mesh>
       )}
       <group ref={outer} position={[0, pivotY + pose0.dy, pivotZ + pose0.dz]} rotation={[pose0.rotX, 0, 0]} {...handlers}>
@@ -3145,15 +3146,16 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
   const cabId = cab.id
   const drawerBoxColor = cab.drawerBoxConstruction === 'metal_sided' ? (METAL_BOX_COLORS[cab.drawerBoxColor] || METAL_BOX_COLORS.lightgrey) : null
   const shownKeys = useShownKeys(openMode ? openKeys : NO_OPEN_KEYS)
+  const edgeColor = usePhotoEdgeColor(textureMap[cab.frontMaterialCode]?.texture_image, frontColor)
   const frontsCtx = useMemo(() => ({
     enabled: openMode,
     openKeys,
     shownKeys,
     toggle: (key) => onToggleFront && onToggleFront(cabId, key),
     carcassColor,
-    edgeColor: frontColor,
+    edgeColor,
     drawerBoxColor,
-  }), [openMode, openKeys, shownKeys, onToggleFront, cabId, carcassColor, frontColor, drawerBoxColor])
+  }), [openMode, openKeys, shownKeys, onToggleFront, cabId, carcassColor, edgeColor, drawerBoxColor])
   // An opened cabinet shows its real panels (sides, bottom, top or rails, back,
   // shelves) instead of the solid block every closed cabinet is drawn as.
   const showInterior = shownKeys.length > 0
