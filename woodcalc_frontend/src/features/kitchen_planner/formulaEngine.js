@@ -1205,8 +1205,10 @@ export function calculateCabinet(config) {
   const pullOut = (!isDrawerCab && !isHobOven && !openBox && !isBlind) ? pullOutEntry({ category: cabinetType, subtype: config.subtype, accessories: config.accessories }) : null;
   const pullFront = pullOut && pullOutMount(pullOut) === 'front';
   if (isLShape(config)) {
+    // Each arm's door: the arm's length less the other arm's depth, the 18mm
+    // side panel at the arm's end and the 3mm door gap (900 corner, 590 arms: 289).
     const lLeg = lShapeLeg({ width: W, depth: D, legDepth: config.legDepth });
-    doorWidths.push(round2(W - lLeg - 3), round2(D - lLeg - 3));
+    doorWidths.push(round2(W - lLeg - T - 3), round2(D - lLeg - T - 3));
   } else if (columnCount === 1) {
     doorWidths.push(oneDoorWidth);
   } else if (columnCount === 2) {
