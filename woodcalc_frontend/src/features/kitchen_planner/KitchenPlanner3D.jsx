@@ -15,7 +15,7 @@ import { sinkRenderProps } from './sinkOptions'
 import { MATERIAL_DB, lamToCt } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { Wall3D, WindowElement, DoorElement, OtherElement } from './roomShell3D'
-import { LAMINATE_PROPS, useMaterialTextureMap, configureTextureQuality, PhotoPanelMaterial, PhotoTexturedBox, useShared, useSharedTexture, definedProps } from './photoTextures'
+import { LAMINATE_PROPS, useMaterialTextureMap, configureTextureQuality, PhotoPanelMaterial, PhotoTexturedBox, TextureLimitContext, useShared, useSharedTexture, definedProps } from './photoTextures'
 
 export { useMaterialTextureMap }
 
@@ -60,9 +60,9 @@ function weakGpu(gl) {
 }
 
 const QUALITY_SETTINGS = {
-  low:       { ao: false, msaa: 0, dpr: [1, 1],    shadows: false, halfRes: true,  aoSamples: 16, denoiseSamples: 4 },
-  standard:  { ao: true,  msaa: LOW_POWER ? 0 : 4, dpr: LOW_POWER ? [1, 1.25] : [1, 1.5], shadows: true, halfRes: true, aoSamples: 16, denoiseSamples: 4 },
-  realistic: { ao: true,  msaa: 4, dpr: [1, 2],    shadows: true,  halfRes: false, aoSamples: 32, denoiseSamples: 8 },
+  low:       { ao: false, msaa: 0, dpr: [1, 1],    shadows: false, halfRes: true,  aoSamples: 16, denoiseSamples: 4, texturePx: 1024 },
+  standard:  { ao: true,  msaa: LOW_POWER ? 0 : 4, dpr: LOW_POWER ? [1, 1.25] : [1, 1.5], shadows: true, halfRes: true, aoSamples: 16, denoiseSamples: 4, texturePx: LOW_POWER ? 1024 : 2048 },
+  realistic: { ao: true,  msaa: 4, dpr: [1, 2],    shadows: true,  halfRes: false, aoSamples: 32, denoiseSamples: 8, texturePx: LOW_POWER ? 1024 : 3072 },
 }
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
@@ -72,6 +72,7 @@ import { legHeightFor, cabinetBaseHeight } from './heights'
 import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBatch'
 import ShapedPanel3D from '../unitPanels/ShapedPanel3D'
 import { isFloating } from './floating'
+import { useShownKeys, FRONT_CLOSE_MS } from './useShownKeys'
 import PlacedModels3D from '../library/PlacedModels3D'
 import { ShapedPanelsContext, kitchenOrient, kitchenShapes } from '../unitPanels/shaped3d'
 
@@ -429,7 +430,7 @@ const DOOR_OPEN_ANGLE = Math.PI / 2
 const L_DOOR_OPEN_ANGLE = 155 * Math.PI / 180
 const NO_OPEN_KEYS = []
 const NO_ITEMS = []
-const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8', edgeColor: '#F0EDE8', drawerBoxColor: null })
+const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, shownKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8', edgeColor: '#F0EDE8', drawerBoxColor: null })
 
 // Moves its children as one front: hinge 'left'/'right' swings around that
 // vertical edge, 'drawer' slides straight out. Animates only while moving and
@@ -498,10 +499,10 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
   // Each drawer slice shifts into a different part of the texture so grain reads as continuous.
   const offV  = drawerIndex * rV
 
-  const { enabled: openMode, openKeys, carcassColor, edgeColor, drawerBoxColor } = useContext(CabinetFrontsContext)
+  const { shownKeys, carcassColor, edgeColor, drawerBoxColor } = useContext(CabinetFrontsContext)
   const shapes = useContext(ShapedPanelsContext)
   const shape = shapeRole ? shapes?.[shapeRole] || null : null
-  const isOpen = openMode && frontKey != null && openKeys.includes(frontKey)
+  const isOpen = frontKey != null && shownKeys.includes(frontKey)
   const canOpen = frontKey != null && hinge != null
   // A drawer front pulls a plain box out with it (12mm sides, back and bottom).
   const renderDrawerBox = hinge === 'drawer' ? () => {
@@ -648,7 +649,7 @@ function liftPose(subtype, p, H, D) {
 }
 
 function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
-  const { enabled, openKeys, toggle, carcassColor, edgeColor } = useContext(CabinetFrontsContext)
+  const { enabled, openKeys, shownKeys, toggle, carcassColor, edgeColor } = useContext(CabinetFrontsContext)
   const isOpen = enabled && openKeys.includes(frontKey)
   const outer = useRef()
   const fold = useRef()
@@ -691,7 +692,7 @@ function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
   )
   return (
     <group>
-      {!isOpen && (
+      {!shownKeys.includes(frontKey) && (
         <mesh position={[0, 0, D / 2 + 0.001]}>
           <boxGeometry args={[W, H, 0.002]} />
           <meshStandardMaterial color={edgeColor || carcassColor} roughness={0.8} />
@@ -1804,8 +1805,9 @@ function worktopProgramKey() {
 function WorktopPhotoMaterial({ imageUrl, physW, physH, matProps, envMapIntensity }) {
   const { gl } = useThree()
   const texture = useLoader(THREE.TextureLoader, imageUrl)
-  const texKey = `worktopTex|${imageUrl}|${physW}|${physH}`
-  const map = useSharedTexture(texture, gl, texKey, { repeatU: 1 / physW, repeatV: 1 / physH })
+  const maxPx = useContext(TextureLimitContext)
+  const texKey = `worktopTex|${maxPx}|${imageUrl}|${physW}|${physH}`
+  const map = useSharedTexture(texture, gl, texKey, { repeatU: 1 / physW, repeatV: 1 / physH, maxPx })
   const { roughness, metalness, clearcoat, clearcoatRoughness } = matProps
   const material = useShared(`worktopMat|${texKey}|${roughness}|${metalness}|${clearcoat}|${clearcoatRoughness}|${envMapIntensity}`, () => {
     const m = new THREE.MeshPhysicalMaterial(definedProps({ map, roughness, metalness, clearcoat, clearcoatRoughness, envMapIntensity }))
@@ -2298,8 +2300,8 @@ function FreestandingOvenAppliance({ W, H, D, finish = 'black' }) {
 
 function OvenTowerAppliance({ W, H, D, isDouble, shelves = { lower: 0, upper: 0 }, baseHeight, columns = 1, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, hingeSide = 'left', finish = 'black' }) {
   const { body: bodyColor, hardware, glass: doorGlass } = applianceFinish(finish)
-  const { enabled: openMode, openKeys } = useContext(CabinetFrontsContext)
-  const showInterior = openMode && openKeys.length > 0
+  const { shownKeys } = useContext(CabinetFrontsContext)
+  const showInterior = shownKeys.length > 0
   const matProps = getMaterialProps(frontMaterial)
   const edgeGap = 0.003
   const ovenW = W - edgeGap * 2
@@ -3142,17 +3144,19 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
 
   const cabId = cab.id
   const drawerBoxColor = cab.drawerBoxConstruction === 'metal_sided' ? (METAL_BOX_COLORS[cab.drawerBoxColor] || METAL_BOX_COLORS.lightgrey) : null
+  const shownKeys = useShownKeys(openMode ? openKeys : NO_OPEN_KEYS)
   const frontsCtx = useMemo(() => ({
     enabled: openMode,
     openKeys,
+    shownKeys,
     toggle: (key) => onToggleFront && onToggleFront(cabId, key),
     carcassColor,
     edgeColor: frontColor,
     drawerBoxColor,
-  }), [openMode, openKeys, onToggleFront, cabId, carcassColor, frontColor, drawerBoxColor])
+  }), [openMode, openKeys, shownKeys, onToggleFront, cabId, carcassColor, frontColor, drawerBoxColor])
   // An opened cabinet shows its real panels (sides, bottom, top or rails, back,
   // shelves) instead of the solid block every closed cabinet is drawn as.
-  const showInterior = openMode && openKeys.length > 0
+  const showInterior = shownKeys.length > 0
   const shapes = useMemo(() => kitchenShapes(cab), [cab])
   const isSinkCabinet = cab.subtype === 'Sink' || cab.subtype === 'Single Sink' || cab.subtype === 'Double Sink'
 
@@ -3966,7 +3970,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
   const [doorsSettled, setDoorsSettled] = useState(true)
   useEffect(() => {
     if (openMode) { setDoorsSettled(false); return undefined }
-    const id = setTimeout(() => setDoorsSettled(true), 1200)
+    const id = setTimeout(() => setDoorsSettled(true), FRONT_CLOSE_MS + 200)
     return () => clearTimeout(id)
   }, [openMode])
   const toggleFront = useCallback((cabId, key) => {
@@ -4009,7 +4013,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
     try { localStorage.setItem(QUALITY_KEY, q) } catch { void 0 }
   }, [])
   const qs = QUALITY_SETTINGS[quality]
-  // Open fronts mode renders at 1x resolution without ambient occlusion, so the
+  // Open fronts mode renders without ambient occlusion, so the
   // extra panels of opened cabinets don't slow the view down.
   const aoWanted = qs.ao && !openMode
   const aoPass = useRef(null)
@@ -4075,7 +4079,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         </div>
       )}
       <Canvas shadows="percentage"
-        dpr={openMode ? 1 : qs.dpr}
+        dpr={qs.dpr}
         onCreated={({ gl }) => {
           gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setContextLost(true) })
           if (!userQuality.current && weakGpu(gl)) setQualityState('low')
@@ -4134,6 +4138,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
           ?<WindowElement key={el.id} el={el}/>
           :<DoorElement key={el.id} el={el}/>)}
         {otherEls.map(el=><OtherElement key={el.id} el={el} roomH={ROOM_H}/>)}
+        <TextureLimitContext.Provider value={qs.texturePx}>
         <StaticBatch enabled={!openMode && doorsSettled} version={batchVersion}>
         {cabinets.map(cab=>{
           return <Cabinet key={cab.id} cab={cab} countertopMat={countertopMat} countertopThickness={countertopThickness} textureMap={textureMap} roomHeightMm={ROOM_H * 1000}
@@ -4146,6 +4151,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         ))}
         <SkirtingCornerJoins cabinets={cabinets} countertopMat={countertopMat} />
         </StaticBatch>
+        </TextureLimitContext.Provider>
         {placedModels.length > 0 && (
           <PlacedModels3D items={placedModels} cabinets={cabinets} countertopThickness={countertopThickness} quality={quality} share={share}
             selectedId={selectedModelId} onSelect={onSelectModel} onMove={onMoveModel} />
