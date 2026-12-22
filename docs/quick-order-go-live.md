@@ -22,21 +22,15 @@ Today the backend is on Railway (Django; `woodcalc_backend/Procfile` runs `migra
 
 Sending a Quick Order and every factory edit to its cut list run the pricing engine (`crm/engine/quick_order_engine.mjs`) with Node on the server. Without Node, sends fail with "Node.js is not installed on the server". The rest of the app keeps working.
 
-1. In Railway, open the backend service, then **Settings → Build**, and check which **builder** it uses. There is no `railway.json` or `nixpacks.toml` in the repo, so it auto-detects Python from `requirements.txt`.
-2. Add Node 22 or newer (local testing used Node 24):
-   - **Railpack** (Railway's current default): add the service variable `RAILPACK_PACKAGES=node@22`. If the service already has this variable, append `node@22` to it.
-   - **Nixpacks**: add the service variable `NIXPACKS_PKGS=nodejs_22`. Or commit a `woodcalc_backend/nixpacks.toml` containing:
+1. The backend service builds with **Railpack**. There's no `railpack.json` in the repo, so Railpack detects Python from `requirements.txt` and doesn't install Node.
+2. In Railway, add this variable to the backend service: `RAILPACK_PACKAGES=node@22`. This asks Railpack for Node 22 on top of what it detects (local testing used Node 24; 22 or newer is fine). If the service already has a `RAILPACK_PACKAGES` variable, add `node@22` to its list, separated by a space.
 
-     ```toml
-     [phases.setup]
-     nixPkgs = ["...", "nodejs_22"]
-     ```
-
-     The `"..."` keeps the Python packages Nixpacks detects on its own.
-   - **Dockerfile** (if you switch to one later): install Node in the image.
+   Railpack's docs ([environment variables](https://railpack.com/config/environment-variables)) describe these as "additional" packages, but they don't clearly say they're kept in the image the app runs in. Step 5 below checks this. If it reports that Node isn't found, use one of these instead:
+   - set `RAILPACK_DEPLOY_APT_PACKAGES=nodejs`, which installs Debian's Node package in the final image. Check the version it reports: it may be older than 22.
+   - or commit a `woodcalc_backend/railpack.json` with `{"packages": {"node": "22"}}` ([config file](https://railpack.com/config/file)).
 3. Optional: if `node` won't be on the `PATH`, set `QUICK_ORDER_NODE=/path/to/node`.
 4. Nothing to `npm install` on the server: the bundle includes everything it needs.
-5. After the deploy, open a shell on the service (`railway shell`, or `railway ssh` on newer CLI versions) and run:
+5. After the deploy, open a shell on the running service with `railway ssh` (not `railway shell`, which runs on your own computer) and run:
 
    ```bash
    python manage.py check_quick_order_engine
