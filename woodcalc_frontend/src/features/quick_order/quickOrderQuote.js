@@ -6,7 +6,7 @@
 import { applyEngineFlags } from '../kitchen_planner/engineFlags'
 import { cabinetBadges, isCarcassCabinet, setDrawerSystemCatalog } from '../kitchen_planner/formulaEngine'
 import { cabinetPieces, pieceId } from '../kitchen_planner/machining/pieces'
-import { pieceMaterialCost } from '../kitchen_planner/pricingEngine'
+import { hasCatalogPrice, pieceMaterialCost } from '../kitchen_planner/pricingEngine'
 import { normalizeProductionPricing } from '../kitchen_planner/productionPricing'
 import { textureMapFrom } from '../kitchen_planner/textureMap'
 import {
@@ -97,6 +97,21 @@ export function orderPieces(cabinets, ec, woNumber) {
   })
 }
 
+// The catalog materials an order uses (its cut pieces, and the countertop when
+// it has meters) that have no price of their own and so are quoted at the
+// generic rate: [{ id, sku, name }], by SKU. Sending such an order needs a
+// cost user's confirmation.
+export function unpricedMaterials(order, pieces, ec) {
+  const bySku = Object.fromEntries(ec.materials.filter(m => m.sku).map(m => [m.sku, m]))
+  const used = new Map()
+  for (const p of pieces) if (p.sku && bySku[p.sku]) used.set(p.sku, bySku[p.sku])
+  const top = ec.materialsById[order.countertop_material]
+  if (top?.sku && Number(order.countertop_meters) > 0) used.set(top.sku, top)
+  return [...used.values()].filter(m => !hasCatalogPrice(m))
+    .map(m => ({ id: m.id, sku: m.sku, name: m.name }))
+    .sort((a, b) => a.sku.localeCompare(b.sku))
+}
+
 // { issues, price, vat, cost, lines, pieces? } -- pieces only with woNumber.
 export function quoteOrder(order, inputs, { woNumber = null, t = identity } = {}) {
   const ec = engineContext(inputs)
@@ -109,9 +124,10 @@ export function quoteOrder(order, inputs, { woNumber = null, t = identity } = {}
     production: ec.production, standard: cc.standard, t,
   })
   const { totals, ...summary } = priced
+  const pieces = orderPieces(cabinets, ec, woNumber || 'WO')
   return {
-    issues, ...summary, cabinetCount: cabinets.length,
-    ...(woNumber ? { pieces: orderPieces(cabinets, ec, woNumber) } : {}),
+    issues, ...summary, cabinetCount: cabinets.length, unpriced: unpricedMaterials(order, pieces, ec),
+    ...(woNumber ? { pieces } : {}),
     _totals: totals, _cabinets: cabinets,
   }
 }

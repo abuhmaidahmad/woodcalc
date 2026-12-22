@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { quoteOrder, validateOrder, engineContext, bomCost } from './quickOrderQuote'
+import { hasCatalogPrice } from '../kitchen_planner/pricingEngine'
 import { INPUTS, ORDER, line } from './quoteFixtures'
 import { roomPieces } from '../rooms/roomPieces'
 import { cncExport, pieceDxf } from '../kitchen_planner/machining/cncExport'
@@ -78,5 +79,36 @@ describe('factory-edited BOM downstream', () => {
     expect(files.map(f => f.name)).toContain(`${door.id}.dxf`)
     expect(pieceDxf(loaded(door.id))).toContain('999')
     function loaded(id) { return roomPieces(wo, null).find(p => p.id === id) }
+  })
+})
+
+describe('materials with no price of their own', () => {
+  const withGrey = (grey, order = ORDER) => ({
+    inputs: { ...INPUTS, materials: INPUTS.materials.map(m => (m.sku === 'GRY' ? { ...m, ...grey } : m)) },
+    order: { ...order, lines: order.lines.map(l => (l.id === 1 ? { ...l, front_material: 14 } : l)) },
+  })
+
+  it('lists none for a fully priced order', () => {
+    expect(quoteOrder(ORDER, INPUTS).unpriced).toEqual([])
+  })
+
+  it('lists a cut material with no price, once', () => {
+    const { inputs, order } = withGrey({ price_per_board: null })
+    expect(quoteOrder(order, inputs).unpriced).toEqual([{ id: 14, sku: 'GRY', name: 'Grey' }])
+  })
+
+  it('treats a per-board price with no board size as no price', () => {
+    expect(hasCatalogPrice({ sku: 'A', price_per_board: '40', price_unit: 'board', board_width: 2800, board_height: 2070 })).toBe(true)
+    expect(hasCatalogPrice({ sku: 'A', price_per_board: '40', price_unit: 'board', board_width: null, board_height: 2070 })).toBe(false)
+    expect(hasCatalogPrice({ sku: 'A', price_per_board: '0', price_unit: 'board', board_width: 2800, board_height: 2070 })).toBe(false)
+    expect(hasCatalogPrice({ sku: 'A', price_per_board: '120', price_unit: 'lm' })).toBe(true)
+    const { inputs, order } = withGrey({ board_width: null })
+    expect(quoteOrder(order, inputs).unpriced.map(m => m.sku)).toEqual(['GRY'])
+  })
+
+  it('counts the countertop only when it has meters', () => {
+    const inputs = { ...INPUTS, materials: INPUTS.materials.map(m => (m.sku === 'QTZ' ? { ...m, price_per_board: null } : m)) }
+    expect(quoteOrder(ORDER, inputs).unpriced.map(m => m.sku)).toEqual(['QTZ'])
+    expect(quoteOrder({ ...ORDER, countertop_meters: '0' }, inputs).unpriced).toEqual([])
   })
 })

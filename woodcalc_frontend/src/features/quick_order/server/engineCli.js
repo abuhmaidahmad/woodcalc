@@ -3,8 +3,11 @@
 // woodcalc_backend/crm/engine/quick_order_engine.mjs.
 //
 // stdin:  { op: 'quote', order, inputs, wo_number? } | { op: 'bom_cost', sets: [pieces, ...], inputs, rates }
-// stdout: the result as JSON ({ error } on failure, exit code 1).
+// stdout: the result as JSON, with engine_version ({ error } on failure, exit code 1).
 import { quoteOrder, bomCost } from '../quickOrderQuote'
+
+// Replaced at build time by a hash of this bundle (vite.engine.config.js).
+const ENGINE_VERSION = '__QO_ENGINE_VERSION__'
 
 function run(req) {
   if (req.op === 'quote') {
@@ -20,7 +23,7 @@ process.stdin.setEncoding('utf8')
 process.stdin.on('data', (chunk) => { raw += chunk })
 process.stdin.on('end', () => {
   try {
-    process.stdout.write(JSON.stringify(run(JSON.parse(raw))))
+    process.stdout.write(JSON.stringify({ ...run(JSON.parse(raw)), engine_version: ENGINE_VERSION }))
   } catch (e) {
     process.stdout.write(JSON.stringify({ error: String(e?.stack || e) }))
     process.exitCode = 1

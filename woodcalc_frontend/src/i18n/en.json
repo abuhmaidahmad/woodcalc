@@ -1927,6 +1927,9 @@
     "roomCreateFailed": "The room could not be created. Please try again."
   },
   "cuttingOptimizer": {
+    "staleJob": "Cut list changed since this job — run again",
+    "staleShort": "Cut list changed",
+    "staleConfirm": "The cut list changed since this job was made, so these sheets are out of date. Export the old job anyway?",
     "downloadLabels": "Labels",
     "downloadAllLabels": "Print labels (all)",
     "errDownloadLabels": "Couldn't download the labels",
@@ -3983,6 +3986,11 @@
     }
   },
   "quickOrder": {
+    "engineOutdated": "WoodCalc was updated since this page was opened. Refresh the page, check the order and send it again.",
+    "refresh": "Refresh",
+    "unpricedWarning": "These materials have no price of their own, so they are quoted at the default rate:",
+    "unpricedAccept": "Send anyway at the default rate",
+    "unpricedBlocked": "Some materials have no price yet, so this order can't be sent. Ask an admin to price them or to send the order:",
     "title": "Quick Order",
     "dashboardCardTitle": "Quick Order",
     "dashboardCardDesc": "Order cabinets as a list, without drawing the room. Same parts and prices as the planner.",

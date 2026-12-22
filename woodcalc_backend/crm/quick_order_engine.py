@@ -20,6 +20,17 @@ from tenants.models import CompanySettings
 
 ENGINE_PATH = Path(__file__).resolve().parent / 'engine' / 'quick_order_engine.mjs'
 ENGINE_TIMEOUT_S = 60
+VERSION_PATH = ENGINE_PATH.with_name('quick_order_engine.version.json')
+
+
+def engine_version():
+    """The hash `npm run build:engine` stamped on the bundle (None if missing).
+    The browser sends the version it was built with; a different one means the
+    app was updated since that page loaded."""
+    try:
+        return json.loads(VERSION_PATH.read_text()).get('version')
+    except (OSError, ValueError):
+        return None
 
 
 class EngineError(RuntimeError):

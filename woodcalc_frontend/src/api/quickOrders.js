@@ -27,6 +27,8 @@ export async function sendQuickOrder(id, totals) {
   const err = new Error(body.detail || `HTTP ${res.status}`)
   err.status = res.status
   err.issues = body.issues || null
+  err.code = body.code || null
+  err.materials = body.materials || null
   throw err
 }
 

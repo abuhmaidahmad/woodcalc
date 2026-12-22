@@ -4896,6 +4896,12 @@ function catalogPrice(code, materialsMap) {
 		unit: mat.price_unit || "board"
 	};
 }
+function hasCatalogPrice(mat) {
+	if (!mat) return false;
+	const { price, unit } = catalogPrice(mat.sku, { [mat.sku]: mat });
+	if (price == null) return false;
+	return unit !== "board" || mat.board_width > 0 && mat.board_height > 0;
+}
 function materialPricePerM2(code, materialsMap, prices, fallbackType, fallbackKey = null) {
 	const { mat, price, unit } = catalogPrice(code, materialsMap);
 	if (price != null) {
@@ -6618,6 +6624,18 @@ function orderPieces(cabinets, ec, woNumber) {
 		}));
 	});
 }
+function unpricedMaterials(order, pieces, ec) {
+	const bySku = Object.fromEntries(ec.materials.filter((m) => m.sku).map((m) => [m.sku, m]));
+	const used = /* @__PURE__ */ new Map();
+	for (const p of pieces) if (p.sku && bySku[p.sku]) used.set(p.sku, bySku[p.sku]);
+	const top = ec.materialsById[order.countertop_material];
+	if (top?.sku && Number(order.countertop_meters) > 0) used.set(top.sku, top);
+	return [...used.values()].filter((m) => !hasCatalogPrice(m)).map((m) => ({
+		id: m.id,
+		sku: m.sku,
+		name: m.name
+	})).sort((a, b) => a.sku.localeCompare(b.sku));
+}
 function quoteOrder(order, inputs, { woNumber = null, t = identity } = {}) {
 	const ec = engineContext(inputs);
 	const issues = validateOrder(order, ec);
@@ -6632,11 +6650,13 @@ function quoteOrder(order, inputs, { woNumber = null, t = identity } = {}) {
 		standard: cc.standard,
 		t
 	});
+	const pieces = orderPieces(cabinets, ec, woNumber || "WO");
 	return {
 		issues,
 		...summary,
 		cabinetCount: cabinets.length,
-		...woNumber ? { pieces: orderPieces(cabinets, ec, woNumber) } : {},
+		unpriced: unpricedMaterials(order, pieces, ec),
+		...woNumber ? { pieces } : {},
 		_totals: totals,
 		_cabinets: cabinets
 	};
@@ -6652,6 +6672,7 @@ function bomCost(pieces, inputs, rates) {
 }
 //#endregion
 //#region src/features/quick_order/server/engineCli.js
+var ENGINE_VERSION = "514844b1c85f";
 function run(req) {
 	if (req.op === "quote") {
 		const { _totals, _cabinets, ...out } = quoteOrder(req.order, req.inputs, { woNumber: req.wo_number || null });
@@ -6667,7 +6688,10 @@ process.stdin.on("data", (chunk) => {
 });
 process.stdin.on("end", () => {
 	try {
-		process.stdout.write(JSON.stringify(run(JSON.parse(raw))));
+		process.stdout.write(JSON.stringify({
+			...run(JSON.parse(raw)),
+			engine_version: ENGINE_VERSION
+		}));
 	} catch (e) {
 		process.stdout.write(JSON.stringify({ error: String(e?.stack || e) }));
 		process.exitCode = 1;

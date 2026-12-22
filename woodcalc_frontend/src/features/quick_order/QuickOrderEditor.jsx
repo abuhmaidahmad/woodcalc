@@ -15,6 +15,7 @@ import {
   orderProjectDefaults, orderStandard,
 } from './quickOrderAdapter'
 import { quoteOrder } from './quickOrderQuote'
+import { ENGINE_VERSION } from './engineVersion'
 import BomChangedBadge from './BomChangedBadge'
 
 const ACCENT = '#C8902A'
@@ -91,6 +92,11 @@ export default function QuickOrderEditor() {
   const [pickTemplate, setPickTemplate] = useState('')
   const [showIssues, setShowIssues] = useState(false)
   const [confirmSend, setConfirmSend] = useState(null)
+  // Materials quoted at the default rate for lack of a price of their own:
+  // a cost user ticks to accept them; anyone else is sent to an admin.
+  const [acceptUnpriced, setAcceptUnpriced] = useState(false)
+  const [unpricedBlock, setUnpricedBlock] = useState(null)
+  const [outdated, setOutdated] = useState(false)
   const [sending, setSending] = useState(false)
 
   useEffect(() => {
@@ -141,6 +147,8 @@ export default function QuickOrderEditor() {
   const lockedLines = useMemo(() => Object.fromEntries((order?.lines || []).map(l => [lineKey(l), { price: l.line_price, cost: l.line_cost }])), [order])
   const linePrices = draft ? priced?.lines : lockedLines
   const issues = priced?.issues || []
+  // This page's engine is older than the server's: sending would be refused.
+  const engineOutdated = outdated || Boolean(inputs?.engine_version && inputs.engine_version !== ENGINE_VERSION)
   const issueLines = new Set(issues.map(i => i.line).filter(k => k != null))
 
   const addLine = () => {
@@ -199,16 +207,27 @@ export default function QuickOrderEditor() {
     if (!q || q.error) { setError(q?.error || null); return }
     if (q.issues.length) { setShowIssues(true); return }
     setShowIssues(false)
-    setConfirmSend({ price_total: q.price, vat_amount: q.vat, cost_total: q.cost })
+    setUnpricedBlock(null)
+    if (q.unpriced?.length && !showCosts) { setUnpricedBlock(q.unpriced); return }
+    setAcceptUnpriced(false)
+    setConfirmSend({ price_total: q.price, vat_amount: q.vat, cost_total: q.cost, unpriced: q.unpriced || [] })
   }
 
   const send = async () => {
-    const totals = confirmSend
+    const { unpriced, ...totals } = confirmSend
     setSending(true); setError(null)
     try {
-      setOrder(await sendQuickOrder(order.id, totals))
+      setOrder(await sendQuickOrder(order.id, {
+        ...totals, engine_version: ENGINE_VERSION, ...(unpriced.length ? { accept_unpriced: acceptUnpriced } : {}),
+      }))
     } catch (e) {
-      if (e.status === 409 && order.status === 'draft') {
+      if (e.code === 'engine_outdated') {
+        setOutdated(true)
+      } else if (e.code === 'unpriced_blocked') {
+        setUnpricedBlock(e.materials || [])
+      } else if (e.code === 'unpriced_materials') {
+        setError(e.message)
+      } else if (e.status === 409 && order.status === 'draft') {
         setError(t('quickOrder.priceMismatch'))
         const [o, inp] = await Promise.all([getQuickOrder(order.id), loadEngineInputs()]).catch(() => [null, null])
         if (o && inp) { setOrder(o); setInputs(inp) }
@@ -262,8 +281,8 @@ export default function QuickOrderEditor() {
             </button>
           )}
           {editable && (
-            <button onClick={startSend} disabled={saving || sending || !inputs}
-              style={{ ...topBtn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600 }}>
+            <button onClick={startSend} disabled={saving || sending || !inputs || engineOutdated}
+              style={{ ...topBtn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600, opacity: engineOutdated ? 0.5 : 1 }}>
               {sending ? t('quickOrder.sending') : t('quickOrder.sendToFactory')}
             </button>
           )}
@@ -273,6 +292,18 @@ export default function QuickOrderEditor() {
       <div className="app-content" style={{ maxWidth: 1240, margin: '0 auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {error && <div style={{ padding: 10, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13 }}>{error}</div>}
         {!editable && <div style={{ padding: 10, background: '#fff6e0', color: '#8a6200', borderRadius: 8, fontSize: 13 }}>{t('quickOrder.readOnlyNote')}</div>}
+        {editable && engineOutdated && (
+          <div role="alert" data-engine-outdated style={{ padding: 12, background: '#e8f0fd', color: '#1d4f9a', borderRadius: 8, fontSize: 13, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <span style={{ flex: 1 }}>{t('quickOrder.engineOutdated')}</span>
+            <button type="button" style={btn} onClick={() => window.location.reload()}>{t('quickOrder.refresh')}</button>
+          </div>
+        )}
+        {editable && unpricedBlock && (
+          <div role="alert" data-unpriced-blocked style={{ padding: 12, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13 }}>
+            <div style={{ fontWeight: 700, marginBottom: 4 }}>{t('quickOrder.unpricedBlocked')}</div>
+            <UnpricedList materials={unpricedBlock} />
+          </div>
+        )}
         {editable && showIssues && issues.length > 0 && (
           <div role="alert" style={{ padding: 12, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13 }}>
             <div style={{ fontWeight: 700, marginBottom: 4 }}>{t('quickOrder.issuesTitle')}</div>
@@ -432,10 +463,21 @@ export default function QuickOrderEditor() {
             <p style={{ fontSize: 13, color: '#555', lineHeight: 1.5 }}>
               {t('quickOrder.sendBody', { price: money(confirmSend.price_total), vat: money(confirmSend.vat_amount) })}
             </p>
+            {confirmSend.unpriced.length > 0 && (
+              <div data-unpriced-warning style={{ marginTop: 10, padding: 10, background: '#fff6e0', color: '#8a6200', borderRadius: 8, fontSize: 13 }}>
+                <div style={{ fontWeight: 700, marginBottom: 4 }}>{t('quickOrder.unpricedWarning')}</div>
+                <UnpricedList materials={confirmSend.unpriced} />
+                <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginTop: 8, fontWeight: 600 }}>
+                  <input type="checkbox" checked={acceptUnpriced} onChange={e => setAcceptUnpriced(e.target.checked)} />
+                  {t('quickOrder.unpricedAccept')}
+                </label>
+              </div>
+            )}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
               <button type="button" style={btn} disabled={sending} onClick={() => setConfirmSend(null)}>{t('quickOrder.cancel')}</button>
-              <button type="button" disabled={sending} onClick={send}
-                style={{ ...btn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600 }}>
+              <button type="button" disabled={sending || (confirmSend.unpriced.length > 0 && !acceptUnpriced)} onClick={send}
+                style={{ ...btn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600,
+                  opacity: sending || (confirmSend.unpriced.length > 0 && !acceptUnpriced) ? 0.5 : 1 }}>
                 {sending ? t('quickOrder.sending') : t('quickOrder.sendConfirm')}
               </button>
             </div>
@@ -443,6 +485,14 @@ export default function QuickOrderEditor() {
         </div>
       )}
     </div>
+  )
+}
+
+function UnpricedList({ materials }) {
+  return (
+    <ul style={{ margin: 0, paddingInlineStart: 18 }}>
+      {materials.map(m => <li key={m.sku}><strong>{m.sku}</strong> · {m.name}</li>)}
+    </ul>
   )
 }
 

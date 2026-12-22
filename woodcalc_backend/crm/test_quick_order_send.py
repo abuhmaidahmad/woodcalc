@@ -168,3 +168,120 @@ class EngineInputsTests(TestCase):
         other.company.settings.features = {}
         other.company.settings.save()
         self.assertEqual(other.api(other.owner).get(f'{URL}engine-inputs/').status_code, 403)
+
+
+class EngineVersionTests(TestCase):
+    """A page loaded before an update prices with the old engine: the send is
+    refused as "refresh", not as a price mismatch."""
+
+    def setUp(self):
+        self.w = QuickOrderWorld()
+        self.order = self.w.create_order()
+        self.totals, _ = self.w.browser_totals(self.order['id'])
+
+    def send(self, **changes):
+        body = {k: v for k, v in {**self.totals, **changes}.items() if v is not None}
+        return self.w.api(self.w.owner).post(f"{URL}{self.order['id']}/send/", body, format='json')
+
+    def test_old_or_missing_engine_version_asks_for_a_refresh(self):
+        from crm.quick_order_engine import engine_version
+        self.assertRegex(engine_version(), r'^[0-9a-f]{12}$')
+        for version in ('0123456789ab', None, ''):
+            res = self.send(engine_version=version)
+            self.assertEqual(res.status_code, 409, version)
+            self.assertEqual(res.json()['code'], 'engine_outdated')
+            self.assertIn('Refresh', res.json()['detail'])
+        # Checked before pricing: even wrong totals get the refresh message.
+        self.assertEqual(self.send(engine_version='old', price_total=1).json()['code'], 'engine_outdated')
+        self.assertFalse(WorkOrder.objects.exists())
+        self.assertEqual(self.send().status_code, 200)
+
+    def test_price_mismatch_is_its_own_code(self):
+        self.assertEqual(self.send(price_total=1).json()['code'], 'price_mismatch')
+
+    def test_engine_inputs_carry_the_server_version(self):
+        from crm.quick_order_engine import engine_version
+        body = self.w.api(self.w.sales).get(f'{URL}engine-inputs/').json()
+        self.assertEqual(body['engine_version'], engine_version())
+
+    def test_bundle_reports_the_version_it_was_stamped_with(self):
+        from crm.quick_order_engine import engine_version, run_engine
+        self.assertEqual(run_engine({'op': 'bom_cost', 'sets': [], 'inputs': {}, 'rates': {}})['engine_version'],
+                         engine_version())
+
+
+class UnpricedMaterialTests(TestCase):
+    """Materials with no price of their own are quoted at the default rate:
+    cost users confirm, others are sent to an admin."""
+
+    def setUp(self):
+        self.w = QuickOrderWorld()
+        self.w.grey.price_per_board = None
+        self.w.grey.save()
+        lines = self.w.order_payload()['lines']
+        lines[0] = {**lines[0], 'front_material': self.w.grey.id}
+        self.order = self.w.create_order(lines=lines)
+        self.totals, self.result = self.w.browser_totals(self.order['id'])
+
+    def send(self, user, **extra):
+        return self.w.api(user).post(f"{URL}{self.order['id']}/send/", {**self.totals, **extra}, format='json')
+
+    def test_the_quote_lists_them(self):
+        self.assertEqual(self.result['unpriced'], [{'id': self.w.grey.id, 'sku': 'GRY', 'name': 'Grey'}])
+
+    def test_sales_user_is_blocked(self):
+        for extra in ({}, {'accept_unpriced': True}):
+            res = self.send(self.w.sales, **extra)
+            self.assertEqual(res.status_code, 403)
+            self.assertEqual(res.json()['code'], 'unpriced_blocked')
+            self.assertEqual([m['sku'] for m in res.json()['materials']], ['GRY'])
+            self.assertIn('admin', res.json()['detail'])
+        self.assertEqual(QuickOrder.objects.get(pk=self.order['id']).status, 'draft')
+        self.assertFalse(WorkOrder.objects.exists())
+
+    def test_cost_user_must_confirm(self):
+        res = self.send(self.w.owner)
+        self.assertEqual(res.status_code, 409)
+        self.assertEqual(res.json()['code'], 'unpriced_materials')
+        self.assertFalse(WorkOrder.objects.exists())
+        self.assertEqual(self.send(self.w.owner, accept_unpriced='yes').status_code, 409, 'only a real true confirms')
+        res = self.send(self.w.owner, accept_unpriced=True)
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()['status'], 'sent_to_factory')
+
+    def test_board_price_without_board_size_counts_as_unpriced(self):
+        from inventory.models import Material
+        Material.objects.filter(pk=self.w.grey.pk).update(price_per_board=40, board_width=None)
+        _, result = self.w.browser_totals(self.order['id'])
+        self.assertEqual([m['sku'] for m in result['unpriced']], ['GRY'])
+        Material.objects.filter(pk=self.w.grey.pk).update(board_width=2800)
+        _, result = self.w.browser_totals(self.order['id'])
+        self.assertEqual(result['unpriced'], [])
+
+    def test_countertop_counts_only_with_meters(self):
+        from inventory.models import Material
+        Material.objects.filter(pk=self.w.grey.pk).update(price_per_board=40)
+        Material.objects.filter(pk=self.w.worktop.pk).update(price_per_board=None)
+        _, result = self.w.browser_totals(self.order['id'])
+        self.assertEqual([m['sku'] for m in result['unpriced']], ['QTZ'])
+        QuickOrder.objects.filter(pk=self.order['id']).update(countertop_meters=0)
+        _, result = self.w.browser_totals(self.order['id'])
+        self.assertEqual(result['unpriced'], [])
+
+
+class EngineCheckCommandTests(TestCase):
+    def test_reports_ok_with_node(self):
+        from io import StringIO
+        from django.core.management import call_command
+        out = StringIO()
+        call_command('check_quick_order_engine', stdout=out)
+        self.assertIn('Quick Order engine', out.getvalue())
+        self.assertIn('OK', out.getvalue())
+
+    def test_fails_clearly_without_node(self):
+        from unittest import mock
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+        with mock.patch('crm.management.commands.check_quick_order_engine.node_binary', return_value=None):
+            with self.assertRaisesRegex(CommandError, 'Node.js not found'):
+                call_command('check_quick_order_engine')

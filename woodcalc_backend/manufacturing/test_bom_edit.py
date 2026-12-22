@@ -157,3 +157,67 @@ class BomEditTests(TestCase):
         self.assertIn(res.status_code, (200, 400))
         wo = WorkOrder.objects.get(pk=self.wo.pk)
         self.assertEqual((wo.bom_pieces, wo.source), (before, 'quick_order'))
+
+
+class StaleCuttingJobTests(TestCase):
+    """A cutting job made before the factory edited the cut list is out of
+    date: the optimizer flags it and its exports need confirming."""
+
+    def setUp(self):
+        self.w = QuickOrderWorld()
+        order = self.w.create_order()
+        totals, _ = self.w.browser_totals(order['id'])
+        assert self.w.api(self.w.owner).post(f"{URL}{order['id']}/send/", totals, format='json').status_code == 200
+        self.wo = QuickOrder.objects.get(pk=order['id']).work_order
+        self.api = self.w.api(self.w.owner)
+
+    def make_job(self, work_order=None):
+        wo = work_order or self.wo
+        res = self.api.post('/api/manufacturing/cutting-jobs/', {
+            'work_order': wo.id, 'material': self.w.carcass.id, 'thickness': '18', 'kerf': '4',
+            'parts': [{'label': 'Side panel', 'width': '720', 'height': '560', 'quantity': 2, 'grain_locked': False}],
+        }, format='json')
+        assert res.status_code == 201, res.content
+        job_id = res.json()['id']
+        assert self.api.post(f'/api/manufacturing/cutting-jobs/{job_id}/optimize/').status_code == 200
+        return job_id
+
+    def edit(self):
+        piece = WorkOrder.objects.get(pk=self.wo.pk).bom_pieces[0]
+        res = self.w.api(self.w.factory).post(f'{WO_URL}{self.wo.id}/bom-edit/',
+                                               {'action': 'add', 'copy_of': piece['id'], 'count': 1}, format='json')
+        assert res.status_code == 200, res.content
+
+    def flag(self, job_id):
+        return self.api.get(f'/api/manufacturing/cutting-jobs/{job_id}/').json()['bom_changed_since']
+
+    def test_job_made_before_an_edit_is_flagged(self):
+        job = self.make_job()
+        self.assertFalse(self.flag(job))
+        self.edit()
+        self.assertTrue(self.flag(job))
+        fresh = self.make_job()
+        self.assertFalse(self.flag(fresh), 'a job made after the edit is current')
+
+    def test_exports_of_a_stale_job_need_confirming(self):
+        job = self.make_job()
+        base = '/api/manufacturing/cutting-jobs/'
+        urls = [f'{base}{job}/export-csv/', f'{base}{job}/export-pdf/',
+                f'{base}export-xlsx/?ids={job}', f'{base}export-labels/?ids={job}']
+        for url in urls:
+            self.assertEqual(self.api.get(url).status_code, 200, url)
+        self.edit()
+        for url in urls:
+            res = self.api.get(url)
+            self.assertEqual(res.status_code, 409, url)
+            self.assertEqual(res.json()['code'], 'cut_list_changed')
+            self.assertEqual(res.json()['jobs'], [job])
+            sep = '&' if '?' in url else '?'
+            self.assertEqual(self.api.get(f'{url}{sep}confirm_stale=1').status_code, 200, url)
+
+    def test_planner_work_orders_are_never_stale(self):
+        planner = WorkOrder.objects.create(tenant=self.w.company, product_name='Kitchen')
+        job = self.make_job(planner)
+        BomEditLog.objects.create(work_order=planner, action='change', before=[], after=[], cost_delta=0)
+        self.assertFalse(self.flag(job))
+        self.assertEqual(self.api.get(f'/api/manufacturing/cutting-jobs/{job}/export-csv/').status_code, 200)

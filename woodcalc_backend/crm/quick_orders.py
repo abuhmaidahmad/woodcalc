@@ -30,7 +30,7 @@ from tenants.utils import get_membership_for_user
 from manufacturing.models import WorkOrder
 
 from .models import Client, Project, QuickOrder, QuickOrderLine, QuickOrderLineAccessory
-from .quick_order_engine import EngineError, engine_inputs, quote
+from .quick_order_engine import EngineError, engine_inputs, engine_version, quote
 
 ORDER_COST_FIELDS = ('cost_total', 'original_cost', 'current_cost')
 LINE_COST_FIELDS = ('line_cost',)
@@ -287,7 +287,7 @@ class QuickOrderViewSet(TenantScopedMixin, ModelViewSet):
     def engine_inputs(self, request):
         """What the pricing engine needs about the company. The editor prices
         from this; the server prices from the same function on send."""
-        return Response(engine_inputs(request.company, request))
+        return Response({**engine_inputs(request.company, request), 'engine_version': engine_version()})
 
     @action(detail=True, methods=['post'])
     def send(self, request, pk=None):
@@ -300,6 +300,15 @@ class QuickOrderViewSet(TenantScopedMixin, ModelViewSet):
         except (KeyError, InvalidOperation, TypeError):
             return Response({'detail': 'Send the totals shown in the editor.'}, status=status.HTTP_400_BAD_REQUEST)
         order = self.get_object()
+        # A page loaded before the app was updated prices with the old engine:
+        # say so, rather than reporting its totals as a price mismatch.
+        server_version = engine_version()
+        if request.data.get('engine_version') != server_version or server_version is None:
+            return Response({'code': 'engine_outdated',
+                             'detail': 'WoodCalc was updated since this page was opened. Refresh the page, check the order and send it again.'},
+                            status=status.HTTP_409_CONFLICT)
+        accept_unpriced = request.data.get('accept_unpriced') is True
+        may_see_costs = can_see_costs(getattr(request, 'membership', None))
         context = self.get_serializer_context()
         with transaction.atomic():
             order = QuickOrder.objects.select_for_update().select_related('client').get(pk=order.pk)
@@ -315,16 +324,33 @@ class QuickOrderViewSet(TenantScopedMixin, ModelViewSet):
             except EngineError as e:
                 transaction.set_rollback(True)
                 return Response({'detail': str(e)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+            if result.get('engine_version') != server_version:
+                transaction.set_rollback(True)
+                return Response({'detail': 'The pricing engine on the server does not match its version file (rebuild it).'},
+                                status=status.HTTP_503_SERVICE_UNAVAILABLE)
             if result.get('issues'):
                 transaction.set_rollback(True)
-                return Response({'detail': 'The order is not complete.', 'issues': result['issues']},
+                return Response({'code': 'issues', 'detail': 'The order is not complete.', 'issues': result['issues']},
                                 status=status.HTTP_400_BAD_REQUEST)
+            # Materials with no price of their own are quoted at the generic
+            # rate: a cost user must confirm that; anyone else asks an admin.
+            unpriced = result.get('unpriced') or []
+            if unpriced and not may_see_costs:
+                transaction.set_rollback(True)
+                return Response({'code': 'unpriced_blocked', 'materials': unpriced,
+                                 'detail': 'Some materials have no price yet. Ask an admin to price them or to send this order.'},
+                                status=status.HTTP_403_FORBIDDEN)
+            if unpriced and not accept_unpriced:
+                transaction.set_rollback(True)
+                return Response({'code': 'unpriced_materials', 'materials': unpriced,
+                                 'detail': 'Some materials have no price and are quoted at the default rate. Confirm to send anyway.'},
+                                status=status.HTTP_409_CONFLICT)
             server = {'price_total': Decimal(str(result['price'])), 'vat_amount': Decimal(str(result['vat'])),
                       'cost_total': Decimal(str(result['cost']))}
             mismatched = sorted(k for k in SENT_TOTALS if abs(server[k] - shown[k]) > TOTAL_TOLERANCE)
             if mismatched:
                 transaction.set_rollback(True)
-                body = {'detail': 'The price on the server does not match the one shown. Reload the order and check it.',
+                body = {'code': 'price_mismatch', 'detail': 'The price on the server does not match the one shown. Reload the order and check it.',
                         'fields': mismatched, 'price_total': str(server['price_total'])}
                 return Response(body, status=status.HTTP_409_CONFLICT)
 

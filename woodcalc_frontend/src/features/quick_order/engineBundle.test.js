@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { quoteOrder, bomCost } from './quickOrderQuote'
 import { INPUTS, ORDER } from './quoteFixtures'
+import { ENGINE_VERSION } from './engineVersion'
 
 // The backend re-prices Quick Orders with a bundled copy of this code
 // (woodcalc_backend/crm/engine/quick_order_engine.mjs). These tests keep that
@@ -14,6 +15,8 @@ import { INPUTS, ORDER } from './quoteFixtures'
 // source, and it must give the browser's answer.
 const ROOT = resolve(__dirname, '../../..')
 const BUNDLE = resolve(ROOT, '../woodcalc_backend/crm/engine/quick_order_engine.mjs')
+const SERVER_VERSION = resolve(ROOT, '../woodcalc_backend/crm/engine/quick_order_engine.version.json')
+const readVersion = (file) => JSON.parse(readFileSync(file, 'utf8')).version
 
 const runBundle = (req) => JSON.parse(execFileSync(process.execPath, [BUNDLE], { input: JSON.stringify(req) }).toString())
 
@@ -26,6 +29,11 @@ describe('server engine bundle', () => {
         build: { outDir: out },
       })
       expect(readFileSync(join(out, 'quick_order_engine.mjs'), 'utf8') === readFileSync(BUNDLE, 'utf8')).toBe(true)
+      // The same version stamp for the fresh build, the server and the browser.
+      const fresh = readVersion(join(out, 'quick_order_engine.version.json'))
+      expect(fresh).toMatch(/^[0-9a-f]{12}$/)
+      expect(readVersion(SERVER_VERSION)).toBe(fresh)
+      expect(ENGINE_VERSION).toBe(fresh)
     } finally {
       rmSync(out, { recursive: true, force: true })
     }
@@ -33,7 +41,8 @@ describe('server engine bundle', () => {
 
   it('quotes exactly like the browser', () => {
     const { _totals, _cabinets, ...browser } = quoteOrder(ORDER, INPUTS, { woNumber: 'WO7' })
-    const server = runBundle({ op: 'quote', order: ORDER, inputs: INPUTS, wo_number: 'WO7' })
+    const { engine_version: version, ...server } = runBundle({ op: 'quote', order: ORDER, inputs: INPUTS, wo_number: 'WO7' })
+    expect(version).toBe(ENGINE_VERSION)
     expect(server).toEqual(JSON.parse(JSON.stringify(browser)))
     expect(server.price).toBeGreaterThan(0)
     expect(server.pieces.length).toBeGreaterThan(10)

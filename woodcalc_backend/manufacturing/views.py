@@ -6,7 +6,7 @@ from tenants.permissions import HasActiveCompany, can_edit_bom
 from rest_framework import status
 from rest_framework.exceptions import PermissionDenied
 from crm.quick_order_engine import EngineError
-from .bom_edit import edit_bom
+from .bom_edit import edit_bom, job_bom_changed
 from crm.locking import RoomNotLocked, ensure_room_unlocked, room_for_ref
 from crm.models import Room
 from crm.revisions import revision_chain
@@ -254,9 +254,22 @@ class CuttingJobViewSet(TenantScopedMixin, ModelViewSet):
             'sheets': r['sheets'],
         } for r in rows])
 
+    def _refuse_stale(self, request, jobs):
+        """A Quick Order cut list edited after a job was made leaves the job's
+        sheets out of date: exporting one needs ?confirm_stale=1."""
+        stale = [j.id for j in jobs if job_bom_changed(j)]
+        if stale and request.query_params.get('confirm_stale') != '1':
+            return Response({'code': 'cut_list_changed', 'jobs': stale,
+                             'detail': 'Cut list changed since this job was made. Run the optimizer again, '
+                                       'or confirm to export the old job.'}, status=409)
+        return None
+
     @action(detail=True, methods=['get'], url_path='export-csv')
     def export_csv_action(self, request, pk=None):
         job = self.get_object()
+        refused = self._refuse_stale(request, [job])
+        if refused:
+            return refused
         csv_text = export_csv(job.id)
         # The byte-order mark makes Excel read the file as UTF-8, so the
         # Arabic part names don't come out garbled.
@@ -283,6 +296,9 @@ class CuttingJobViewSet(TenantScopedMixin, ModelViewSet):
         ordered = self._jobs_from_ids(request)
         if isinstance(ordered, Response):
             return ordered
+        refused = self._refuse_stale(request, ordered)
+        if refused:
+            return refused
         order_number = ordered[0].work_order.order_number
         response = HttpResponse(export_xlsx(ordered),
                                 content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
@@ -295,6 +311,9 @@ class CuttingJobViewSet(TenantScopedMixin, ModelViewSet):
         ordered = self._jobs_from_ids(request)
         if isinstance(ordered, Response):
             return ordered
+        refused = self._refuse_stale(request, ordered)
+        if refused:
+            return refused
         response = HttpResponse(export_labels(ordered), content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="labels_{ordered[0].work_order.order_number}.pdf"'
         return response
@@ -302,6 +321,9 @@ class CuttingJobViewSet(TenantScopedMixin, ModelViewSet):
     @action(detail=True, methods=['get'], url_path='export-pdf')
     def export_pdf_action(self, request, pk=None):
         job = self.get_object()
+        refused = self._refuse_stale(request, [job])
+        if refused:
+            return refused
         pdf_bytes = export_pdf(job.id)
         response = HttpResponse(pdf_bytes, content_type='application/pdf')
         response['Content-Disposition'] = f'attachment; filename="cutting_job_{job.id}.pdf"'

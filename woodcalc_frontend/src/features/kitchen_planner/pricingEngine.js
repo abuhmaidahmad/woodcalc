@@ -79,6 +79,17 @@ function catalogPrice(code, materialsMap) {
   return { mat, price: Number.isFinite(price) && price > 0 ? price : null, unit: mat.price_unit || 'board' }
 }
 
+// Whether a catalog material has a price of its own. Without one the engine
+// quotes it at the generic board-type rate (DEFAULT_PRICES / the company's
+// rates), so Quick Order warns before such an order is sent. A per-board price
+// also needs the board size to turn it into a price per m².
+export function hasCatalogPrice(mat) {
+  if (!mat) return false
+  const { price, unit } = catalogPrice(mat.sku, { [mat.sku]: mat })
+  if (price == null) return false
+  return unit !== 'board' || (mat.board_width > 0 && mat.board_height > 0)
+}
+
 // Resolves a real per-m² price for a specific catalog material (front/carcass/
 // worktop, looked up by its code/sku in materialsMap -- the same map KitchenPlanner3D
 // already builds via useMaterialTextureMap, so this needs no extra fetch). Falls

@@ -154,3 +154,16 @@ def edit_bom(work_order_id, data, user):
         log = BomEditLog.objects.create(work_order=work_order, user=user, action=action,
                                         before=before, after=after, cost_delta=delta)
     return work_order, order, log
+
+
+def job_bom_changed(job):
+    """Whether the work order's cut list was edited after this cutting job was
+    made, so the job's parts are out of date. Annotated querysets can pass
+    last_bom_edit to save a query."""
+    if job.work_order.source != 'quick_order':
+        return False
+    last = getattr(job, 'last_bom_edit', None)
+    if last is None and not hasattr(job, 'last_bom_edit'):
+        last = (BomEditLog.objects.filter(work_order_id=job.work_order_id)
+                .order_by('-timestamp').values_list('timestamp', flat=True).first())
+    return last is not None and last > job.created_at

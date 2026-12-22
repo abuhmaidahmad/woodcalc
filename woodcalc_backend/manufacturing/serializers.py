@@ -110,12 +110,19 @@ class CuttingLayoutSerializer(serializers.ModelSerializer):
 class CuttingJobSerializer(serializers.ModelSerializer):
     parts = CuttingPartSerializer(many=True)
     layouts = CuttingLayoutSerializer(many=True, read_only=True)
+    # The Quick Order cut list was edited after this job was made: run it again.
+    bom_changed_since = serializers.SerializerMethodField()
+
+    def get_bom_changed_since(self, obj):
+        from .bom_edit import job_bom_changed
+        return job_bom_changed(obj)
 
     class Meta:
         model = CuttingJob
         fields = [
             'id', 'work_order', 'material', 'thickness', 'kerf',
             'trim_top', 'trim_left', 'trim_right', 'trim_bottom', 'status', 'created_at', 'parts', 'layouts',
+            'bom_changed_since',
         ]
         read_only_fields = ['status', 'created_at']
 

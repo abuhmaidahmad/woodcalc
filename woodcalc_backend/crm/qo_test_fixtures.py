@@ -12,7 +12,9 @@ URL = '/api/crm/quick-orders/'
 
 
 def make_member(company, email, role, permissions=None):
-    user = User.objects.create_user(username=email, email=email, password='pass12345', user_type='manufacturer')
+    # No password: the tests log in with force_authenticate, and hashing one
+    # (PBKDF2, slow on purpose) made every setUp take seconds.
+    user = User.objects.create_user(username=email, email=email, password=None, user_type='manufacturer')
     CompanyMembership.objects.create(company=company, user=user, role=role, permissions=permissions or [])
     return user
 
@@ -76,8 +78,9 @@ class QuickOrderWorld:
     def browser_totals(self, order_id):
         """The totals the editor shows: the same engine, the same inputs."""
         from crm.models import QuickOrder
-        from crm.quick_order_engine import engine_inputs, quote
+        from crm.quick_order_engine import engine_inputs, engine_version, quote
         from crm.quick_orders import QuickOrderSerializer
         order = QuickOrder.objects.get(pk=order_id)
         result = quote(QuickOrderSerializer(order).data, engine_inputs(self.company))
-        return {'price_total': result['price'], 'vat_amount': result['vat'], 'cost_total': result['cost']}, result
+        return {'price_total': result['price'], 'vat_amount': result['vat'], 'cost_total': result['cost'],
+                'engine_version': engine_version()}, result
