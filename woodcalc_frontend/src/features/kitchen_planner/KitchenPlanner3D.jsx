@@ -10,7 +10,7 @@ RectAreaLightUniformsLib.init()
 import React, { useMemo, Suspense, useState, useEffect, useCallback, useContext, useRef, createContext } from 'react'
 import { COUNTERTOP_MATERIALS } from './CabinetCatalog'
 import { CT_OVERHANG_DEFAULTS, countertopOverhang, hasCountertop } from './countertopOverhang'
-import { isLShape, lShapeLeg, lShapeSide } from './lShape'
+import { isLShape, lShapeLeg, lShapeSide, lShapeDoorWidths, L_DOOR_GAP } from './lShape'
 import { sinkRenderProps } from './sinkOptions'
 import { MATERIAL_DB, lamToCt } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
@@ -2998,6 +2998,12 @@ function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMate
     [-W / 2 + 0.025, D / 2 - 0.025],
   ]
   const doorProps = { H, doorStyle, frontColor, frontMaterial, frontMaterialCode: cab.frontMaterialCode, textureMap, numDoors: 1, handlePosition, golaColor, hingeSide, openAngle: L_DOOR_OPEN_ANGLE }
+  // The doors are the cut list's (lShapeDoorWidths), each flush with its arm's
+  // outer end less half the gap, so the side panel and the rest of the gap
+  // show at the inside corner. DoorPanel draws 2mm in from each slot edge.
+  const [doorA, doorB] = lShapeDoorWidths(cab).map(w => w / 1000)
+  const doorEnd = L_DOOR_GAP / 2 / 1000
+  const DOOR_REVEAL = 0.004
   const nShelves = Number.isFinite(Number(cab.shelves)) ? Math.max(0, Number(cab.shelves)) : 1
   const sf = ND + 0.010
   const part = (key, args, pos) => (
@@ -3050,11 +3056,11 @@ function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMate
           </group>
         )
       })}
-      <group position={[leg / 2, H / 2, -D / 2 + leg / 2]}>
-        <CabinetDoors {...doorProps} W={W - leg} D={leg} hingeSide="right" keyPrefix="a-" />
+      <group position={[W / 2 - doorEnd - doorA / 2, H / 2, -D / 2 + leg / 2]}>
+        <CabinetDoors {...doorProps} W={doorA + DOOR_REVEAL} D={leg} hingeSide="right" keyPrefix="a-" />
       </group>
-      <group position={[-W / 2 + leg / 2, H / 2, leg / 2]} rotation={[0, Math.PI / 2, 0]}>
-        <CabinetDoors {...doorProps} W={D - leg} D={leg} hingeSide="left" keyPrefix="b-" />
+      <group position={[-W / 2 + leg / 2, H / 2, D / 2 - doorEnd - doorB / 2]} rotation={[0, Math.PI / 2, 0]}>
+        <CabinetDoors {...doorProps} W={doorB + DOOR_REVEAL} D={leg} hingeSide="left" keyPrefix="b-" />
       </group>
       <group position={[0, H, 0]}>
         <Countertop W={W} D={D} material={countertopMat} thickness={countertopThickness / 1000} textureMap={textureMap} overhang={o} outline={outline} />

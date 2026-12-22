@@ -5,7 +5,7 @@
 import { MACHINING_CONFIG } from './machining/config';
 import { accessoriesReplaceShelves, accessoriesReplaceHinges, liftEntry, liftIsBiFold, liftSplit, biFoldHeights, pullOutEntry, pullOutMount } from './accessories';
 import { legHeightFor, cabinetBaseHeight, cabinetDrawerSizes } from './heights';
-import { isLShape, lShapeLeg } from './lShape'
+import { isLShape, lShapeLeg, lShapeDoorWidths } from './lShape'
 
 const T = 18; // panel thickness mm
 // Standard HDF back panel thickness (mm). The company sets its back panel on
@@ -560,6 +560,8 @@ export function cabinetConfig(c) {
     ovenMicroW: c.ovenMicroW,
     ovenMicroSides: c.ovenMicroSides,
     accessories: c.accessories,
+    legDepth: c.legDepth,
+    blindSide: c.blindSide,
     ...(c.floating && FLOATING_CATEGORIES.includes(c.category) ? { floating: true } : {}),
   };
 }
@@ -1203,8 +1205,8 @@ export function calculateCabinet(config) {
   const pullOut = (!isDrawerCab && !isHobOven && !openBox && !isBlind) ? pullOutEntry({ category: cabinetType, subtype: config.subtype, accessories: config.accessories }) : null;
   const pullFront = pullOut && pullOutMount(pullOut) === 'front';
   if (isLShape(config)) {
-    const lLeg = lShapeLeg({ width: W, depth: D, legDepth: config.legDepth });
-    doorWidths.push(round2(W - lLeg - 3), round2(D - lLeg - 3));
+    // corner width - arm depth - side panel - gap (lShape.js), as the 3D view draws them.
+    doorWidths.push(...lShapeDoorWidths({ width: W, depth: D, legDepth: config.legDepth }, T));
   } else if (columnCount === 1) {
     doorWidths.push(oneDoorWidth);
   } else if (columnCount === 2) {
