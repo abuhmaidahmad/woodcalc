@@ -4,6 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom'
 import { getCompany, updateCompany, extendTrial } from '../api/platformAdmin'
 import { useTranslation } from '../i18n/LanguageContext'
 import CompanyBillingPanel from '../components/admin/CompanyBillingPanel'
+import CompanyFeaturesPanel from '../components/admin/CompanyFeaturesPanel'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
@@ -157,6 +158,8 @@ export default function AdminCompanyDetail() {
         )}
 
         <CompanyBillingPanel companyId={id} onCompanyUpdated={c => setCompany(prev => ({ ...prev, ...c }))} />
+
+        <CompanyFeaturesPanel companyId={id} />
 
         {/* Payment methods */}
         <div style={{ fontSize: 16, fontWeight: 700, color: DARK, margin: '24px 0 12px' }}>{t('adminCompanyDetail.paymentMethodsTitle')}</div>

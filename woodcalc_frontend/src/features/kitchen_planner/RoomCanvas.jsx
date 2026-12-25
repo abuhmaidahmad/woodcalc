@@ -1,5 +1,6 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react'
-import { BLIND_PANEL_WIDTH, isCarcassCabinet, cabinetBadges } from './formulaEngine'
+import { isCarcassCabinet, cabinetBadges } from './formulaEngine'
+import { blindPanelWidth } from './blindCorner'
 import { hasAccessoryMisfit } from './accessories'
 import { cabTextLayout, layoutPlan, needsFlip, isDarkFill, labelColors, BADGE_R } from './badgeLayout'
 import { useTranslation } from '../../i18n/LanguageContext'
@@ -529,7 +530,7 @@ const CabinetShape2D = React.memo(function CabinetShape2D({ cab, isSelected, isB
         )
       })()}
       {cab.subtype === 'Blind' && (() => {
-        const blindWpx = BLIND_PANEL_WIDTH * scale
+        const blindWpx = blindPanelWidth(cab) * scale
         const side = cab.blindSide || 'left'
         const blindX = side === 'left' ? 0 : w - blindWpx
         const lineX = side === 'left' ? blindWpx : w - blindWpx

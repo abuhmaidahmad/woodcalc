@@ -1,14 +1,11 @@
 import React, { useState, useEffect } from 'react'
+import { libraryMaterial } from './libraryMaterial'
 import { authFetch, withCompanyParam } from '../../api/auth'
 import { MATERIAL_DB } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
 
 const API = import.meta.env.VITE_API_URL || 'https://woodcalc-production.up.railway.app'
 
-function forceHttps(url) {
-  if (!url) return url
-  return url.replace(/^http:\/\//i, 'https://')
-}
 
 const ACCENT = '#C8902A'
 
@@ -49,18 +46,7 @@ function MaterialLibrary({ onSelect, selectedCode, target, companySlug, libraryO
       .catch(() => {})
   }, [typeFilter, companySlug])
 
-  const myLibraryMaterials = catalogMaterials.map(t => ({
-    code: t.sku || `custom-${t.id}`,
-    name: t.name,
-    hex: t.fallback_hex || '#C8902A',
-    finish: t.finish || 'matt',
-    category: t.material_type === 'worktop' ? 'worktop' : 'solid',
-    textureUrl: forceHttps(t.texture_image),
-    supplierName: t.supplier_name || '',
-    boardWidth: t.board_width || null,
-    thickness: t.board_thickness || 18,
-    coreMaterial: t.core_material || 'particleboard',
-  }))
+  const myLibraryMaterials = catalogMaterials.map(libraryMaterial)
 
   const isMyLibrary = brand === 'my_library'
   const activeMaterials = isMyLibrary ? myLibraryMaterials : (MATERIAL_DB[brand]?.materials || [])

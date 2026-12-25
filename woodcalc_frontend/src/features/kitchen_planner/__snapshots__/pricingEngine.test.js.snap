@@ -1,0 +1,1397 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`proposal pricing engine > gives the same totals as before the move to pricingEngine.js 1`] = `
+{
+  "afterDiscount": 2078.858827,
+  "afterMargin": 2188.27245,
+  "backsplashCost": 288,
+  "cabinets": [
+    {
+      "hardware": 11.7,
+      "id": 1,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"1.321","pct":20}",
+          "1.585 proposalTab.unitM2",
+          12.779,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.309","pct":20}",
+          "0.370 proposalTab.unitM2",
+          1.667,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.320","pct":15}",
+          "0.369 proposalTab.unitM2",
+          3.686,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "4.60 proposalTab.unitM",
+          1.149,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "1.86 proposalTab.unitM",
+          0.465,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "2 proposalTab.unitPcs",
+          3,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "1 proposalTab.unitPcs",
+          3.5,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "1.950 proposalTab.unitM2",
+          5.5,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 19.75,
+      "total": 43.95,
+    },
+    {
+      "hardware": 18.5,
+      "id": 2,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"1.756","pct":20}",
+          "2.108 proposalTab.unitM2",
+          16.992,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.560","pct":20}",
+          "0.672 proposalTab.unitM2",
+          3.024,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.569","pct":15}",
+          "0.655 proposalTab.unitM2",
+          6.547,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "7.42 proposalTab.unitM",
+          1.856,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "2.56 proposalTab.unitM",
+          0.64,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "4 proposalTab.unitPcs",
+          6,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "2 proposalTab.unitPcs",
+          7,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "2.886 proposalTab.unitM2",
+          8.14,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 29.06,
+      "total": 62.7,
+    },
+    {
+      "hardware": 19.3,
+      "id": 3,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"1.216","pct":20}",
+          "1.460 proposalTab.unitM2",
+          11.769,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.416","pct":20}",
+          "0.500 proposalTab.unitM2",
+          2.249,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.423","pct":15}",
+          "0.486 proposalTab.unitM2",
+          4.861,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "8.76 proposalTab.unitM",
+          2.19,
+        ],
+        [
+          "proposalTab.breakdownDrawerRunners {"system":"Tandem"}",
+          "4 proposalTab.unitPcs",
+          32,
+        ],
+        [
+          "proposalTab.breakdownDrawerBoxBoard · proposalTab.plusWaste {"net":"0.955","pct":20}",
+          "1.146 proposalTab.unitM2",
+          14.901,
+        ],
+        [
+          "proposalTab.breakdownDrawerBoxHdf · proposalTab.plusWaste {"net":"1.035","pct":20}",
+          "1.242 proposalTab.unitM2",
+          5.588,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "0 proposalTab.unitPcs",
+          0,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "4 proposalTab.unitPcs",
+          14,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "4.046 proposalTab.unitM2",
+          11.42,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 73.56,
+      "total": 111.28,
+    },
+    {
+      "hardware": 17.9,
+      "id": 4,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"1.521","pct":20}",
+          "1.825 proposalTab.unitM2",
+          14.715,
+        ],
+        [
+          "proposalTab.breakdownHdf8",
+          "0.000 proposalTab.unitM2",
+          0,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.641","pct":15}",
+          "0.737 proposalTab.unitM2",
+          7.371,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "7.82 proposalTab.unitM",
+          1.956,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "0.86 proposalTab.unitM",
+          0.216,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "4 proposalTab.unitPcs",
+          6,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "12 proposalTab.unitPcs",
+          1.2,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "2 proposalTab.unitPcs",
+          7,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "2.162 proposalTab.unitM2",
+          6.1,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 24.26,
+      "total": 55.26,
+    },
+    {
+      "hardware": 13.7,
+      "id": 5,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"0.936","pct":20}",
+          "1.124 proposalTab.unitM2",
+          9.059,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.402","pct":20}",
+          "0.482 proposalTab.unitM2",
+          2.17,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.428","pct":15}",
+          "0.492 proposalTab.unitM2",
+          4.923,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "5.15 proposalTab.unitM",
+          1.286,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "2.97 proposalTab.unitM",
+          0.744,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "2 proposalTab.unitPcs",
+          3,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "0 proposalTab.unitPcs",
+          0,
+        ],
+        [
+          "proposalTab.breakdownLedStrip",
+          "0.60 proposalTab.unitM",
+          5.4,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "1.766 proposalTab.unitM2",
+          4.98,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 18.18,
+      "total": 43.86,
+    },
+    {
+      "hardware": 56.26,
+      "id": 6,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"4.402","pct":20}",
+          "5.282 proposalTab.unitM2",
+          42.584,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"1.286","pct":20}",
+          "1.544 proposalTab.unitM2",
+          6.947,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"1.324","pct":15}",
+          "1.522 proposalTab.unitM2",
+          15.221,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "11.20 proposalTab.unitM",
+          2.799,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "8.80 proposalTab.unitM",
+          2.2,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "5 proposalTab.unitPcs",
+          7.5,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "1 proposalTab.unitPcs",
+          3.5,
+        ],
+        [
+          "proposalTab.breakdownLedStrip",
+          "4.44 proposalTab.unitM",
+          39.96,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "7.012 proposalTab.unitM2",
+          19.81,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 69.75,
+      "total": 152.82,
+    },
+    {
+      "hardware": 18.6,
+      "id": 7,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"2.957","pct":20}",
+          "3.549 proposalTab.unitM2",
+          28.613,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.632","pct":20}",
+          "0.758 proposalTab.unitM2",
+          3.412,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.414","pct":15}",
+          "0.477 proposalTab.unitM2",
+          4.766,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "7.19 proposalTab.unitM",
+          1.798,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "3.44 proposalTab.unitM",
+          0.86,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "4 proposalTab.unitPcs",
+          6,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "2 proposalTab.unitPcs",
+          7,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "4.004 proposalTab.unitM2",
+          11.3,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 39.45,
+      "total": 76.35,
+    },
+    {
+      "hardware": 13.8,
+      "id": 8,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"2.455","pct":20}",
+          "2.947 proposalTab.unitM2",
+          23.756,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.704","pct":20}",
+          "0.844 proposalTab.unitM2",
+          3.8,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.356","pct":15}",
+          "0.410 proposalTab.unitM2",
+          4.098,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "8.60 proposalTab.unitM",
+          2.15,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "4.18 proposalTab.unitM",
+          1.044,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "2 proposalTab.unitPcs",
+          3,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "26 proposalTab.unitPcs",
+          2.6,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "1 proposalTab.unitPcs",
+          3.5,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "3.515 proposalTab.unitM2",
+          9.92,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 34.85,
+      "total": 65.57,
+    },
+    {
+      "hardware": 4.7,
+      "id": 9,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"0.774","pct":20}",
+          "0.929 proposalTab.unitM2",
+          7.489,
+        ],
+        [
+          "proposalTab.breakdownHdf8",
+          "0.000 proposalTab.unitM2",
+          0,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel",
+          "0.000 proposalTab.unitM2",
+          0,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "3.13 proposalTab.unitM",
+          0.782,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "0 proposalTab.unitPcs",
+          0,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "0 proposalTab.unitPcs",
+          0,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "0.774 proposalTab.unitM2",
+          2.18,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 8.27,
+      "total": 22.15,
+    },
+    {
+      "hardware": 0,
+      "id": 10,
+      "lines": [
+        [
+          "proposalTab.breakdownPieceBoard · proposalTab.plusWaste {"net":"0.036","pct":15}",
+          "0.041 proposalTab.unitM2",
+          0.414,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand",
+          "1.54 proposalTab.unitM",
+          0.385,
+        ],
+        [
+          "proposalTab.breakdownFillerCleatBoard · proposalTab.plusWaste {"net":"0.072","pct":20}",
+          "0.086 proposalTab.unitM2",
+          0.694,
+        ],
+        [
+          "proposalTab.breakdownFillerCleatEdge",
+          "0.72 proposalTab.unitM",
+          0.179,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "0.108 proposalTab.unitM2",
+          0.3,
+        ],
+      ],
+      "material": 1.672,
+      "total": 1.97,
+    },
+    {
+      "hardware": 11.2,
+      "id": 11,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"0.823","pct":20}",
+          "0.988 proposalTab.unitM2",
+          7.964,
+        ],
+        [
+          "proposalTab.breakdownHdf8",
+          "-0.001 proposalTab.unitM2",
+          -0.008,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.011","pct":15}",
+          "0.012 proposalTab.unitM2",
+          0.124,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "2.90 proposalTab.unitM",
+          0.726,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "2 proposalTab.unitPcs",
+          3,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "1 proposalTab.unitPcs",
+          3.5,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "0.834 proposalTab.unitM2",
+          2.35,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 8.81,
+      "total": 29.36,
+    },
+  ],
+  "cabinetsSubtotal": 665.27,
+  "costSubtotal": 1603.13,
+  "countertopCost": 566.16,
+  "countertopLm": 4.718,
+  "countertopPricePerLm": 120,
+  "discountAmount": 109.413623,
+  "extrasSubtotal": 30,
+  "grandTotal": 2411.47624,
+  "itemsSubtotal": 0,
+  "marginAmount": 504.98595,
+  "overheadAmount": 80.1565,
+  "skirtingCost": 53.7,
+  "skirtingLm": 5.4,
+  "unallocatedCutting": 0,
+  "vatAmount": 332.617412,
+}
+`;
+
+exports[`proposal pricing engine > gives the same totals with no settings at all 1`] = `
+{
+  "afterDiscount": 1445.704,
+  "afterMargin": 1445.704,
+  "backsplashCost": 0,
+  "cabinets": [
+    {
+      "hardware": 11.1,
+      "id": 1,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"1.321","pct":10}",
+          "1.453 proposalTab.unitM2",
+          17.436,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.309","pct":10}",
+          "0.340 proposalTab.unitM2",
+          1.528,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.320","pct":10}",
+          "0.353 proposalTab.unitM2",
+          4.231,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "4.60 proposalTab.unitM",
+          1.149,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "1.86 proposalTab.unitM",
+          0.465,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "2 proposalTab.unitPcs",
+          2.4,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "1 proposalTab.unitPcs",
+          3.5,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "1.950 proposalTab.unitM2",
+          4.83,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 24.81,
+      "total": 47.74,
+    },
+    {
+      "hardware": 17.3,
+      "id": 2,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"1.756","pct":10}",
+          "1.932 proposalTab.unitM2",
+          23.183,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.560","pct":10}",
+          "0.616 proposalTab.unitM2",
+          2.772,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.569","pct":10}",
+          "0.626 proposalTab.unitM2",
+          7.515,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "7.42 proposalTab.unitM",
+          1.856,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "2.56 proposalTab.unitM",
+          0.64,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "4 proposalTab.unitPcs",
+          4.8,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "2 proposalTab.unitPcs",
+          7,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "2.886 proposalTab.unitM2",
+          7.15,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 35.97,
+      "total": 67.42,
+    },
+    {
+      "hardware": 19.3,
+      "id": 3,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"1.216","pct":10}",
+          "1.338 proposalTab.unitM2",
+          16.057,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.416","pct":10}",
+          "0.458 proposalTab.unitM2",
+          2.061,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.423","pct":10}",
+          "0.465 proposalTab.unitM2",
+          5.579,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "8.76 proposalTab.unitM",
+          2.19,
+        ],
+        [
+          "proposalTab.breakdownDrawerRunners {"system":"Tandem"}",
+          "4 proposalTab.unitPcs",
+          32,
+        ],
+        [
+          "proposalTab.breakdownDrawerBoxBoard · proposalTab.plusWaste {"net":"0.955","pct":10}",
+          "1.051 proposalTab.unitM2",
+          13.659,
+        ],
+        [
+          "proposalTab.breakdownDrawerBoxHdf · proposalTab.plusWaste {"net":"1.035","pct":10}",
+          "1.138 proposalTab.unitM2",
+          5.123,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "0 proposalTab.unitPcs",
+          0,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "4 proposalTab.unitPcs",
+          14,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "4.046 proposalTab.unitM2",
+          10.02,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 76.67,
+      "total": 112.99,
+    },
+    {
+      "hardware": 16.7,
+      "id": 4,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"1.521","pct":10}",
+          "1.673 proposalTab.unitM2",
+          20.076,
+        ],
+        [
+          "proposalTab.breakdownHdf8",
+          "0.000 proposalTab.unitM2",
+          0,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.641","pct":10}",
+          "0.705 proposalTab.unitM2",
+          8.461,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "7.82 proposalTab.unitM",
+          1.956,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "0.86 proposalTab.unitM",
+          0.216,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "4 proposalTab.unitPcs",
+          4.8,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "12 proposalTab.unitPcs",
+          1.2,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "2 proposalTab.unitPcs",
+          7,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "2.162 proposalTab.unitM2",
+          5.36,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 30.71,
+      "total": 59.77,
+    },
+    {
+      "hardware": 12.5,
+      "id": 5,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"0.936","pct":10}",
+          "1.030 proposalTab.unitM2",
+          12.359,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.402","pct":10}",
+          "0.442 proposalTab.unitM2",
+          1.99,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.428","pct":10}",
+          "0.471 proposalTab.unitM2",
+          5.65,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "5.15 proposalTab.unitM",
+          1.286,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "2.97 proposalTab.unitM",
+          0.744,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "2 proposalTab.unitPcs",
+          2.4,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "0 proposalTab.unitPcs",
+          0,
+        ],
+        [
+          "proposalTab.breakdownLedStrip",
+          "0.60 proposalTab.unitM",
+          4.8,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "1.766 proposalTab.unitM2",
+          4.38,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 22.03,
+      "total": 45.91,
+    },
+    {
+      "hardware": 50.32,
+      "id": 6,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"4.402","pct":10}",
+          "4.842 proposalTab.unitM2",
+          58.1,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"1.286","pct":10}",
+          "1.415 proposalTab.unitM2",
+          6.368,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"1.324","pct":10}",
+          "1.456 proposalTab.unitM2",
+          17.471,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "11.20 proposalTab.unitM",
+          2.799,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "8.80 proposalTab.unitM",
+          2.2,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "5 proposalTab.unitPcs",
+          6,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "1 proposalTab.unitPcs",
+          3.5,
+        ],
+        [
+          "proposalTab.breakdownLedStrip",
+          "4.44 proposalTab.unitM",
+          35.52,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "7.012 proposalTab.unitM2",
+          17.37,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 86.94,
+      "total": 161.63,
+    },
+    {
+      "hardware": 17.4,
+      "id": 7,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"2.957","pct":10}",
+          "3.253 proposalTab.unitM2",
+          39.039,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.632","pct":10}",
+          "0.695 proposalTab.unitM2",
+          3.128,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.414","pct":10}",
+          "0.456 proposalTab.unitM2",
+          5.47,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "7.19 proposalTab.unitM",
+          1.798,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "3.44 proposalTab.unitM",
+          0.86,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "4 proposalTab.unitPcs",
+          4.8,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "2 proposalTab.unitPcs",
+          7,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "4.004 proposalTab.unitM2",
+          9.92,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 50.3,
+      "total": 84.61,
+    },
+    {
+      "hardware": 13.2,
+      "id": 8,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"2.455","pct":10}",
+          "2.701 proposalTab.unitM2",
+          32.412,
+        ],
+        [
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.704","pct":10}",
+          "0.774 proposalTab.unitM2",
+          3.483,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.356","pct":10}",
+          "0.392 proposalTab.unitM2",
+          4.704,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "8.60 proposalTab.unitM",
+          2.15,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "4.18 proposalTab.unitM",
+          1.044,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "2 proposalTab.unitPcs",
+          2.4,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "26 proposalTab.unitPcs",
+          2.6,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "1 proposalTab.unitPcs",
+          3.5,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "3.515 proposalTab.unitM2",
+          8.71,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 43.79,
+      "total": 72.7,
+    },
+    {
+      "hardware": 4.7,
+      "id": 9,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"0.774","pct":10}",
+          "0.852 proposalTab.unitM2",
+          10.218,
+        ],
+        [
+          "proposalTab.breakdownHdf8",
+          "0.000 proposalTab.unitM2",
+          0,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel",
+          "0.000 proposalTab.unitM2",
+          0,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Carcass",
+          "3.13 proposalTab.unitM",
+          0.782,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "0 proposalTab.unitPcs",
+          0,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "0 proposalTab.unitPcs",
+          0,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "0.774 proposalTab.unitM2",
+          1.92,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 11,
+      "total": 24.62,
+    },
+    {
+      "hardware": 0,
+      "id": 10,
+      "lines": [
+        [
+          "proposalTab.breakdownPieceBoard · proposalTab.plusWaste {"net":"0.036","pct":10}",
+          "0.040 proposalTab.unitM2",
+          0.475,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand",
+          "1.54 proposalTab.unitM",
+          0.385,
+        ],
+        [
+          "proposalTab.breakdownFillerCleatBoard · proposalTab.plusWaste {"net":"0.072","pct":10}",
+          "0.079 proposalTab.unitM2",
+          0.946,
+        ],
+        [
+          "proposalTab.breakdownFillerCleatEdge",
+          "0.72 proposalTab.unitM",
+          0.179,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "0.108 proposalTab.unitM2",
+          0.27,
+        ],
+      ],
+      "material": 1.985,
+      "total": 2.26,
+    },
+    {
+      "hardware": 10.6,
+      "id": 11,
+      "lines": [
+        [
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"0.823","pct":10}",
+          "0.905 proposalTab.unitM2",
+          10.866,
+        ],
+        [
+          "proposalTab.breakdownHdf8",
+          "-0.001 proposalTab.unitM2",
+          -0.007,
+        ],
+        [
+          "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.011","pct":10}",
+          "0.012 proposalTab.unitM2",
+          0.142,
+        ],
+        [
+          "proposalTab.breakdownEdgeBand · Front",
+          "2.90 proposalTab.unitM",
+          0.726,
+        ],
+        [
+          "proposalTab.breakdownHinges",
+          "2 proposalTab.unitPcs",
+          2.4,
+        ],
+        [
+          "proposalTab.breakdownLegs",
+          "4 proposalTab.unitPcs",
+          3.2,
+        ],
+        [
+          "proposalTab.breakdownConfirmats",
+          "10 proposalTab.unitPcs",
+          1,
+        ],
+        [
+          "proposalTab.breakdownHandles",
+          "1 proposalTab.unitPcs",
+          3.5,
+        ],
+        [
+          "proposalTab.breakdownCuttingShare",
+          "0.834 proposalTab.unitM2",
+          2.07,
+        ],
+        [
+          "proposalTab.breakdownAssembly",
+          "1 proposalTab.unitPcs",
+          7,
+        ],
+      ],
+      "material": 11.73,
+      "total": 31.4,
+    },
+  ],
+  "cabinetsSubtotal": 711.05,
+  "costSubtotal": 1112.08,
+  "countertopCost": 401.03,
+  "countertopLm": 4.718,
+  "countertopPricePerLm": 85,
+  "discountAmount": 0,
+  "extrasSubtotal": 0,
+  "grandTotal": 1677.01664,
+  "itemsSubtotal": 0,
+  "marginAmount": 333.624,
+  "overheadAmount": 0,
+  "skirtingCost": 0,
+  "skirtingLm": 0,
+  "unallocatedCutting": 0,
+  "vatAmount": 231.31264,
+}
+`;

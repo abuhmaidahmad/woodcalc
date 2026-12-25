@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getUser, logout } from '../api/auth';
+import { getUser, logout, hasFeature } from '../api/auth';
 import { useTranslation } from '../i18n/LanguageContext';
 import Logo from '../components/Logo';
 import OnboardingTour from '../components/OnboardingTour';
@@ -184,6 +184,14 @@ export default function Dashboard() {
         accent: '#8A2AC8',
       },
     );
+  }
+  if (user.user_type === 'manufacturer' && hasFeature('quick_order')) {
+    cards.splice(1, 0, {
+      icon: 'orders', title: t('quickOrder.dashboardCardTitle'),
+      description: t('quickOrder.dashboardCardDesc'),
+      cta: t('quickOrder.dashboardCardCta'), ctaAction: () => navigate('/quick-order'),
+      accent: '#C8902A',
+    });
   }
   if (user.company?.can_manage_field_ops) {
     cards.push({

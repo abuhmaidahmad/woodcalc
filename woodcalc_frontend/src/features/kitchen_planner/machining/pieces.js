@@ -118,9 +118,20 @@ export function cabinetPieces(cab, badge, idFor, { constructionSettings = null, 
     }
     const p = panelFor(part.source);
     const eb = panelEdgeBanding(p, null, null, carcassName, frontName, cab.doorStyle);
-    if (isBackPanel(p)) return piece(code, p.name, part.length, part.width, p.thickness, 'back', p.materialCode, p.materialCode || `HDF ${p.thickness}mm`, false, eb, part);
-    if (panelFace(p) === 'front') return piece(code, p.name, part.length, part.width, part.thickness, 'front', cab.frontMaterialCode, frontName, true, eb, part);
-    return piece(code, p.name, part.length, part.width, part.thickness, 'carcass', cab.carcassMaterialCode, carcassName, false, eb, part);
+    // A blind corner's own pieces say which side the blind section is on, so
+    // whoever cuts and assembles them reads it off the cut list and the label.
+    if (cab.subtype === 'Blind' && p.name.startsWith('Blind')) {
+      const made = pieceFor(p, eb);
+      made.note = blindSideNote(cab.blindSide);
+      return made;
+    }
+    return pieceFor(p, eb);
+
+    function pieceFor(p, eb) {
+      if (isBackPanel(p)) return piece(code, p.name, part.length, part.width, p.thickness, 'back', p.materialCode, p.materialCode || `HDF ${p.thickness}mm`, false, eb, part);
+      if (panelFace(p) === 'front') return piece(code, p.name, part.length, part.width, part.thickness, 'front', cab.frontMaterialCode, frontName, true, eb, part);
+      return piece(code, p.name, part.length, part.width, part.thickness, 'carcass', cab.carcassMaterialCode, carcassName, false, eb, part);
+    }
   });
 
   // Drawer box parts are cut from the company's drawer box board and drawer
@@ -217,4 +228,10 @@ export function groupPieces(pieces) {
     g.ids.push(p.id);
   });
   return [...groups.values()];
+}
+
+// The note on a blind corner's blind panel, stiles and fascia (bilingual, like
+// the part labels).
+export function blindSideNote(blindSide) {
+  return blindSide === 'right' ? 'Blind side RIGHT / الجهة العمياء يمين' : 'Blind side LEFT / الجهة العمياء يسار';
 }

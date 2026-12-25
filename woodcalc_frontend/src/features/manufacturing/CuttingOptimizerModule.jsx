@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { isBackPanelMaterial } from '../kitchen_planner/formulaEngine'
-import { roomPieces } from '../rooms/roomPieces'
+import { roomPieces, hasFrozenBom } from '../rooms/roomPieces'
+import { fetchExport as fetchExportFile } from './staleExport'
 import CncExportButton from './CncExportButton'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { isReadOnly } from '../../api/auth'
@@ -347,6 +348,7 @@ function CuttingOptimizerModule() {
 
   const selectedWorkOrder = workOrders.find(w => String(w.id) === String(workOrderId)) || null
   async function loadWorkOrderRoom() {
+    if (hasFrozenBom(selectedWorkOrder)) return {}
     const res = await fetch(`${API}/api/crm/rooms/${selectedWorkOrder.room_id_ref}/`, { headers: authHeaders })
     return res.ok ? res.json() : null
   }
@@ -358,15 +360,18 @@ function CuttingOptimizerModule() {
       setError(t('cuttingOptimizer.errSelectWorkOrder'))
       return
     }
-    if (!wo.room_id_ref) {
+    if (!wo.room_id_ref && !hasFrozenBom(wo)) {
       setError(t('cuttingOptimizer.errNoLinkedRoom'))
       return
     }
     setBomLoading(true)
     try {
-      const res = await fetch(`${API}/api/crm/rooms/${wo.room_id_ref}/`, { headers: authHeaders })
-      if (!res.ok) throw new Error(t('cuttingOptimizer.errLoadBom'))
-      const room = await res.json()
+      let room = {}
+      if (!hasFrozenBom(wo)) {
+        const res = await fetch(`${API}/api/crm/rooms/${wo.room_id_ref}/`, { headers: authHeaders })
+        if (!res.ok) throw new Error(t('cuttingOptimizer.errLoadBom'))
+        room = await res.json()
+      }
       const [, drawerSystems] = await Promise.all([loadCompanyStandards(), loadDrawerSystems()])
       const pieces = roomPieces(wo, room, { drawerSystems })
       if (pieces.length === 0) {
@@ -388,10 +393,14 @@ function CuttingOptimizerModule() {
     }
   }
 
+  const fetchExport = (url) => fetchExportFile(url, { headers: authHeaders, confirm: () => window.confirm(t('cuttingOptimizer.staleConfirm')) })
+
   async function downloadExport(job, kind) {
-    const res = await fetch(`${API}/api/manufacturing/cutting-jobs/${job.id}/export-${kind}/`, {
-      headers: authHeaders,
-    })
+    setError('')
+    const res = await fetchExport(`${API}/api/manufacturing/cutting-jobs/${job.id}/export-${kind}/`)
+      .catch(e => { setError(e instanceof TypeError ? t('cuttingOptimizer.errNoResponse') : e.message); return null })
+    if (!res) return
+    if (!res.ok) { setError(`HTTP ${res.status}`); return }
     const blob = await res.blob()
     const url = window.URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -408,7 +417,8 @@ function CuttingOptimizerModule() {
     setError('')
     try {
       const ids = jobs.map(job => job.id).join(',')
-      const res = await fetch(`${API}/api/manufacturing/cutting-jobs/export-labels/?ids=${ids}`, { headers: authHeaders })
+      const res = await fetchExport(`${API}/api/manufacturing/cutting-jobs/export-labels/?ids=${ids}`)
+      if (!res) return
       if (!res.ok) throw new Error(t('cuttingOptimizer.errDownloadLabels'))
       const blob = await res.blob()
       const url = window.URL.createObjectURL(blob)
@@ -428,7 +438,8 @@ function CuttingOptimizerModule() {
     setError('')
     try {
       const ids = results.map(({ job }) => job.id).join(',')
-      const res = await fetch(`${API}/api/manufacturing/cutting-jobs/export-xlsx/?ids=${ids}`, { headers: authHeaders })
+      const res = await fetchExport(`${API}/api/manufacturing/cutting-jobs/export-xlsx/?ids=${ids}`)
+      if (!res) return
       if (!res.ok) throw new Error(t('cuttingOptimizer.errDownloadSpreadsheet'))
       const blob = await res.blob()
       const url = window.URL.createObjectURL(blob)
@@ -640,7 +651,7 @@ function CuttingOptimizerModule() {
             <tbody>
               {results.map(({ job, title }) => (
                 <tr key={job.id} style={{ borderBottom: '1px solid #ecf0f1' }}>
-                  <td style={{ padding: 8 }}>{title}</td>
+                  <td style={{ padding: 8 }}>{title}{job.bom_changed_since && <span style={{ marginInlineStart: 8, color: '#a33', fontSize: 12, fontWeight: 600 }}>⚠ {t('cuttingOptimizer.staleShort')}</span>}</td>
                   <td style={{ padding: 8 }}>{Number(job.thickness)}mm</td>
                   <td style={{ padding: 8 }}>{job.layouts.reduce((n, l) => n + l.placements.length, 0)}</td>
                   <td style={{ padding: 8, fontWeight: 600 }}>{job.layouts.length}</td>
@@ -663,6 +674,11 @@ function CuttingOptimizerModule() {
               <h2 style={{ margin: 0, fontSize: 18, color: '#2c3e50' }}>
                 {t('cuttingOptimizer.jobHeader', { id: job.id, count: job.layouts.length })}
               </h2>
+              {job.bom_changed_since && (
+                <div role="alert" data-stale-job={job.id} style={{ marginTop: 6, padding: '6px 10px', borderRadius: 6, background: '#fdecea', color: '#a33', fontSize: 13, fontWeight: 600 }}>
+                  {t('cuttingOptimizer.staleJob')}
+                </div>
+              )}
               {job.stock && (
                 <div style={{ fontSize: 12, marginTop: 4, color: job.stock.below_reorder_level ? '#e74c3c' : '#27ae60' }}>
                   {t('cuttingOptimizer.stockTaken', {
