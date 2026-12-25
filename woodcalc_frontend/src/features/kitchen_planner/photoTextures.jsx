@@ -1,4 +1,4 @@
-import React, { Suspense, useEffect, useMemo } from 'react'
+import React, { Suspense, createContext, useContext, useEffect, useMemo } from 'react'
 import { useLoader, useThree } from '@react-three/fiber'
 import { RoundedBox } from '@react-three/drei'
 import * as THREE from 'three'
@@ -22,6 +22,7 @@ export function configureTextureQuality(texture, gl) {
 }
 
 const MAX_TEXTURE_PX = 1024
+export const TextureLimitContext = createContext(MAX_TEXTURE_PX)
 
 const sharedPool = new Map()
 
@@ -71,9 +72,9 @@ export function useShared(key, create, deps = []) {
   return value
 }
 
-export function sharedTexture(base, gl, key, { repeatU = 1, repeatV = 1, offsetV = 0, rotate90 = false } = {}) {
+export function sharedTexture(base, gl, key, { repeatU = 1, repeatV = 1, offsetV = 0, rotate90 = false, maxPx = MAX_TEXTURE_PX } = {}) {
   return poolGet(key, () => {
-    const c = capTextureSize(base).clone()
+    const c = capTextureSize(base, maxPx).clone()
     c.wrapS = THREE.RepeatWrapping
     c.wrapT = THREE.RepeatWrapping
     c.repeat.set(repeatU, repeatV)
@@ -96,28 +97,37 @@ export function useSharedTexture(base, gl, key, opts) {
   return tex
 }
 
-export function capTextureSize(texture) {
+const cappedTextures = new WeakMap()
+
+export function capTextureSize(texture, maxPx = MAX_TEXTURE_PX) {
   const img = texture.image
-  if (!img || texture.userData.capped) return texture
-  texture.userData.capped = true
+  if (!img) return texture
   const w = img.naturalWidth || img.width
   const h = img.naturalHeight || img.height
-  if (!w || !h || Math.max(w, h) <= MAX_TEXTURE_PX) return texture
-  const scale = MAX_TEXTURE_PX / Math.max(w, h)
-  const canvas = document.createElement('canvas')
-  canvas.width = Math.round(w * scale)
-  canvas.height = Math.round(h * scale)
-  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
-  texture.image = canvas
-  texture.needsUpdate = true
-  return texture
+  if (!w || !h || Math.max(w, h) <= maxPx) return texture
+  let sizes = cappedTextures.get(texture)
+  if (!sizes) cappedTextures.set(texture, (sizes = new Map()))
+  let capped = sizes.get(maxPx)
+  if (!capped) {
+    const scale = maxPx / Math.max(w, h)
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(w * scale)
+    canvas.height = Math.round(h * scale)
+    const ctx = canvas.getContext('2d')
+    ctx.imageSmoothingQuality = 'high'
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+    capped = new THREE.CanvasTexture(canvas)
+    sizes.set(maxPx, capped)
+  }
+  return capped
 }
 
 export function PhotoPanelMaterial({ imageUrl, matProps, envMapIntensity = 1.0, repeatU = 1, repeatV = 1, offsetV = 0, rotate90 = false }) {
   const { gl } = useThree()
   const texture = useLoader(THREE.TextureLoader, imageUrl)
-  const texKey = `tex|${imageUrl}|${repeatU}|${repeatV}|${offsetV}|${rotate90}`
-  const map = useSharedTexture(texture, gl, texKey, { repeatU, repeatV, offsetV, rotate90 })
+  const maxPx = useContext(TextureLimitContext)
+  const texKey = `tex|${maxPx}|${imageUrl}|${repeatU}|${repeatV}|${offsetV}|${rotate90}`
+  const map = useSharedTexture(texture, gl, texKey, { repeatU, repeatV, offsetV, rotate90, maxPx })
   const { roughness, metalness, clearcoat, clearcoatRoughness } = matProps
   const material = useShared(`mat|${texKey}|${roughness}|${metalness}|${clearcoat}|${clearcoatRoughness}|${envMapIntensity}`,
     () => new THREE.MeshPhysicalMaterial(definedProps({ map, roughness, metalness, clearcoat, clearcoatRoughness, envMapIntensity })), [map])
