@@ -1,9 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import Logo from '../../components/Logo'
-import { canSeeCosts, isReadOnly } from '../../api/auth'
+import { canSeeCosts, getRole, isReadOnly } from '../../api/auth'
 import {
-  getQuickOrder, saveQuickOrder, deleteQuickOrder, duplicateQuickOrder, sendQuickOrder, loadEngineInputs, loadClients,
+  getQuickOrder, saveQuickOrder, deleteQuickOrder, duplicateQuickOrder, confirmQuickOrder, reopenQuickOrder, sendQuickOrder, loadEngineInputs, loadClients,
   loadCabinetUsage, createClient, loadClientProjects,
 } from '../../api/quickOrders'
 import { useTranslation } from '../../i18n/LanguageContext'
@@ -13,7 +13,7 @@ import { accessorySpec } from '../kitchen_planner/accessories'
 import { DEFAULT_PRICES } from '../kitchen_planner/pricingEngine'
 import { BLIND_PANEL_WIDTH } from '../kitchen_planner/blindCorner'
 import {
-  catalogTemplates, fixedDimension, isBlindLine, itemTypeFor, lineSizes, lineTakesHingeSide, lineTemplate,
+  catalogTemplates, fixedDimension, isBlindLine, itemTypeFor, lineSizes, lineTakesHingeSide, lineTemplate, orderCabinets,
   orderProjectDefaults, orderStandard,
 } from './quickOrderAdapter'
 import { searchableTemplates } from './cabinetSearch'
@@ -23,6 +23,9 @@ import CabinetPicker, { templateTag } from './CabinetPicker'
 import { quoteOrder } from './quickOrderQuote'
 import { ENGINE_VERSION } from './engineVersion'
 import BomChangedBadge from './BomChangedBadge'
+import ContractTab from '../kitchen_planner/ContractTab'
+import QuickOrderProposal from './QuickOrderProposal'
+import { saleDocument } from './saleDocument'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
@@ -130,12 +133,16 @@ export default function QuickOrderEditor() {
   // Where the keyboard goes next: { key, field } of a line input, or 'search'.
   const [focusNext, setFocusNext] = useState(null)
   // Which checks are shown in the summary: null (none yet), 'draft' (after a
-  // save) or 'send' (after Send to factory). Field marks for sizes show live.
+  // save) or 'send' (before the proposal). Field marks for sizes show live.
   const [checkLevel, setCheckLevel] = useState(null)
   // Issues the server reported on the last save or send (cleared on edit).
   const [serverProblems, setServerProblems] = useState([])
   const summaryRef = useRef(null)
+  // The dialog that locks the price (contract signed), and the one that sends.
   const [confirmSend, setConfirmSend] = useState(null)
+  const [factoryDialog, setFactoryDialog] = useState(false)
+  // order → proposal → contract, as in the kitchen planner.
+  const [tab, setTab] = useState('order')
   // Materials quoted at the default rate for lack of a price of their own:
   // a cost user ticks to accept them; anyone else is sent to an admin.
   const [acceptUnpriced, setAcceptUnpriced] = useState(false)
@@ -314,29 +321,47 @@ export default function QuickOrderEditor() {
     return saved
   }
 
-  // Send: save, check, confirm the final price, then the server prices it again
-  // and refuses if its totals differ from the ones confirmed here.
-  const startSend = async () => {
+  // A saved, complete draft and its price; otherwise shows what is missing on
+  // the order's tab and returns null.
+  const readyDraft = async () => {
+    const back = (show) => { setTab('order'); show?.(); return null }
     const saved = dirty ? await save() : order
-    if (!saved) return
+    if (!saved) return back()
     const q = computePrice(saved)
-    if (!q || q.error) { setError(q?.error || t('quickOrder.err_engine')); return }
-    if (q.issues.length) { showSummary('send'); return }
+    if (!q || q.error) return back(() => setError(q?.error || t('quickOrder.err_engine')))
+    if (q.issues.length) return back(() => showSummary('send'))
     setCheckLevel(null)
+    return { saved, q }
+  }
+
+  // The proposal and the contract show a complete, saved order only.
+  const goTo = async (next) => {
+    if (next !== 'order' && editable && !(await readyDraft())) return
+    setTab(next)
+    window.scrollTo(0, 0)
+  }
+
+  // Confirm: the customer signed. The server prices the order again and refuses
+  // if its totals differ from the ones confirmed here; then the price is locked.
+  const startConfirm = async () => {
+    const ready = await readyDraft()
+    if (!ready) return
+    const { q } = ready
     setUnpricedBlock(null)
-    if (q.unpriced?.length && !showCosts) { setUnpricedBlock(q.unpriced); return }
+    if (q.unpriced?.length && !showCosts) { setTab('order'); setUnpricedBlock(q.unpriced); return }
     setAcceptUnpriced(false)
     setConfirmSend({ price_total: q.price, vat_amount: q.vat, cost_total: q.cost, unpriced: q.unpriced || [] })
   }
 
-  const send = async () => {
+  const confirmOrder = async () => {
     const { unpriced, ...totals } = confirmSend
     setSending(true); setError(null)
     try {
-      setOrder(await sendQuickOrder(order.id, {
+      setOrder(await confirmQuickOrder(order.id, {
         ...totals, engine_version: ENGINE_VERSION, ...(unpriced.length ? { accept_unpriced: acceptUnpriced } : {}),
       }))
     } catch (e) {
+      setTab('order')
       if (e.code === 'engine_outdated') {
         setOutdated(true)
       } else if (e.code === 'unpriced_blocked') {
@@ -358,6 +383,26 @@ export default function QuickOrderEditor() {
     setConfirmSend(null)
   }
 
+  const sendToFactory = async () => {
+    setSending(true); setError(null)
+    try {
+      setOrder(await sendQuickOrder(order.id, { engine_version: ENGINE_VERSION }))
+      setTab('order')
+    } catch (e) {
+      if (e.code === 'engine_outdated') setOutdated(true)
+      else if (e.issues) setError([t('quickOrder.err_reopenToFix'), ...serverIssues(e.body, order.lines).map(i => issueSummary(i, order.lines, lineLabel, t))].join(' '))
+      else setError(errorText(e, t))
+    }
+    setSending(false)
+    setFactoryDialog(false)
+  }
+
+  const reopen = async () => {
+    if (!window.confirm(t('quickOrder.confirmReopen'))) return
+    setError(null)
+    try { setOrder(await reopenQuickOrder(order.id)); setDirty(false); setTab('order') } catch (e) { setError(errorText(e, t)) }
+  }
+
   const showSummary = (level) => {
     setCheckLevel(level)
     setTimeout(() => summaryRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 0)
@@ -372,6 +417,16 @@ export default function QuickOrderEditor() {
   const duplicate = async () => {
     try { const copy = await duplicateQuickOrder(order.id); navigate(`/quick-order/${copy.id}`) } catch (e) { setError(errorText(e, t)) }
   }
+
+  const confirmed = order?.status === 'confirmed'
+  // What the customer sees; kept while the contract is open, so it isn't lost.
+  const saleDoc = order && ctx && tab !== 'order'
+    ? saleDocument(order, { quote: draft ? computePrice(order) : null, materialsById, label: lineLabel }) : null
+  const contractCabinets = saleDoc
+    ? orderCabinets(order, ctx).map((c, i) => ({ ...c, id: i + 1, material: [c.carcassMaterialName, c.frontMaterialName].filter(Boolean).join(' / ') || c.material }))
+    : []
+  const client = clients.find(c => c.id === order?.client)
+  const customer = { name: client?.name || order?.client_name || '', phone: client?.phone || '', address: client?.address || '', email: client?.email || '', notes: '' }
 
   const dir = language === 'ar' ? 'rtl' : 'ltr'
   if (!order) {
@@ -400,8 +455,21 @@ export default function QuickOrderEditor() {
               {saving ? t('common.saving') : dirty ? t('common.save') : t('quickOrder.saved')}
             </button>
           )}
-          {editable && (
-            <button onClick={startSend} disabled={saving || sending || !inputs || engineOutdated}
+          {editable && tab !== 'contract' && (
+            <button onClick={() => goTo(tab === 'order' ? 'proposal' : 'contract')} disabled={saving || !inputs || engineOutdated} data-qo-next
+              style={{ ...topBtn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600, opacity: engineOutdated ? 0.5 : 1 }}>
+              {t(tab === 'order' ? 'quickOrder.nextProposal' : 'quickOrder.nextContract')}
+            </button>
+          )}
+          {editable && tab === 'contract' && (
+            <button onClick={startConfirm} disabled={saving || sending || !inputs || engineOutdated} data-qo-confirm
+              style={{ ...topBtn, background: '#2A8A4A', color: '#fff', border: 'none', fontWeight: 600, opacity: engineOutdated ? 0.5 : 1 }}>
+              {t('quickOrder.confirmOrder')}
+            </button>
+          )}
+          {confirmed && ['owner', 'admin'].includes(getRole()) && <button onClick={reopen} style={topBtn}>{t('quickOrder.reopen')}</button>}
+          {confirmed && !isReadOnly() && (
+            <button onClick={() => setFactoryDialog(true)} disabled={sending || engineOutdated} data-qo-send
               style={{ ...topBtn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600, opacity: engineOutdated ? 0.5 : 1 }}>
               {sending ? t('quickOrder.sending') : t('quickOrder.sendToFactory')}
             </button>
@@ -411,20 +479,35 @@ export default function QuickOrderEditor() {
 
       <div className="app-content" style={{ maxWidth: 1240, margin: '0 auto', padding: 24, display: 'flex', flexDirection: 'column', gap: 16 }}>
         {error && <div style={{ padding: 10, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13 }}>{error}</div>}
-        {!editable && <div style={{ padding: 10, background: '#fff6e0', color: '#8a6200', borderRadius: 8, fontSize: 13 }}>{t('quickOrder.readOnlyNote')}</div>}
-        {editable && engineOutdated && (
+        <nav data-qo-tabs style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+          {['order', 'proposal', 'contract'].map((k, i) => (
+            <button key={k} type="button" onClick={() => goTo(k)} aria-current={tab === k ? 'step' : undefined} disabled={saving || !inputs}
+              style={{ ...btn, fontWeight: 700, background: tab === k ? ACCENT : '#fff', color: tab === k ? '#fff' : '#555', borderColor: tab === k ? ACCENT : '#ddd' }}>
+              {i + 1}. {t(`quickOrder.tab_${k}`)}
+            </button>
+          ))}
+        </nav>
+        {!editable && <div style={{ padding: 10, background: '#fff6e0', color: '#8a6200', borderRadius: 8, fontSize: 13 }}>{t(confirmed ? 'quickOrder.confirmedNote' : 'quickOrder.readOnlyNote')}</div>}
+        {(editable || confirmed) && engineOutdated && (
           <div role="alert" data-engine-outdated style={{ padding: 12, background: '#e8f0fd', color: '#1d4f9a', borderRadius: 8, fontSize: 13, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={{ flex: 1 }}>{t('quickOrder.engineOutdated')}</span>
             <button type="button" style={btn} onClick={() => window.location.reload()}>{t('quickOrder.refresh')}</button>
           </div>
         )}
-        {editable && unpricedBlock && (
+        {tab === 'proposal' && saleDoc && <QuickOrderProposal order={order} doc={saleDoc} customer={customer} />}
+        {tab === 'contract' && saleDoc && (
+          <div style={{ background: '#fff', borderRadius: 12, overflow: 'hidden', display: 'flex' }}>
+            <ContractTab key={`${order.client}-${clients.length > 0}`} cabinets={contractCabinets} projectName={order.project_name || order.reference} grandTotal={saleDoc.total}
+              customer={customer} countertopName={Number(order.countertop_meters) > 0 ? materialsById[order.countertop_material]?.name || '' : ''} defaultContractNo={order.reference} />
+          </div>
+        )}
+        {tab === 'order' && editable && unpricedBlock && (
           <div role="alert" data-unpriced-blocked style={{ padding: 12, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13 }}>
             <div style={{ fontWeight: 700, marginBottom: 4 }}>{t('quickOrder.unpricedBlocked')}</div>
             <UnpricedList materials={unpricedBlock} />
           </div>
         )}
-        {editable && summaryIssues.length > 0 && (
+        {tab === 'order' && editable && summaryIssues.length > 0 && (
           <div role="alert" ref={summaryRef} data-qo-issues style={{ padding: 12, background: '#fdecea', color: '#a33', borderRadius: 8, fontSize: 13, border: '1px solid #f3c4bf' }}>
             <div style={{ fontWeight: 700, marginBottom: 6 }}>
               {checkLevel === 'send' ? t('quickOrder.issuesTitle') : t('quickOrder.issuesTitleSave')}
@@ -439,7 +522,7 @@ export default function QuickOrderEditor() {
           </div>
         )}
 
-        <fieldset disabled={!editable} style={{ border: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <fieldset disabled={!editable} style={{ border: 'none', padding: 0, margin: 0, display: tab === 'order' ? 'flex' : 'none', flexDirection: 'column', gap: 16 }}>
           <section style={card}>
             <h3 style={h3}>{t('quickOrder.orderDefaults')}</h3>
             <div className="qo-grid">
@@ -592,7 +675,7 @@ export default function QuickOrderEditor() {
           )}
         </fieldset>
 
-        <section style={{ ...card, position: 'sticky', bottom: 12, display: 'flex', gap: 24, flexWrap: 'wrap', alignItems: 'baseline' }}>
+        <section style={{ ...card, position: 'sticky', bottom: 12, display: tab === 'order' ? 'flex' : 'none', gap: 24, flexWrap: 'wrap', alignItems: 'baseline' }}>
           {priced?.error && <span style={{ color: '#c33', fontSize: 13 }}>{priced.error}</span>}
           {!draft && <LockedTotals order={order} showCosts={showCosts} t={t} />}
           {draft && liveDraft.some(i => i.line != null) && <span data-qo-fix-to-price style={{ color: '#a33', fontSize: 13 }}>{t('quickOrder.fixToPrice')}</span>}
@@ -611,10 +694,10 @@ export default function QuickOrderEditor() {
       {confirmSend && (
         <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 3000, padding: 16 }}>
           <div style={{ ...card, maxWidth: 420, width: '100%' }}>
-            <h3 style={{ ...h3, fontSize: 16 }}>{t('quickOrder.sendTitle', { ref: order.reference })}</h3>
+            <h3 style={{ ...h3, fontSize: 16 }}>{t('quickOrder.confirmTitle', { ref: order.reference })}</h3>
             <div style={{ fontSize: 28, fontWeight: 800, color: DARK, margin: '8px 0' }}>{money(confirmSend.price_total)}</div>
             <p style={{ fontSize: 13, color: '#555', lineHeight: 1.5 }}>
-              {t('quickOrder.sendBody', { price: money(confirmSend.price_total), vat: money(confirmSend.vat_amount) })}
+              {t('quickOrder.confirmBody', { price: money(confirmSend.price_total), vat: money(confirmSend.vat_amount) })}
             </p>
             {confirmSend.unpriced.length > 0 && (
               <div data-unpriced-warning style={{ marginTop: 10, padding: 10, background: '#fff6e0', color: '#8a6200', borderRadius: 8, fontSize: 13 }}>
@@ -628,9 +711,24 @@ export default function QuickOrderEditor() {
             )}
             <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
               <button type="button" style={btn} disabled={sending} onClick={() => setConfirmSend(null)}>{t('quickOrder.cancel')}</button>
-              <button type="button" disabled={sending || (confirmSend.unpriced.length > 0 && !acceptUnpriced)} onClick={send}
-                style={{ ...btn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600,
+              <button type="button" disabled={sending || (confirmSend.unpriced.length > 0 && !acceptUnpriced)} onClick={confirmOrder}
+                style={{ ...btn, background: '#2A8A4A', color: '#fff', border: 'none', fontWeight: 600,
                   opacity: sending || (confirmSend.unpriced.length > 0 && !acceptUnpriced) ? 0.5 : 1 }}>
+                {sending ? t('common.saving') : t('quickOrder.confirmOrder')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {factoryDialog && (
+        <div role="dialog" aria-modal="true" style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 3000, padding: 16 }}>
+          <div style={{ ...card, maxWidth: 420, width: '100%' }}>
+            <h3 style={{ ...h3, fontSize: 16 }}>{t('quickOrder.sendTitle', { ref: order.reference })}</h3>
+            <p style={{ fontSize: 13, color: '#555', lineHeight: 1.5 }}>{t('quickOrder.sendBody', { price: money(order.price_locked) })}</p>
+            <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
+              <button type="button" style={btn} disabled={sending} onClick={() => setFactoryDialog(false)}>{t('quickOrder.cancel')}</button>
+              <button type="button" disabled={sending} onClick={sendToFactory} data-qo-send-confirm
+                style={{ ...btn, background: '#2A6ACC', color: '#fff', border: 'none', fontWeight: 600, opacity: sending ? 0.5 : 1 }}>
                 {sending ? t('quickOrder.sending') : t('quickOrder.sendConfirm')}
               </button>
             </div>

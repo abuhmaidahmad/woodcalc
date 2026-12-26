@@ -175,10 +175,10 @@ class QuickOrderSerializer(serializers.ModelSerializer):
             'rates', 'margin_pct', 'discount',
             'price_total', 'cost_total', 'vat_amount',
             'price_locked', 'original_cost', 'current_cost', 'work_order',
-            'notes', 'created_by', 'sent_by', 'sent_at', 'created_at', 'updated_at', 'lines',
+            'notes', 'created_by', 'confirmed_by', 'confirmed_at', 'sent_by', 'sent_at', 'created_at', 'updated_at', 'lines',
         ]
         read_only_fields = ['reference', 'status', 'price_locked', 'original_cost', 'current_cost', 'work_order',
-                            'created_by', 'sent_by', 'sent_at', 'created_at', 'updated_at']
+                            'created_by', 'confirmed_by', 'confirmed_at', 'sent_by', 'sent_at', 'created_at', 'updated_at']
 
     def validate_lines(self, value):
         if len(value) > MAX_LINES:
@@ -333,74 +333,71 @@ class QuickOrderViewSet(TenantScopedMixin, ModelViewSet):
         from this; the server prices from the same function on send."""
         return Response({**engine_inputs(request.company, request), 'engine_version': engine_version()})
 
+    def _engine_outdated(self, request):
+        """A page loaded before the app was updated prices with the old engine:
+        say so, rather than reporting its totals as a price mismatch."""
+        server_version = engine_version()
+        if server_version is not None and request.data.get('engine_version') == server_version:
+            return None
+        return Response({'code': 'engine_outdated',
+                         'detail': 'WoodCalc was updated since this page was opened. Refresh the page, check the order and try again.'},
+                        status=status.HTTP_409_CONFLICT)
+
+    def _quote(self, order, wo_number=None):
+        """(result, None) from the server's engine, or (None, error response)."""
+        try:
+            result = quote(QuickOrderSerializer(order).data, engine_inputs(order.tenant),
+                           **({'wo_number': wo_number} if wo_number else {}))
+        except EngineError as e:
+            return None, Response({'detail': str(e)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if result.get('engine_version') != engine_version():
+            return None, Response({'detail': 'The pricing engine on the server does not match its version file (rebuild it).'},
+                                  status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        if result.get('issues'):
+            return None, Response({'code': 'issues', 'detail': 'The order is not complete.', 'issues': result['issues']},
+                                  status=status.HTTP_400_BAD_REQUEST)
+        return result, None
+
     @action(detail=True, methods=['post'])
-    def send(self, request, pk=None):
-        """Send a draft to the factory. The server prices the saved order again
-        with the same engine; the totals the user saw must match it, or nothing
-        is sent. Then the price is locked, the cost recorded, and a work order is
-        created with the order's cut list frozen in it."""
+    def confirm(self, request, pk=None):
+        """The customer accepted the proposal and signed the contract, like
+        Confirm & Lock on a kitchen. The server prices the saved order again with
+        the same engine; the totals the user saw must match it. Then the price is
+        locked and the order can be sent to the factory."""
         try:
             shown = {k: Decimal(str(request.data[k])) for k in SENT_TOTALS}
         except (KeyError, InvalidOperation, TypeError):
             return Response({'detail': 'Send the totals shown in the editor.'}, status=status.HTTP_400_BAD_REQUEST)
         order = self.get_object()
-        # A page loaded before the app was updated prices with the old engine:
-        # say so, rather than reporting its totals as a price mismatch.
-        server_version = engine_version()
-        if request.data.get('engine_version') != server_version or server_version is None:
-            return Response({'code': 'engine_outdated',
-                             'detail': 'WoodCalc was updated since this page was opened. Refresh the page, check the order and send it again.'},
-                            status=status.HTTP_409_CONFLICT)
-        accept_unpriced = request.data.get('accept_unpriced') is True
-        may_see_costs = can_see_costs(getattr(request, 'membership', None))
-        context = self.get_serializer_context()
+        outdated = self._engine_outdated(request)
+        if outdated:
+            return outdated
         with transaction.atomic():
-            order = QuickOrder.objects.select_for_update().select_related('client').get(pk=order.pk)
+            order = QuickOrder.objects.select_for_update().get(pk=order.pk)
             if order.status != QuickOrder.Status.DRAFT:
-                return Response({'detail': 'This order has already been sent.'}, status=status.HTTP_409_CONFLICT)
-            order_data = QuickOrderSerializer(order).data
-            inputs = engine_inputs(order.tenant)
-            work_order = WorkOrder.objects.create(
-                tenant=order.tenant, product_name=f'Quick Order {order.reference}',
-                customer_name=order.client.name, source='quick_order', notes=order.notes or '')
-            try:
-                result = quote(order_data, inputs, wo_number=work_order.order_number)
-            except EngineError as e:
-                transaction.set_rollback(True)
-                return Response({'detail': str(e)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
-            if result.get('engine_version') != server_version:
-                transaction.set_rollback(True)
-                return Response({'detail': 'The pricing engine on the server does not match its version file (rebuild it).'},
-                                status=status.HTTP_503_SERVICE_UNAVAILABLE)
-            if result.get('issues'):
-                transaction.set_rollback(True)
-                return Response({'code': 'issues', 'detail': 'The order is not complete.', 'issues': result['issues']},
-                                status=status.HTTP_400_BAD_REQUEST)
+                return Response({'code': 'already_confirmed', 'detail': 'This order has already been confirmed.'},
+                                status=status.HTTP_409_CONFLICT)
+            result, error = self._quote(order)
+            if error:
+                return error
             # Materials with no price of their own are quoted at the generic
             # rate: a cost user must confirm that; anyone else asks an admin.
             unpriced = result.get('unpriced') or []
-            if unpriced and not may_see_costs:
-                transaction.set_rollback(True)
+            if unpriced and not can_see_costs(getattr(request, 'membership', None)):
                 return Response({'code': 'unpriced_blocked', 'materials': unpriced,
-                                 'detail': 'Some materials have no price yet. Ask an admin to price them or to send this order.'},
+                                 'detail': 'Some materials have no price yet. Ask an admin to price them or to confirm this order.'},
                                 status=status.HTTP_403_FORBIDDEN)
-            if unpriced and not accept_unpriced:
-                transaction.set_rollback(True)
+            if unpriced and request.data.get('accept_unpriced') is not True:
                 return Response({'code': 'unpriced_materials', 'materials': unpriced,
-                                 'detail': 'Some materials have no price and are quoted at the default rate. Confirm to send anyway.'},
+                                 'detail': 'Some materials have no price and are quoted at the default rate. Accept that to confirm the order.'},
                                 status=status.HTTP_409_CONFLICT)
             server = {'price_total': Decimal(str(result['price'])), 'vat_amount': Decimal(str(result['vat'])),
                       'cost_total': Decimal(str(result['cost']))}
             mismatched = sorted(k for k in SENT_TOTALS if abs(server[k] - shown[k]) > TOTAL_TOLERANCE)
             if mismatched:
-                transaction.set_rollback(True)
-                body = {'code': 'price_mismatch', 'detail': 'The price on the server does not match the one shown. Reload the order and check it.',
-                        'fields': mismatched, 'price_total': str(server['price_total'])}
-                return Response(body, status=status.HTTP_409_CONFLICT)
-
-            work_order.quantity = max(1, int(result.get('cabinetCount') or 1))
-            work_order.bom_pieces = result.get('pieces') or []
-            work_order.save(update_fields=['quantity', 'bom_pieces'])
+                return Response({'code': 'price_mismatch', 'fields': mismatched, 'price_total': str(server['price_total']),
+                                 'detail': 'The price on the server does not match the one shown. Reload the order and check it.'},
+                                status=status.HTTP_409_CONFLICT)
             line_results = result.get('lines') or {}
             for line in order.lines.all():
                 r = line_results.get(str(line.id))
@@ -409,10 +406,62 @@ class QuickOrderViewSet(TenantScopedMixin, ModelViewSet):
                     line.save(update_fields=['line_price', 'line_cost'])
             order.price_total = order.price_locked = server['price_total']
             order.vat_amount = server['vat_amount']
-            order.cost_total = order.original_cost = order.current_cost = server['cost_total']
+            order.cost_total = server['cost_total']
+            order.status = QuickOrder.Status.CONFIRMED
+            order.confirmed_by, order.confirmed_at = request.user, timezone.now()
+            order.save()
+        return self._order_response(order)
+
+    @action(detail=True, methods=['post'])
+    def reopen(self, request, pk=None):
+        """Back to draft, to change a confirmed order the factory doesn't have
+        yet: it needs a new confirmation. Owners and admins only."""
+        if request.membership.role not in ('owner', 'admin'):
+            raise PermissionDenied('Only owner or admin can do this.')
+        order = self.get_object()
+        with transaction.atomic():
+            order = QuickOrder.objects.select_for_update().get(pk=order.pk)
+            if order.status != QuickOrder.Status.CONFIRMED:
+                return Response({'detail': 'Only a confirmed order that is not at the factory can be reopened.'},
+                                status=status.HTTP_409_CONFLICT)
+            order.status = QuickOrder.Status.DRAFT
+            order.price_locked = order.confirmed_by = order.confirmed_at = None
+            order.save()
+        return self._order_response(order)
+
+    def _order_response(self, order):
+        order = self.get_queryset().get(pk=order.pk)
+        return Response(QuickOrderSerializer(order, context=self.get_serializer_context()).data)
+
+    @action(detail=True, methods=['post'])
+    def send(self, request, pk=None):
+        """Send a confirmed order to the factory: a work order is created with the
+        order's cut list frozen in it, and the cost now is recorded. The price
+        stays the one the customer confirmed."""
+        order = self.get_object()
+        outdated = self._engine_outdated(request)
+        if outdated:
+            return outdated
+        with transaction.atomic():
+            order = QuickOrder.objects.select_for_update().select_related('client').get(pk=order.pk)
+            if order.status == QuickOrder.Status.DRAFT:
+                return Response({'code': 'not_confirmed', 'detail': 'The customer has to confirm the order first (proposal and contract).'},
+                                status=status.HTTP_409_CONFLICT)
+            if order.status != QuickOrder.Status.CONFIRMED:
+                return Response({'code': 'already_sent', 'detail': 'This order has already been sent.'}, status=status.HTTP_409_CONFLICT)
+            work_order = WorkOrder.objects.create(
+                tenant=order.tenant, product_name=f'Quick Order {order.reference}',
+                customer_name=order.client.name, source='quick_order', notes=order.notes or '')
+            result, error = self._quote(order, wo_number=work_order.order_number)
+            if error:
+                transaction.set_rollback(True)
+                return error
+            work_order.quantity = max(1, int(result.get('cabinetCount') or 1))
+            work_order.bom_pieces = result.get('pieces') or []
+            work_order.save(update_fields=['quantity', 'bom_pieces'])
+            order.cost_total = order.original_cost = order.current_cost = Decimal(str(result['cost']))
             order.status = QuickOrder.Status.SENT_TO_FACTORY
             order.sent_by, order.sent_at = request.user, timezone.now()
             order.work_order = work_order
             order.save()
-        order = self.get_queryset().get(pk=order.pk)
-        return Response(QuickOrderSerializer(order, context=context).data)
+        return self._order_response(order)

@@ -128,7 +128,7 @@ function PaymentRow({ item, onChange, onDelete }) {
   )
 }
 
-export default function ContractTab({ cabinets, projectName, countertopId, grandTotal, customer: propCustomer, defaultTerms, listTitle }) {
+export default function ContractTab({ cabinets, projectName, countertopId, grandTotal, customer: propCustomer, defaultTerms, listTitle, countertopName = '', defaultContractNo = '' }) {
   const { t, language } = useTranslation()
   const dir = language === 'ar' ? 'rtl' : 'ltr'
   const locale = language === 'ar' ? 'ar' : 'en-GB'
@@ -172,11 +172,11 @@ export default function ContractTab({ cabinets, projectName, countertopId, grand
   const [signature, setSignature] = useState(null)
   const [signedDate, setSignedDate] = useState('')
   const [showTermsEdit, setShowTermsEdit] = useState(false)
-  const [contractNo, setContractNo] = useState('WC-' + Date.now().toString().slice(-6))
+  const [contractNo, setContractNo] = useState(defaultContractNo || 'WC-' + Date.now().toString().slice(-6))
 
   const totalPct = payments.reduce((s, p) => s + p.pct, 0)
   const fmt = n => Number(n || 0).toFixed(2)
-  const countertopMat = COUNTERTOP_MATERIALS.find(m => m.id === countertopId)
+  const countertopMat = COUNTERTOP_MATERIALS.find(m => m.id === countertopId) || (countertopName ? { brand: '', name: countertopName } : null)
 
   const updatePayment = (id, data) => setPayments(p => p.map(x => x.id === id ? data : x))
   const deletePayment = (id) => setPayments(p => p.filter(x => x.id !== id))

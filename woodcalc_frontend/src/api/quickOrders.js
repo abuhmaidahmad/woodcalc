@@ -23,10 +23,17 @@ export const saveQuickOrder = (id, data) => authFetch(`${BASE}${id}/`, { method:
 export const deleteQuickOrder = (id) => authFetch(`${BASE}${id}/`, { method: 'DELETE' }).then(json);
 export const duplicateQuickOrder = (id) => authFetch(`${BASE}${id}/duplicate/`, { method: 'POST' }).then(json);
 
-// Sends a draft to the factory with the totals the user saw; the server prices
-// it again and refuses (409) if they differ, or (400, issues) if it is incomplete.
-export async function sendQuickOrder(id, totals) {
-  const res = await authFetch(`${BASE}${id}/send/`, { method: 'POST', body: JSON.stringify(totals) })
+// The customer accepted the proposal and signed the contract: locks the price
+// the user saw. The server prices the order again and refuses (409) if the totals
+// differ, or (400, issues) if it is incomplete.
+export const confirmQuickOrder = (id, totals) => orderAction(id, 'confirm', totals)
+// Sends a confirmed order to the factory.
+export const sendQuickOrder = (id, body) => orderAction(id, 'send', body)
+// Back to draft, before the factory has it (owner or admin).
+export const reopenQuickOrder = (id) => orderAction(id, 'reopen', {})
+
+async function orderAction(id, action, data) {
+  const res = await authFetch(`${BASE}${id}/${action}/`, { method: 'POST', body: JSON.stringify(data) })
   if (res.ok) return res.json()
   let body = {}
   try { body = await res.json() } catch { /* not JSON */ }

@@ -76,6 +76,13 @@ class QuickOrderWorld:
         assert res.status_code == 201, res.content
         return res.json()
 
+    def confirm_and_send(self, user, order_id, body):
+        """Confirm the order (contract signed), then send it: the first answer
+        that isn't 200, or the send's."""
+        api = self.api(user)
+        res = api.post(f'{URL}{order_id}/confirm/', body, format='json')
+        return res if res.status_code != 200 else api.post(f'{URL}{order_id}/send/', body, format='json')
+
     def browser_totals(self, order_id):
         """The totals the editor shows: the same engine, the same inputs."""
         from crm.models import QuickOrder

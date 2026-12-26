@@ -16,7 +16,7 @@ class BomEditTests(TestCase):
         self.w = QuickOrderWorld()
         order = self.w.create_order()
         totals, _ = self.w.browser_totals(order['id'])
-        res = self.w.api(self.w.owner).post(f"{URL}{order['id']}/send/", totals, format='json')
+        res = self.w.confirm_and_send(self.w.owner, order['id'], totals)
         assert res.status_code == 200, res.content
         self.order = QuickOrder.objects.get(pk=order['id'])
         self.wo = self.order.work_order
@@ -167,7 +167,7 @@ class StaleCuttingJobTests(TestCase):
         self.w = QuickOrderWorld()
         order = self.w.create_order()
         totals, _ = self.w.browser_totals(order['id'])
-        assert self.w.api(self.w.owner).post(f"{URL}{order['id']}/send/", totals, format='json').status_code == 200
+        assert self.w.confirm_and_send(self.w.owner, order['id'], totals).status_code == 200
         self.wo = QuickOrder.objects.get(pk=order['id']).work_order
         self.api = self.w.api(self.w.owner)
 

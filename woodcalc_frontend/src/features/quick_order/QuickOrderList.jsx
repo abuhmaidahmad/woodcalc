@@ -9,7 +9,7 @@ import { useTranslation } from '../../i18n/LanguageContext'
 
 const ACCENT = '#C8902A'
 const DARK = '#1A1A1A'
-const STATUS_COLORS = { draft: '#999', sent_to_factory: '#2A6ACC', in_production: '#8A2AC8', completed: '#2AC87A', cancelled: '#c33' }
+const STATUS_COLORS = { draft: '#999', confirmed: '#C8902A', sent_to_factory: '#2A6ACC', in_production: '#8A2AC8', completed: '#2AC87A', cancelled: '#c33' }
 const money = (v) => (Number(v) || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 
 export default function QuickOrderList() {
