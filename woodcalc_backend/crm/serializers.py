@@ -1,5 +1,5 @@
 from rest_framework import serializers
-from .models import PaymentTransaction, Client, Lead, Quotation, QuotationItem, Project, Room, Payment, RoomChangeLog
+from .models import PaymentTransaction, Client, Lead, Quotation, QuotationItem, Project, Room, Payment, RoomChangeLog, ImportJob
 
 
 ARCHIVE_FIELDS = ['is_archived', 'archived_at', 'archived_by']
@@ -160,3 +160,11 @@ class RoomChangeLogSerializer(serializers.ModelSerializer):
         if obj.user is None:
             return ''
         return f'{obj.user.first_name} {obj.user.last_name}'.strip() or obj.user.email
+
+
+class ImportJobSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ImportJob
+        fields = ['id', 'room', 'source', 'file_name', 'file_size', 'sha256',
+                  'parser_version', 'counts', 'warnings', 'mapping_used', 'created_at']
+        read_only_fields = fields

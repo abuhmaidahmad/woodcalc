@@ -1368,6 +1368,8 @@
   },
   "kitchenPlannerModule": {
     "moreActions": "More actions",
+    "import2020": "Import 2020",
+    "import2020ReplaceConfirm": "This room already has cabinets ({{count}}). Importing will replace the whole design. Continue?",
     "variantBadge": "Variant of {{name}} Rev {{rev}}",
     "variantConfirmPrompt": "This is a design variant of a confirmed kitchen. Why are you confirming it?",
     "sendVariantOwnerOnly": "Only the owner can send a design variant to manufacturing.",

@@ -22,14 +22,16 @@ from .construction_snapshot import snapshot as construction_snapshot
 from .wardrobe_share import public_design, public_standard, share_finishes
 from .revisions import (OPEN_STATUSES, recompute_project_total, retire_earlier_work_orders, revision_chain,
                         started_work_orders)
-from .models import PaymentTransaction, Client, Lead, Quotation, QuotationItem, Project, Room, Payment, RoomChangeLog
+from .models import PaymentTransaction, Client, Lead, Quotation, QuotationItem, Project, Room, Payment, RoomChangeLog, ImportJob
 from .serializers import (
     PaymentTransactionSerializer,
     ClientSerializer, ClientDetailSerializer,
     LeadSerializer, QuotationSerializer, QuotationItemSerializer,
     ProjectSerializer, ProjectListSerializer, RoomSerializer, RoomLiteSerializer, PaymentSerializer,
-    RoomChangeLogSerializer,
+    RoomChangeLogSerializer, ImportJobSerializer,
 )
+from .dxf2020_importer import dxf_summary_to_planner_data
+from tenants.height_standards import default_height_standard
 
 
 def freeze_on_lock(room, fresh):
@@ -552,6 +554,50 @@ class RoomViewSet(TenantScopedMixin, ModelViewSet):
         )
         copy_room_designs(room, copy)
         return Response(RoomSerializer(copy).data, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=['post'], url_path='import-2020')
+    def import_2020(self, request, pk=None):
+        """
+        Accepts the JSON summary produced by the browser-side DXF parser,
+        converts it to planner_data, saves the room, and creates an ImportJob.
+        """
+        room = self.get_object()
+        if room.is_locked:
+            raise ValidationError('Room is locked — unlock before importing.')
+
+        payload = request.data
+        if not isinstance(payload, dict):
+            raise ValidationError('Expected a JSON object.')
+
+        company = room.project.client.tenant
+        standard = default_height_standard(company)
+
+        try:
+            planner_data, stats, warnings_out = dxf_summary_to_planner_data(payload, standard)
+        except Exception as exc:
+            raise ValidationError(f'Import conversion failed: {exc}')
+
+        with transaction.atomic():
+            before = snapshot(room)
+            room.planner_data = planner_data
+            room.save(update_fields=['planner_data', 'updated_at'])
+            log_room_edit(room, request.user, before)
+
+            ImportJob.objects.create(
+                tenant=company,
+                room=room,
+                source='2020-dxf',
+                file_name=payload.get('file_name', ''),
+                file_size=payload.get('file_size', 0),
+                sha256=payload.get('sha256', ''),
+                parser_version=payload.get('parser_version', ''),
+                counts=stats,
+                warnings=warnings_out,
+                mapping_used=payload.get('mapping_used', {}),
+                created_by=request.user,
+            )
+
+        return Response(RoomSerializer(room).data, status=status.HTTP_200_OK)
 
 
 class PaymentViewSet(TenantScopedMixin, ModelViewSet):

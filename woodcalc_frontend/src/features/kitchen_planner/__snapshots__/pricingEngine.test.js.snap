@@ -2,8 +2,8 @@
 
 exports[`proposal pricing engine > gives the same totals as before the move to pricingEngine.js 1`] = `
 {
-  "afterDiscount": 2078.858827,
-  "afterMargin": 2188.27245,
+  "afterDiscount": 2071.830443,
+  "afterMargin": 2180.87415,
   "backsplashCost": 288,
   "cabinets": [
     {
@@ -58,7 +58,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         [
           "proposalTab.breakdownCuttingShare",
           "1.950 proposalTab.unitM2",
-          5.5,
+          5.44,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -67,7 +67,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
       ],
       "material": 19.75,
-      "total": 43.95,
+      "total": 43.89,
     },
     {
       "hardware": 18.5,
@@ -121,7 +121,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         [
           "proposalTab.breakdownCuttingShare",
           "2.886 proposalTab.unitM2",
-          8.14,
+          8.04,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -130,7 +130,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
       ],
       "material": 29.06,
-      "total": 62.7,
+      "total": 62.6,
     },
     {
       "hardware": 19.3,
@@ -194,7 +194,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         [
           "proposalTab.breakdownCuttingShare",
           "4.046 proposalTab.unitM2",
-          11.42,
+          11.28,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -203,7 +203,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
       ],
       "material": 73.56,
-      "total": 111.28,
+      "total": 111.14,
     },
     {
       "hardware": 17.9,
@@ -257,7 +257,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         [
           "proposalTab.breakdownCuttingShare",
           "2.162 proposalTab.unitM2",
-          6.1,
+          6.03,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -266,10 +266,10 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
       ],
       "material": 24.26,
-      "total": 55.26,
+      "total": 55.19,
     },
     {
-      "hardware": 13.7,
+      "hardware": 10.5,
       "id": 5,
       "lines": [
         [
@@ -304,8 +304,8 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
         [
           "proposalTab.breakdownLegs",
-          "4 proposalTab.unitPcs",
-          3.2,
+          "0 proposalTab.unitPcs",
+          0,
         ],
         [
           "proposalTab.breakdownConfirmats",
@@ -325,7 +325,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         [
           "proposalTab.breakdownCuttingShare",
           "1.766 proposalTab.unitM2",
-          4.98,
+          4.92,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -334,7 +334,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
       ],
       "material": 18.18,
-      "total": 43.86,
+      "total": 40.6,
     },
     {
       "hardware": 56.26,
@@ -393,7 +393,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         [
           "proposalTab.breakdownCuttingShare",
           "7.012 proposalTab.unitM2",
-          19.81,
+          19.55,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -402,21 +402,21 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
       ],
       "material": 69.75,
-      "total": 152.82,
+      "total": 152.56,
     },
     {
       "hardware": 18.6,
       "id": 7,
       "lines": [
         [
-          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"2.957","pct":20}",
-          "3.549 proposalTab.unitM2",
-          28.613,
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"2.684","pct":20}",
+          "3.221 proposalTab.unitM2",
+          25.966,
         ],
         [
-          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.632","pct":20}",
-          "0.758 proposalTab.unitM2",
-          3.412,
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"1.264","pct":20}",
+          "1.516 proposalTab.unitM2",
+          6.824,
         ],
         [
           "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.414","pct":15}",
@@ -425,8 +425,8 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
         [
           "proposalTab.breakdownEdgeBand · Front",
-          "7.19 proposalTab.unitM",
-          1.798,
+          "8.06 proposalTab.unitM",
+          2.014,
         ],
         [
           "proposalTab.breakdownEdgeBand · Carcass",
@@ -455,8 +455,8 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
         [
           "proposalTab.breakdownCuttingShare",
-          "4.004 proposalTab.unitM2",
-          11.3,
+          "4.362 proposalTab.unitM2",
+          12.16,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -464,8 +464,8 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
           7,
         ],
       ],
-      "material": 39.45,
-      "total": 76.35,
+      "material": 40.43,
+      "total": 78.19,
     },
     {
       "hardware": 13.8,
@@ -519,7 +519,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         [
           "proposalTab.breakdownCuttingShare",
           "3.515 proposalTab.unitM2",
-          9.92,
+          9.8,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -528,10 +528,10 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
       ],
       "material": 34.85,
-      "total": 65.57,
+      "total": 65.45,
     },
     {
-      "hardware": 4.7,
+      "hardware": 1.5,
       "id": 9,
       "lines": [
         [
@@ -561,8 +561,8 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
         [
           "proposalTab.breakdownLegs",
-          "4 proposalTab.unitPcs",
-          3.2,
+          "0 proposalTab.unitPcs",
+          0,
         ],
         [
           "proposalTab.breakdownConfirmats",
@@ -577,7 +577,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         [
           "proposalTab.breakdownCuttingShare",
           "0.774 proposalTab.unitM2",
-          2.18,
+          2.16,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -586,7 +586,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
       ],
       "material": 8.27,
-      "total": 22.15,
+      "total": 18.93,
     },
     {
       "hardware": 0,
@@ -668,7 +668,7 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         [
           "proposalTab.breakdownCuttingShare",
           "0.834 proposalTab.unitM2",
-          2.35,
+          2.32,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -677,31 +677,31 @@ exports[`proposal pricing engine > gives the same totals as before the move to p
         ],
       ],
       "material": 8.81,
-      "total": 29.36,
+      "total": 29.33,
     },
   ],
-  "cabinetsSubtotal": 665.27,
-  "costSubtotal": 1603.13,
+  "cabinetsSubtotal": 659.85,
+  "costSubtotal": 1597.71,
   "countertopCost": 566.16,
   "countertopLm": 4.718,
   "countertopPricePerLm": 120,
-  "discountAmount": 109.413623,
+  "discountAmount": 109.043708,
   "extrasSubtotal": 30,
-  "grandTotal": 2411.47624,
+  "grandTotal": 2403.323313,
   "itemsSubtotal": 0,
-  "marginAmount": 504.98595,
-  "overheadAmount": 80.1565,
+  "marginAmount": 503.27865,
+  "overheadAmount": 79.8855,
   "skirtingCost": 53.7,
   "skirtingLm": 5.4,
   "unallocatedCutting": 0,
-  "vatAmount": 332.617412,
+  "vatAmount": 331.492871,
 }
 `;
 
 exports[`proposal pricing engine > gives the same totals with no settings at all 1`] = `
 {
-  "afterDiscount": 1445.704,
-  "afterMargin": 1445.704,
+  "afterDiscount": 1444.846,
+  "afterMargin": 1444.846,
   "backsplashCost": 0,
   "cabinets": [
     {
@@ -756,7 +756,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "1.950 proposalTab.unitM2",
-          4.83,
+          5.17,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -765,7 +765,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
       ],
       "material": 24.81,
-      "total": 47.74,
+      "total": 48.08,
     },
     {
       "hardware": 17.3,
@@ -819,7 +819,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "2.886 proposalTab.unitM2",
-          7.15,
+          7.65,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -828,7 +828,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
       ],
       "material": 35.97,
-      "total": 67.42,
+      "total": 67.92,
     },
     {
       "hardware": 19.3,
@@ -892,7 +892,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "4.046 proposalTab.unitM2",
-          10.02,
+          10.73,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -901,7 +901,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
       ],
       "material": 76.67,
-      "total": 112.99,
+      "total": 113.7,
     },
     {
       "hardware": 16.7,
@@ -955,7 +955,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "2.162 proposalTab.unitM2",
-          5.36,
+          5.73,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -964,10 +964,10 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
       ],
       "material": 30.71,
-      "total": 59.77,
+      "total": 60.14,
     },
     {
-      "hardware": 12.5,
+      "hardware": 9.3,
       "id": 5,
       "lines": [
         [
@@ -1002,8 +1002,8 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
         [
           "proposalTab.breakdownLegs",
-          "4 proposalTab.unitPcs",
-          3.2,
+          "0 proposalTab.unitPcs",
+          0,
         ],
         [
           "proposalTab.breakdownConfirmats",
@@ -1023,7 +1023,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "1.766 proposalTab.unitM2",
-          4.38,
+          4.68,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -1032,7 +1032,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
       ],
       "material": 22.03,
-      "total": 45.91,
+      "total": 43.01,
     },
     {
       "hardware": 50.32,
@@ -1091,7 +1091,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "7.012 proposalTab.unitM2",
-          17.37,
+          18.6,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -1100,21 +1100,21 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
       ],
       "material": 86.94,
-      "total": 161.63,
+      "total": 162.86,
     },
     {
       "hardware": 17.4,
       "id": 7,
       "lines": [
         [
-          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"2.957","pct":10}",
-          "3.253 proposalTab.unitM2",
-          39.039,
+          "proposalTab.breakdownCarcassBoard · proposalTab.plusWaste {"net":"2.684","pct":10}",
+          "2.952 proposalTab.unitM2",
+          35.427,
         ],
         [
-          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"0.632","pct":10}",
-          "0.695 proposalTab.unitM2",
-          3.128,
+          "proposalTab.breakdownHdf8 · proposalTab.plusWaste {"net":"1.264","pct":10}",
+          "1.390 proposalTab.unitM2",
+          6.255,
         ],
         [
           "proposalTab.breakdownDoorPanel · proposalTab.plusWaste {"net":"0.414","pct":10}",
@@ -1123,8 +1123,8 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
         [
           "proposalTab.breakdownEdgeBand · Front",
-          "7.19 proposalTab.unitM",
-          1.798,
+          "8.06 proposalTab.unitM",
+          2.014,
         ],
         [
           "proposalTab.breakdownEdgeBand · Carcass",
@@ -1153,8 +1153,8 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
         [
           "proposalTab.breakdownCuttingShare",
-          "4.004 proposalTab.unitM2",
-          9.92,
+          "4.362 proposalTab.unitM2",
+          11.57,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -1162,8 +1162,8 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
           7,
         ],
       ],
-      "material": 50.3,
-      "total": 84.61,
+      "material": 50.03,
+      "total": 86,
     },
     {
       "hardware": 13.2,
@@ -1217,7 +1217,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "3.515 proposalTab.unitM2",
-          8.71,
+          9.32,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -1226,10 +1226,10 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
       ],
       "material": 43.79,
-      "total": 72.7,
+      "total": 73.31,
     },
     {
-      "hardware": 4.7,
+      "hardware": 1.5,
       "id": 9,
       "lines": [
         [
@@ -1259,8 +1259,8 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
         [
           "proposalTab.breakdownLegs",
-          "4 proposalTab.unitPcs",
-          3.2,
+          "0 proposalTab.unitPcs",
+          0,
         ],
         [
           "proposalTab.breakdownConfirmats",
@@ -1275,7 +1275,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "0.774 proposalTab.unitM2",
-          1.92,
+          2.05,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -1284,7 +1284,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
       ],
       "material": 11,
-      "total": 24.62,
+      "total": 21.55,
     },
     {
       "hardware": 0,
@@ -1313,11 +1313,11 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "0.108 proposalTab.unitM2",
-          0.27,
+          0.29,
         ],
       ],
       "material": 1.985,
-      "total": 2.26,
+      "total": 2.28,
     },
     {
       "hardware": 10.6,
@@ -1366,7 +1366,7 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         [
           "proposalTab.breakdownCuttingShare",
           "0.834 proposalTab.unitM2",
-          2.07,
+          2.21,
         ],
         [
           "proposalTab.breakdownAssembly",
@@ -1375,23 +1375,23 @@ exports[`proposal pricing engine > gives the same totals with no settings at all
         ],
       ],
       "material": 11.73,
-      "total": 31.4,
+      "total": 31.54,
     },
   ],
-  "cabinetsSubtotal": 711.05,
-  "costSubtotal": 1112.08,
+  "cabinetsSubtotal": 710.39,
+  "costSubtotal": 1111.42,
   "countertopCost": 401.03,
   "countertopLm": 4.718,
   "countertopPricePerLm": 85,
   "discountAmount": 0,
   "extrasSubtotal": 0,
-  "grandTotal": 1677.01664,
+  "grandTotal": 1676.02136,
   "itemsSubtotal": 0,
-  "marginAmount": 333.624,
+  "marginAmount": 333.426,
   "overheadAmount": 0,
   "skirtingCost": 0,
   "skirtingLm": 0,
   "unallocatedCutting": 0,
-  "vatAmount": 231.31264,
+  "vatAmount": 231.17536,
 }
 `;

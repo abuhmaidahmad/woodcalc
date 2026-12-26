@@ -1154,7 +1154,8 @@ function calculateCabinet(config) {
 	const cabinetType = config.cabinetType || config.category || "base";
 	const { thickness: backT, materialCode: backMaterialCode, construction: companyConstruction } = resolveBackPanel();
 	const backConstruction = (config.backConstruction ?? companyConstruction) === "groove" ? "groove" : "surface";
-	const floorBase = cabinetType === "base" ? chooseToeKickAndLegs(config, H) : {
+	const hasFloorBase = cabinetType === "base";
+	const floorBase = hasFloorBase ? chooseToeKickAndLegs(config, H) : {
 		toeKickH: 0,
 		legH: 0,
 		preset: cabinetType === "wall" ? "WALL" : "TALL"
@@ -1189,14 +1190,12 @@ function calculateCabinet(config) {
 	const grooveFrontD = grooved ? round2$3(D - backGroove.setback - backGroove.width) : null;
 	const bottomD = grooved ? D : round2$3(D - (isWallCab ? 18 + backT : 33));
 	const bottomFormula = grooved ? "D, grooved for the back" : `(D - ${isWallCab ? 18 + backT : 33})`;
-	const lNotchNote = isLShape(config) ? (() => {
-		const leg = lShapeLeg({
-			width: W,
-			depth: D,
-			legDepth: config.legDepth
-		});
-		return ` — L-SHAPE: cut as a full rectangle, then CUT OUT the front corner notch ${round2$3(W - leg)} × ${round2$3(D - leg)}mm`;
-	})() : "";
+	const lLeg = isLShape(config) ? lShapeLeg({
+		width: W,
+		depth: D,
+		legDepth: config.legDepth
+	}) : null;
+	const lNotchNote = lLeg != null ? ` — L-SHAPE: cut as a full rectangle, then CUT OUT the front corner notch ${round2$3(W - lLeg)} × ${round2$3(D - lLeg)}mm` : "";
 	const panels = [];
 	if (boxBoardBack) panels.push(...openBoxPanels(W, carcassH, D, config.openBoxMaterialSource === "front" ? "front" : "carcass"));
 	else {
@@ -1204,9 +1203,9 @@ function calculateCabinet(config) {
 			name: "Side panel",
 			qty: 2,
 			width: carcassH,
-			depth: D,
+			depth: lLeg != null ? lLeg : D,
 			thickness: T$2,
-			notes: isWallGola ? `Vertical sides (H - ${GOLA_CHANNEL_MM}, Gola finger pull)` : "Vertical sides"
+			notes: isWallGola ? `Vertical sides (H - ${GOLA_CHANNEL_MM}, Gola finger pull)` : lLeg != null ? `End panels of each arm (H × legDepth)` : "Vertical sides"
 		});
 		if (isHoodCab) panels.push({
 			name: "Fixed panel",
@@ -1250,7 +1249,7 @@ function calculateCabinet(config) {
 				width: railW,
 				depth: 100,
 				thickness: T$2,
-				notes: "Front rail"
+				notes: lLeg != null ? "Front rail (arm 1)" : "Front rail"
 			});
 			panels.push({
 				name: "Back rail",
@@ -1258,8 +1257,27 @@ function calculateCabinet(config) {
 				width: railW,
 				depth: 100,
 				thickness: T$2,
-				notes: "Back rail"
+				notes: lLeg != null ? "Back rail (arm 1)" : "Back rail"
 			});
+			if (lLeg != null) {
+				const railWArm2 = round2$3(D - 2 * T$2);
+				panels.push({
+					name: "Front rail",
+					qty: 1,
+					width: railWArm2,
+					depth: 100,
+					thickness: T$2,
+					notes: "Front rail (arm 2)"
+				});
+				panels.push({
+					name: "Back rail",
+					qty: 1,
+					width: railWArm2,
+					depth: 100,
+					thickness: T$2,
+					notes: "Back rail (arm 2)"
+				});
+			}
 		}
 		if (isSink) panels.push({
 			name: "Bottom rail",
@@ -1280,8 +1298,21 @@ function calculateCabinet(config) {
 				thickness: backT,
 				kind: "hdf_back",
 				materialCode: backMaterialCode,
-				notes: grooved ? `${backT}mm HDF, in a ${backGroove.width}×${backGroove.depth} groove` : `${backT}mm HDF`
+				notes: grooved ? `${backT}mm HDF, in a ${backGroove.width}×${backGroove.depth} groove` : lLeg != null ? `${backT}mm HDF (arm 1, against wall 1)` : `${backT}mm HDF`
 			});
+			if (lLeg != null) {
+				const backWArm2 = grooved ? round2$3(D - 2 * T$2 + 2 * backInto) : round2$3(D - 2 * T$2 + 16);
+				panels.push({
+					name: "Back panel (HDF)",
+					qty: 1,
+					width: backWArm2,
+					depth: backH,
+					thickness: backT,
+					kind: "hdf_back",
+					materialCode: backMaterialCode,
+					notes: `${backT}mm HDF (arm 2, against wall 2)`
+				});
+			}
 		}
 		if (hasBlindPanel) {
 			const blindH = doorStyle === "Gola" && cabinetType !== "tall" ? round2$3(H - 85) : round2$3(H - 2 * T$2);
@@ -1617,7 +1648,7 @@ function calculateCabinet(config) {
 		C_meters: round2$3(numGolaChannels * W / 1e3 * 100) / 100
 	} : null;
 	const hardware = {};
-	hardware.legs = floating ? 0 : 4;
+	hardware.legs = floating || isWallCab || hasFloorBase && (config.elevation ?? 0) > legH ? 0 : 4;
 	if (floating) {
 		const hang = hangingHardware(W, cabinetType);
 		hardware.hanging_rail_m = hang.rail_m;
@@ -6852,7 +6883,7 @@ function bomCost(pieces, inputs, rates) {
 }
 //#endregion
 //#region src/features/quick_order/server/engineCli.js
-var ENGINE_VERSION = "da547d8377c5";
+var ENGINE_VERSION = "59a128be5a1e";
 function run(req) {
 	if (req.op === "quote") {
 		const { _totals, _cabinets, ...out } = quoteOrder(req.order, req.inputs, { woNumber: req.wo_number || null });

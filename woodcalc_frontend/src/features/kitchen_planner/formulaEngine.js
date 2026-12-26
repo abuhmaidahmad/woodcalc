@@ -955,8 +955,9 @@ export function calculateCabinet(config) {
   const grooveFrontD = grooved ? round2(D - backGroove.setback - backGroove.width) : null;
   const bottomD = grooved ? D : round2(D - (isWallCab ? WALL_BACK_GAP_MM + backT : BOTTOM_SETBACK_MM));
   const bottomFormula = grooved ? 'D, grooved for the back' : `(D - ${isWallCab ? WALL_BACK_GAP_MM + backT : BOTTOM_SETBACK_MM})`;
-  const lNotchNote = isLShape(config)
-    ? (() => { const leg = lShapeLeg({ width: W, depth: D, legDepth: config.legDepth }); return ` — L-SHAPE: cut as a full rectangle, then CUT OUT the front corner notch ${round2(W - leg)} × ${round2(D - leg)}mm`; })()
+  const lLeg = isLShape(config) ? lShapeLeg({ width: W, depth: D, legDepth: config.legDepth }) : null;
+  const lNotchNote = lLeg != null
+    ? ` — L-SHAPE: cut as a full rectangle, then CUT OUT the front corner notch ${round2(W - lLeg)} × ${round2(D - lLeg)}mm`
     : '';
   const panels = [];
   if (boxBoardBack) {
@@ -966,9 +967,9 @@ export function calculateCabinet(config) {
     name: 'Side panel',
     qty: 2,
     width: carcassH,
-    depth: D,
+    depth: lLeg != null ? lLeg : D,
     thickness: T,
-    notes: isWallGola ? `Vertical sides (H - ${GOLA_CHANNEL_MM}, Gola finger pull)` : 'Vertical sides',
+    notes: isWallGola ? `Vertical sides (H - ${GOLA_CHANNEL_MM}, Gola finger pull)` : (lLeg != null ? `End panels of each arm (H × legDepth)` : 'Vertical sides'),
   });
 
   if (isHoodCab) {
@@ -1028,7 +1029,7 @@ export function calculateCabinet(config) {
       width: railW,
       depth: 100,
       thickness: T,
-      notes: 'Front rail',
+      notes: lLeg != null ? 'Front rail (arm 1)' : 'Front rail',
     });
     panels.push({
       name: 'Back rail',
@@ -1036,8 +1037,13 @@ export function calculateCabinet(config) {
       width: railW,
       depth: 100,
       thickness: T,
-      notes: 'Back rail',
+      notes: lLeg != null ? 'Back rail (arm 1)' : 'Back rail',
     });
+    if (lLeg != null) {
+      const railWArm2 = round2(D - 2 * T);
+      panels.push({ name: 'Front rail', qty: 1, width: railWArm2, depth: 100, thickness: T, notes: 'Front rail (arm 2)' });
+      panels.push({ name: 'Back rail',  qty: 1, width: railWArm2, depth: 100, thickness: T, notes: 'Back rail (arm 2)' });
+    }
   }
 
   if (isSink) {
@@ -1068,8 +1074,23 @@ export function calculateCabinet(config) {
       thickness: backT,
       kind: 'hdf_back',
       materialCode: backMaterialCode,
-      notes: grooved ? `${backT}mm HDF, in a ${backGroove.width}×${backGroove.depth} groove` : `${backT}mm HDF`,
+      notes: grooved
+        ? `${backT}mm HDF, in a ${backGroove.width}×${backGroove.depth} groove`
+        : lLeg != null ? `${backT}mm HDF (arm 1, against wall 1)` : `${backT}mm HDF`,
     });
+    if (lLeg != null) {
+      const backWArm2 = grooved ? round2(D - 2 * T + 2 * backInto) : round2(D - 2 * T + 16);
+      panels.push({
+        name: 'Back panel (HDF)',
+        qty: 1,
+        width: backWArm2,
+        depth: backH,
+        thickness: backT,
+        kind: 'hdf_back',
+        materialCode: backMaterialCode,
+        notes: `${backT}mm HDF (arm 2, against wall 2)`,
+      });
+    }
   }
 
   // A blind corner (base or tall) closes off its blind section with a board panel
@@ -1425,7 +1446,7 @@ export function calculateCabinet(config) {
   } : null;
 
   const hardware = {};
-  hardware.legs = floating ? 0 : 4;
+  hardware.legs = (floating || isWallCab || (hasFloorBase && (config.elevation ?? 0) > legH)) ? 0 : 4;
   if (floating) {
     const hang = hangingHardware(W, cabinetType);
     hardware.hanging_rail_m = hang.rail_m;

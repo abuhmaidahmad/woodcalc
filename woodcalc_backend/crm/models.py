@@ -279,6 +279,42 @@ class RoomChangeLog(models.Model):
         return f'{self.room_id} {self.action} {self.field_path}'
 
 
+class ImportCodeMap(models.Model):
+    """Per-company overrides for 2020-to-WoodCalc code mapping."""
+    tenant = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='import_code_maps')
+    source = models.CharField(max_length=20, default='2020-dxf')
+    code = models.CharField(max_length=50)
+    woodcalc_category = models.CharField(max_length=50)
+    woodcalc_subtype = models.CharField(max_length=50)
+    defaults = models.JSONField(default=dict, blank=True)
+
+    class Meta:
+        unique_together = [('tenant', 'source', 'code')]
+
+    def __str__(self):
+        return f'{self.tenant_id} {self.source} {self.code} → {self.woodcalc_category}/{self.woodcalc_subtype}'
+
+
+class ImportJob(models.Model):
+    """Audit record for a completed 2020-DXF import (Phase 1: no file stored)."""
+    tenant = models.ForeignKey(Company, on_delete=models.CASCADE, related_name='import_jobs')
+    room = models.ForeignKey(Room, on_delete=models.SET_NULL, null=True, blank=True, related_name='import_jobs')
+    source = models.CharField(max_length=20, default='2020-dxf')
+    file_name = models.CharField(max_length=255, blank=True)
+    file_size = models.BigIntegerField(default=0)
+    sha256 = models.CharField(max_length=64, blank=True)
+    parser_version = models.CharField(max_length=20, blank=True)
+    counts = models.JSONField(default=dict)
+    warnings = models.JSONField(default=list)
+    mapping_used = models.JSONField(default=dict)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True,
+                                   on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self):
+        return f'ImportJob #{self.id} {self.file_name} → room {self.room_id}'
+
+
 # ─── Quick Order ──────────────────────────────────────────────────────────────
 # A list-based sales order for companies that design outside WoodCalc (see
 # docs/quick-order-spec.md). Each line becomes a "virtual cabinet" in the planner's

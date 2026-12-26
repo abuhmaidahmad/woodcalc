@@ -7,3 +7,8 @@ db.sqlite3
 .claude/
 *.tmp
 *.bak*
+
+test-fixtures/
+
+# Blender render assets (large downloaded HDRI/textures, kept local only)
+tools/blender-render/assets/
