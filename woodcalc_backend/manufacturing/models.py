@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models, transaction
 from inventory.models import Material
 from tenants.models import Company
@@ -39,6 +40,12 @@ class WorkOrder(models.Model):
     revision_changed_after_start = models.BooleanField(default=False)
     status_reason = models.TextField(blank=True)
     sent_cabinet_ids = models.JSONField(default=list, blank=True, help_text='List of cabinet ids from the room already included in this or prior work orders')
+    # '' = built from a planner room (pieces rebuilt from the room, as always);
+    # 'quick_order' = from a Quick Order, whose pieces are frozen in bom_pieces at
+    # send time so later catalog or engine changes never alter a sent order.
+    SOURCE_CHOICES = [('', 'Planner'), ('quick_order', 'Quick Order')]
+    source = models.CharField(max_length=20, choices=SOURCE_CHOICES, blank=True, default='')
+    bom_pieces = models.JSONField(default=list, blank=True, help_text='Frozen piece list (roomPieces() shape); Quick Order work orders only')
 
     class Meta:
         constraints = [
@@ -174,3 +181,19 @@ class PartPlacement(models.Model):
     def __str__(self):
         return f'{self.part.label} @ ({self.x},{self.y})'
 
+
+
+class BomEditLog(models.Model):
+    """One factory edit to a Quick Order work order's frozen BOM. Edits change cost
+    only; the order's locked price never moves."""
+    ACTIONS = [('add', 'Add'), ('remove', 'Remove'), ('change', 'Change')]
+    work_order = models.ForeignKey(WorkOrder, on_delete=models.CASCADE, related_name='bom_edits')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    timestamp = models.DateTimeField(auto_now_add=True)
+    action = models.CharField(max_length=10, choices=ACTIONS)
+    before = models.JSONField(null=True, blank=True)
+    after = models.JSONField(null=True, blank=True)
+    cost_delta = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+
+    class Meta:
+        ordering = ['-timestamp']

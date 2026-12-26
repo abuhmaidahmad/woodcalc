@@ -137,7 +137,22 @@ _SORT_KEYS = (
 )
 _SPLIT_RULES = ("leftover_axis", "leftover_axis_rev", "max_area", "min_area")
 _FIT_RULES = ("area", "short_side")
-_SEARCH_SECONDS = 1.5
+# The reshuffle search runs a fixed amount of work, seeded, so a job always
+# gets the same layout whatever else the machine is doing. (It used to run for
+# 1.5 s: a busy server got fewer steps and sometimes an extra board.) A step
+# costs more the more parts there are, so the budget is _SEARCH_WORK / parts
+# steps: ~520 for a 58-part kitchen job (job 145 needs 377 to reach its best
+# 7 boards; 1.5 s gave 367 on a loaded Mac), ~170 for 174 parts (1.5 s gave
+# 65). The time cap only stops a huge job running away on a very slow
+# machine, the one case where the result can still depend on speed.
+_SEARCH_WORK = 30000
+_SEARCH_MAX_STEPS = 3000
+_SEARCH_MAX_SECONDS = 20
+
+
+def search_steps_for(part_count):
+    """How many reshuffle steps a job of this many parts gets."""
+    return min(_SEARCH_MAX_STEPS, math.ceil(_SEARCH_WORK / max(1, part_count)))
 
 
 def _pack_once(remaining, sheet_width, sheet_height, kerf, trim_top, trim_left, split_rule, fit_rule,
@@ -214,7 +229,8 @@ def _consolidate(sheets, sheet_width, sheet_height, kerf, trim_top, trim_left, t
 
 def pack_parts(parts, sheet_width: Decimal, sheet_height: Decimal, kerf: Decimal,
                trim_top: Decimal = Decimal("0"), trim_left: Decimal = Decimal("0"),
-               trim_right: Decimal = Decimal("0"), trim_bottom: Decimal = Decimal("0")):
+               trim_right: Decimal = Decimal("0"), trim_bottom: Decimal = Decimal("0"),
+               search_steps: int = None, max_seconds: float = None):
     """
     parts: list[Part], each already expanded to individual units (qty flattened).
     Returns (list[SheetResult], list[Part]) - the second list is parts that can
@@ -222,7 +238,7 @@ def pack_parts(parts, sheet_width: Decimal, sheet_height: Decimal, kerf: Decimal
     caller should treat their presence as an error rather than silently dropping them.
 
     Packs the parts every way in _SORT_KEYS x _SPLIT_RULES x _FIT_RULES, then
-    reshuffles the best order for up to _SEARCH_SECONDS, and keeps the layout
+    reshuffles the best order for search_steps_for(parts) steps, and keeps the layout
     with the fewest sheets; among those, the one that leaves its last sheet
     emptiest, so the offcut worth keeping is as big as it can be.
     """
@@ -253,8 +269,11 @@ def pack_parts(parts, sheet_width: Decimal, sheet_height: Decimal, kerf: Decimal
         usable_area = (sheet_width - trim_left - trim_right) * (sheet_height - trim_top - trim_bottom)
         min_sheets = math.ceil(sum(p.width * p.height for p in packable) / usable_area)
         rng = random.Random(0)
-        deadline = time.monotonic() + _SEARCH_SECONDS
-        while best["score"][1] > min_sheets and time.monotonic() < deadline:
+        steps = search_steps_for(len(packable)) if search_steps is None else search_steps
+        deadline = time.monotonic() + (_SEARCH_MAX_SECONDS if max_seconds is None else max_seconds)
+        step = 0
+        while best["score"][1] > min_sheets and step < steps and time.monotonic() < deadline:
+            step += 1
             order = list(best["order"])
             for _ in range(rng.randint(1, 8)):
                 i, j = rng.randrange(len(order)), rng.randrange(len(order))
@@ -262,6 +281,7 @@ def pack_parts(parts, sheet_width: Decimal, sheet_height: Decimal, kerf: Decimal
             for split_rule in _SPLIT_RULES:
                 attempt(order, split_rule, best["fit_rule"])
 
+    pack_parts.last_search_steps = step if packable else 0
     sheets, unplaced = best["layout"] if best["score"] else ([], [])
     impossible.extend(unplaced)
     sheets = _consolidate(sheets, sheet_width, sheet_height, kerf, trim_top, trim_left, trim_right, trim_bottom)

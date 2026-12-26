@@ -10,6 +10,7 @@ class CompanyMembershipInline(admin.TabularInline):
 class CompanySettingsInline(admin.StackedInline):
     model = CompanySettings
     extra = 0
+    fields = ("features", "delivery_method", "flags")
 
 
 @admin.register(Company)

@@ -1,30 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { getCompany } from '../api/auth';
+import { getCompany, updateCachedCompany } from '../api/auth';
 import { useTranslation } from '../i18n/LanguageContext';
-
-function computeBanner(company, t) {
-  if (!company) return null;
-
-  if (company.status === 'suspended' || company.status === 'canceled') {
-    return { tone: 'danger', text: t('trialBanner.suspended') };
-  }
-  if (company.status === 'past_due') {
-    return { tone: 'danger', text: t('trialBanner.pastDue') };
-  }
-  if (company.status === 'trialing') {
-    if (!company.trial_ends_at) return null;
-    const daysLeft = Math.ceil((new Date(company.trial_ends_at) - new Date()) / 86400000);
-    if (daysLeft <= 0) {
-      return { tone: 'danger', text: t('trialBanner.expired') };
-    }
-    if (daysLeft <= 3) {
-      return { tone: 'warning', text: t('trialBanner.endingSoon', { days: daysLeft }) };
-    }
-    return { tone: 'info', text: t('trialBanner.trialLeft', { days: daysLeft }) };
-  }
-  return null;
-}
+import { bannerForAccessDenied, computeBanner } from './trialBannerMessages';
 
 const TONE_STYLES = {
   info: { background: '#EFE7DA', color: '#7A5A20' },
@@ -38,12 +16,24 @@ export default function TrialBanner() {
   const [banner, setBanner] = useState(() => computeBanner(getCompany(), t));
 
   useEffect(() => {
-    const onAccessDenied = () => {
-      const company = getCompany();
-      setBanner(computeBanner(company, t) || { tone: 'danger', text: t('trialBanner.blocked') });
+    const onAccessDenied = (event) => {
+      const body = event.detail || {};
+      if (body.code === 'no_company') updateCachedCompany(null);
+      else if (body.company) updateCachedCompany(body.company);
+      setBanner(bannerForAccessDenied(body, t));
+    };
+    const onUserUpdated = (event) => {
+      const company = event.detail?.company;
+      // A user without a company has nothing to compute from: keep whatever a
+      // 403 already explained (e.g. noCompany) rather than clearing it.
+      if (company) setBanner(computeBanner(company, t));
     };
     window.addEventListener('woodcalc:access-denied', onAccessDenied);
-    return () => window.removeEventListener('woodcalc:access-denied', onAccessDenied);
+    window.addEventListener('woodcalc:user-updated', onUserUpdated);
+    return () => {
+      window.removeEventListener('woodcalc:access-denied', onAccessDenied);
+      window.removeEventListener('woodcalc:user-updated', onUserUpdated);
+    };
   }, [t]);
 
   if (!banner) return null;

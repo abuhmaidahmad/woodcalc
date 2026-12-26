@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react'
 import { analyze, DEFAULT_CODE_MAPS, mapCode } from './dxf2020Analyze'
+import { useTranslation } from '../../i18n/LanguageContext'
 import { postImport2020 } from '../../api/dxf2020'
 import MaterialLibrary from './MaterialLibrary'
 
@@ -331,7 +332,8 @@ function CabinetTable({ cabinets, typeOverrides, onTypeChange,
 
 // ── Main component ────────────────────────────────────────────────────────
 
-export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCancel, companySlug }) {
+export default function Dxf2020Preview({ roomId, projectDefaults, existingCabinetCount = 0, onDone, onCancel, companySlug }) {
+  const { t } = useTranslation()
   // States: idle | parsing | error | previewing | importing | done
   const [phase, setPhase]         = useState('idle')
   const [progress, setProgress]   = useState(0)        // 0–1
@@ -604,6 +606,7 @@ export default function Dxf2020Preview({ roomId, projectDefaults, onDone, onCanc
   // ── Import ──
 
   async function doImport() {
+    if (existingCabinetCount > 0 && !window.confirm(t('kitchenPlannerModule.import2020ReplaceConfirm', { count: existingCabinetCount }))) return
     setPhase('importing')
     try {
       const payload = buildPayload()

@@ -37,7 +37,8 @@ import { partNameAr } from './partNamesAr'
 import { applyProjectDefaults, backfillOverrideFlags } from './projectDefaultsApply'
 import OnboardingTour from '../../components/OnboardingTour'
 import configuratorSteps from '../../onboardingSteps/configurator'
-import { roomSkirtingHeight, cabinetHeightStamp, roomHeightStandard, wallResizeElevation } from './heights'
+import { roomSkirtingHeight, wallResizeElevation } from './heights'
+import { newPlannerCabinet } from './newCabinet'
 import { syncCabinets, unitOverrideState } from '../unitPanels/sync'
 import FloatingCard from './FloatingCard'
 import CustomizePanel, { CustomizedBadge } from '../unitPanels/CustomizePanel'
@@ -971,44 +972,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
 
   const addCabinet = useCallback((t) => {
     const drop = getRoomDropPoint(walls)
-    const cab = {
-      ...t,
-      id: Date.now(),
-      x: snap(drop.x), y: snap(drop.y),
-      material: 'Particleboard',
-      doorStyle:         t.doorStyle         || projectDefaults?.doorStyle         || 'Handle',
-      carcassColor:      t.carcassColor      || projectDefaults?.carcassColor      || '#F5F0E8',
-      carcassMaterial:      t.carcassMaterial      || projectDefaults?.carcassMaterial      || 'matt',
-      carcassMaterialCode:  t.carcassMaterialCode  || projectDefaults?.carcassMaterialCode  || null,
-      carcassMaterialName:  t.carcassMaterialName  || projectDefaults?.carcassMaterialName  || null,
-      carcassTextureUrl:    t.carcassTextureUrl    || projectDefaults?.carcassTextureUrl    || null,
-      frontColor:        t.frontColor        || projectDefaults?.frontColor        || '#FFFFFF',
-      frontMaterial:     t.frontMaterial     || projectDefaults?.frontFinish       || 'matt',
-      frontMaterialCode: t.frontMaterialCode || projectDefaults?.frontMaterialCode || null,
-      frontMaterialName: t.frontMaterialName || projectDefaults?.frontMaterialName || null,
-      frontTextureUrl:   t.frontTextureUrl   || projectDefaults?.frontTextureUrl   || null,
-      frontMaterialThickness: t.frontMaterialThickness || projectDefaults?.frontMaterialThickness || 18,
-      drawerSystem: t.drawerSystem || projectDefaults?.drawerSystem || 'Local Bearing',
-      drawerBoxConstruction: t.drawerBoxConstruction || projectDefaults?.drawerBoxConstruction || 'wood_box',
-      zonePreset: null,
-      skirtingSides: ['front'],
-      skirtingMaterial: projectDefaults?.skirtingMaterial || 'match_countertop',
-      // The room's height standard (skirting, tall, preset id); older rooms set up
-      // before presets only stamp baseHeight, as before.
-      ...(projectDefaults?.heightStandardId ? cabinetHeightStamp(roomHeightStandard(projectDefaults, baseHeight)) : {}),
-      baseHeight: baseHeight || 800,
-    }
-    if (t.subtype === 'Side Panel') {
-      const th = cab.frontMaterialThickness || 18
-      cab.panelThickness = th
-      cab.width = th
-      cab.depth = (t.category === 'wall' ? 300 : 560) + th + 3
-    }
-    if (t.subtype === 'Top Panel') {
-      const th = cab.frontMaterialThickness || 18
-      cab.panelThickness = th
-      cab.height = th
-    }
+    const cab = newPlannerCabinet(t, projectDefaults, baseHeight, { x: snap(drop.x), y: snap(drop.y) })
     setCabinets(p => [...p, cab])
     setSelected(cab.id)
     setSelectedType('cabinet')
@@ -1550,6 +1514,7 @@ export default function KitchenPlannerModule({ roomId: initialRoomId, roomName: 
         <Dxf2020Preview
           roomId={roomId}
           projectDefaults={projectDefaults}
+          existingCabinetCount={cabinets.length}
           onDone={handleDxfImportDone}
           onCancel={() => setShowDxf2020Import(false)}
         />

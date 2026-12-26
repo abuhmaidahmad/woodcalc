@@ -5,7 +5,8 @@
 import { MACHINING_CONFIG } from './machining/config';
 import { accessoriesReplaceShelves, accessoriesReplaceHinges, liftEntry, liftIsBiFold, liftSplit, biFoldHeights, pullOutEntry, pullOutMount } from './accessories';
 import { legHeightFor, cabinetBaseHeight, cabinetDrawerSizes } from './heights';
-import { isLShape, lShapeLeg } from './lShape'
+import { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH, blindPanelWidth, blindSideOf } from './blindCorner';
+import { isLShape, lShapeLeg, lShapeDoorWidths } from './lShape'
 
 const T = 18; // panel thickness mm
 // Standard HDF back panel thickness (mm). The company sets its back panel on
@@ -362,8 +363,9 @@ const GOLA_CHANNEL_MM = 25;
 // A Gola front sitting under a channel is cut this much short in total (the 25mm
 // channel plus clearance) -- same 30mm for doors and drawer fronts.
 const GOLA_FRONT_REDUCTION_MM = 30;
-export const BLIND_PANEL_WIDTH = 650; // mm — fixed hidden section behind adjoining cabinet
-export const BLIND_FILLER_WIDTH = 150; // mm — front-material fascia beside a blind corner's door
+// Blind corner: a 650mm hidden section by default (a cabinet's blindWidth sets
+// its own), and a 150mm front-material fascia beside the door (blindCorner.js).
+export { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH } from './blindCorner';
 const BLIND_STILE_DEPTH = 75;
 
 // Adjustable-shelf feature: base/wall/tall/corner cabinets get it, EXCEPT drawer-based fronts,
@@ -562,6 +564,7 @@ export function cabinetConfig(c) {
     accessories: c.accessories,
     legDepth: c.legDepth,
     blindSide: c.blindSide,
+    blindWidth: c.blindWidth,
     ...(c.floating && FLOATING_CATEGORIES.includes(c.category) ? { floating: true } : {}),
   };
 }
@@ -1100,10 +1103,10 @@ export function calculateCabinet(config) {
     panels.push({
       name: 'Blind panel',
       qty: 1,
-      width: round2(BLIND_PANEL_WIDTH - 2 * T),
+      width: round2(blindPanelWidth(config) - 2 * T),
       depth: blindH,
       thickness: T,
-      notes: 'Closes the blind section, no edge banding',
+      notes: `Closes the blind section on the ${blindSideOf(config).toUpperCase()}, no edge banding`,
     });
     panels.push({
       name: 'Blind stile',
@@ -1206,7 +1209,7 @@ export function calculateCabinet(config) {
   // The built-in oven's own fascia/door covers this cabinet's whole front —
   // there's no room left for a manufactured wood door.
   const isHobOven = config.subtype === 'Hob + Oven';
-  const oneDoorWidth = isBlind ? round2(W - BLIND_PANEL_WIDTH - 3) : round2(W - 3);
+  const oneDoorWidth = isBlind ? round2(W - blindPanelWidth(config) - 3) : round2(W - 3);
   // Every door takes its own 3mm gap off its own slot (e.g. 800 wide x2 -> 397
   // each) instead of splitting a single 3mm gap between them.
   const splitDoorWidth = (n) => round2(W / n - 3);
@@ -1226,7 +1229,8 @@ export function calculateCabinet(config) {
   const pullOut = (!isDrawerCab && !isHobOven && !openBox && !isBlind) ? pullOutEntry({ category: cabinetType, subtype: config.subtype, accessories: config.accessories }) : null;
   const pullFront = pullOut && pullOutMount(pullOut) === 'front';
   if (isLShape(config)) {
-    doorWidths.push(round2(W - lLeg - T - 3), round2(D - lLeg - T - 3));
+    // corner width - arm depth - side panel - gap (lShape.js), as the 3D view draws them.
+    doorWidths.push(...lShapeDoorWidths({ width: W, depth: D, legDepth: config.legDepth }, T));
   } else if (columnCount === 1) {
     doorWidths.push(oneDoorWidth);
   } else if (columnCount === 2) {
@@ -1442,7 +1446,7 @@ export function calculateCabinet(config) {
   } : null;
 
   const hardware = {};
-  hardware.legs = (floating || !hasFloorBase || (config.elevation ?? 0) > legH) ? 0 : 4;
+  hardware.legs = (floating || isWallCab || (hasFloorBase && (config.elevation ?? 0) > legH)) ? 0 : 4;
   if (floating) {
     const hang = hangingHardware(W, cabinetType);
     hardware.hanging_rail_m = hang.rail_m;
@@ -1564,7 +1568,7 @@ export function calculateCabinet(config) {
       depth: BLIND_FILLER_WIDTH,
       thickness: T,
       faceMaterial: 'front',
-      notes: `${BLIND_FILLER_WIDTH}mm fascia beside the door, door height`,
+      notes: `${BLIND_FILLER_WIDTH}mm fascia on the ${blindSideOf(config).toUpperCase()} of the door (blind side), door height`,
     });
   }
 

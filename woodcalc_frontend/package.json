@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "build:engine": "vite build --config vite.engine.config.js",
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",

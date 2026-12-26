@@ -10,12 +10,13 @@ RectAreaLightUniformsLib.init()
 import React, { useMemo, Suspense, useState, useEffect, useCallback, useContext, useRef, createContext } from 'react'
 import { COUNTERTOP_MATERIALS } from './CabinetCatalog'
 import { CT_OVERHANG_DEFAULTS, countertopOverhang, hasCountertop } from './countertopOverhang'
-import { isLShape, lShapeLeg, lShapeSide } from './lShape'
+import { blindPanelWidth } from './blindCorner'
+import { isLShape, lShapeLeg, lShapeSide, lShapeDoorWidths, L_DOOR_GAP } from './lShape'
 import { sinkRenderProps } from './sinkOptions'
 import { MATERIAL_DB, lamToCt } from './materialData'
 import { useTranslation } from '../../i18n/LanguageContext'
 import { Wall3D, WindowElement, DoorElement, OtherElement } from './roomShell3D'
-import { LAMINATE_PROPS, useMaterialTextureMap, configureTextureQuality, PhotoPanelMaterial, PhotoTexturedBox, useShared, useSharedTexture, definedProps } from './photoTextures'
+import { LAMINATE_PROPS, useMaterialTextureMap, configureTextureQuality, PhotoPanelMaterial, PhotoTexturedBox, TextureLimitContext, useShared, useSharedTexture, definedProps } from './photoTextures'
 
 export { useMaterialTextureMap }
 
@@ -60,9 +61,9 @@ function weakGpu(gl) {
 }
 
 const QUALITY_SETTINGS = {
-  low:       { ao: false, msaa: 0, dpr: [1, 1],    shadows: false, halfRes: true,  aoSamples: 16, denoiseSamples: 4 },
-  standard:  { ao: true,  msaa: LOW_POWER ? 0 : 4, dpr: LOW_POWER ? [1, 1.25] : [1, 1.5], shadows: true, halfRes: true, aoSamples: 16, denoiseSamples: 4 },
-  realistic: { ao: true,  msaa: 4, dpr: [1, 2],    shadows: true,  halfRes: false, aoSamples: 32, denoiseSamples: 8 },
+  low:       { ao: false, msaa: 0, dpr: [1, 1],    shadows: false, halfRes: true,  aoSamples: 16, denoiseSamples: 4, texturePx: 1024 },
+  standard:  { ao: true,  msaa: LOW_POWER ? 0 : 4, dpr: LOW_POWER ? [1, 1.25] : [1, 1.5], shadows: true, halfRes: true, aoSamples: 16, denoiseSamples: 4, texturePx: LOW_POWER ? 1024 : 2048 },
+  realistic: { ao: true,  msaa: 4, dpr: [1, 2],    shadows: true,  halfRes: false, aoSamples: 32, denoiseSamples: 8, texturePx: LOW_POWER ? 1024 : 3072 },
 }
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
@@ -72,6 +73,8 @@ import { legHeightFor, cabinetBaseHeight } from './heights'
 import { buildStaticBatch, staticBatchValid, clearStaticBatch } from './staticBatch'
 import ShapedPanel3D from '../unitPanels/ShapedPanel3D'
 import { isFloating } from './floating'
+import { useShownKeys, FRONT_CLOSE_MS } from './useShownKeys'
+import { usePhotoEdgeColor } from './photoEdgeColor'
 import PlacedModels3D from '../library/PlacedModels3D'
 import { ShapedPanelsContext, kitchenOrient, kitchenShapes } from '../unitPanels/shaped3d'
 
@@ -429,7 +432,7 @@ const DOOR_OPEN_ANGLE = Math.PI / 2
 const L_DOOR_OPEN_ANGLE = 155 * Math.PI / 180
 const NO_OPEN_KEYS = []
 const NO_ITEMS = []
-const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8', edgeColor: '#F0EDE8', drawerBoxColor: null })
+const CabinetFrontsContext = createContext({ enabled: false, openKeys: NO_OPEN_KEYS, shownKeys: NO_OPEN_KEYS, toggle: () => {}, carcassColor: '#F0EDE8', edgeColor: '#F0EDE8', drawerBoxColor: null })
 
 // Moves its children as one front: hinge 'left'/'right' swings around that
 // vertical edge, 'drawer' slides straight out. Animates only while moving and
@@ -498,10 +501,10 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
   // Each drawer slice shifts into a different part of the texture so grain reads as continuous.
   const offV  = drawerIndex * rV
 
-  const { enabled: openMode, openKeys, carcassColor, edgeColor, drawerBoxColor } = useContext(CabinetFrontsContext)
+  const { shownKeys, carcassColor, edgeColor, drawerBoxColor } = useContext(CabinetFrontsContext)
   const shapes = useContext(ShapedPanelsContext)
   const shape = shapeRole ? shapes?.[shapeRole] || null : null
-  const isOpen = openMode && frontKey != null && openKeys.includes(frontKey)
+  const isOpen = frontKey != null && shownKeys.includes(frontKey)
   const canOpen = frontKey != null && hinge != null
   // A drawer front pulls a plain box out with it (12mm sides, back and bottom).
   const renderDrawerBox = hinge === 'drawer' ? () => {
@@ -612,7 +615,7 @@ function DoorPanel({ x, y, D, doorW, doorH, frontColor, frontMaterial, frontMate
       {!isOpen && !noBacking && !shape && (
         <mesh position={[0, 0, D / 2 + 0.001]}>
           <boxGeometry args={[panelW + GAP * 2 + 0.002, panelH + GAP * 2 + 0.002, 0.002]} />
-          <meshStandardMaterial color={edgeColor || carcassColor} roughness={0.8} />
+          <meshStandardMaterial key={edgeColor || carcassColor} color={edgeColor || carcassColor} roughness={0.8} />
         </mesh>
       )}
       {canOpen ? (
@@ -648,7 +651,7 @@ function liftPose(subtype, p, H, D) {
 }
 
 function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
-  const { enabled, openKeys, toggle, carcassColor, edgeColor } = useContext(CabinetFrontsContext)
+  const { enabled, openKeys, shownKeys, toggle, carcassColor, edgeColor } = useContext(CabinetFrontsContext)
   const isOpen = enabled && openKeys.includes(frontKey)
   const outer = useRef()
   const fold = useRef()
@@ -691,10 +694,10 @@ function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
   )
   return (
     <group>
-      {!isOpen && (
+      {!shownKeys.includes(frontKey) && (
         <mesh position={[0, 0, D / 2 + 0.001]}>
           <boxGeometry args={[W, H, 0.002]} />
-          <meshStandardMaterial color={edgeColor || carcassColor} roughness={0.8} />
+          <meshStandardMaterial key={edgeColor || carcassColor} color={edgeColor || carcassColor} roughness={0.8} />
         </mesh>
       )}
       <group ref={outer} position={[0, pivotY + pose0.dy, pivotZ + pose0.dz]} rotation={[pose0.rotX, 0, 0]} {...handlers}>
@@ -725,9 +728,8 @@ function LiftFronts({ subtype, split, W, H, D, panel, frontKey = 'lift' }) {
 const CHROME = { color: '#d9dcdf', metalness: 0.9, roughness: 0.2 }
 const RAIL_POST_ANGLES = [0.3, 0.85, 1.57, 2.29, 2.84]
 
-function HalfMoonTrays({ W, H, D, hand = 'left' }) {
+function HalfMoonTrays({ W, H, D, hand = 'left', blindW = BLIND_PANEL_WIDTH / 1000 }) {
   const T = 0.018
-  const blindW = BLIND_PANEL_WIDTH / 1000
   const px = hand === 'right' ? W / 2 - blindW - 0.03 : -W / 2 + blindW + 0.03
   const pz = D / 2 - 0.05
   const reachOpening = W - blindW - 0.03 - T - 0.012
@@ -812,9 +814,8 @@ function leMansOutline(reachBlind, reachOpening, depth) {
   return pts
 }
 
-function LeMansTrays({ W, H, D, hand = 'left' }) {
+function LeMansTrays({ W, H, D, hand = 'left', blindW = BLIND_PANEL_WIDTH / 1000 }) {
   const T = 0.018
-  const blindW = BLIND_PANEL_WIDTH / 1000
   const toBlind = hand === 'right' ? 1 : -1
   const px = hand === 'right' ? W / 2 - blindW - 0.03 : -W / 2 + blindW + 0.03
   const pz = D / 2 - 0.05
@@ -1109,9 +1110,9 @@ function insertsFor3D(cab) {
 // The panel closing the blind section's front (formulaEngine's 'Blind panel'
 // and its stile). The closed cabinet's solid block stands in for it; once the
 // cabinet is opened and drawn as real panels it has to be drawn itself.
-function BlindFrontPanel({ W, H, D, blindSide = 'left', color, matProps }) {
+function BlindFrontPanel({ W, H, D, blindSide = 'left', blindW = BLIND_PANEL_WIDTH / 1000, color, matProps }) {
   const T = 0.018
-  const w = BLIND_PANEL_WIDTH / 1000 - T
+  const w = blindW - T
   const x = blindSide === 'right' ? W / 2 - T - w / 2 : -W / 2 + T + w / 2
   return (
     <SmartBox args={[w, H - 0.002, T]} position={[x, H / 2, D / 2 - T / 2]}
@@ -1360,13 +1361,13 @@ function doorHinge(i, count, singleSide = 'left') {
   return i % 2 === 0 ? 'left' : 'right'
 }
 
-function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', hingeSide = 'left', niche = null, lift = null, pullOut = null, inserts = null, keyPrefix = '', openAngle = DOOR_OPEN_ANGLE }) {
+function CabinetDoors({ W, H, D, doorStyle, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, numDoors, isDrawers, zonePreset, handlePosition, golaColor, isWallCabinet, isTall, isBroom, splitEnabled, baseHeight, isBlind, blindSide = 'left', blindWidthMm = BLIND_PANEL_WIDTH, hingeSide = 'left', niche = null, lift = null, pullOut = null, inserts = null, keyPrefix = '', openAngle = DOOR_OPEN_ANGLE }) {
   const matProps = getMaterialProps(frontMaterial)
   const golaHex = GOLA_COLORS[golaColor] || GOLA_COLORS.black
   const effectiveDoorStyle = isWallCabinet ? 'Push' : doorStyle
   const GOLA_RECESS = (effectiveDoorStyle === 'Gola' && !isTall) ? GOLA_FRONT_DROP : 0
   const doorH = H - GOLA_RECESS
-  const BLIND_PANEL_W_M = BLIND_PANEL_WIDTH / 1000
+  const BLIND_PANEL_W_M = blindWidthMm / 1000
   const doorW = isBlind ? Math.max(0.05, W - BLIND_PANEL_W_M - 0.003) : W / numDoors
   const doors = []
 
@@ -1804,8 +1805,9 @@ function worktopProgramKey() {
 function WorktopPhotoMaterial({ imageUrl, physW, physH, matProps, envMapIntensity }) {
   const { gl } = useThree()
   const texture = useLoader(THREE.TextureLoader, imageUrl)
-  const texKey = `worktopTex|${imageUrl}|${physW}|${physH}`
-  const map = useSharedTexture(texture, gl, texKey, { repeatU: 1 / physW, repeatV: 1 / physH })
+  const maxPx = useContext(TextureLimitContext)
+  const texKey = `worktopTex|${maxPx}|${imageUrl}|${physW}|${physH}`
+  const map = useSharedTexture(texture, gl, texKey, { repeatU: 1 / physW, repeatV: 1 / physH, maxPx })
   const { roughness, metalness, clearcoat, clearcoatRoughness } = matProps
   const material = useShared(`worktopMat|${texKey}|${roughness}|${metalness}|${clearcoat}|${clearcoatRoughness}|${envMapIntensity}`, () => {
     const m = new THREE.MeshPhysicalMaterial(definedProps({ map, roughness, metalness, clearcoat, clearcoatRoughness, envMapIntensity }))
@@ -2298,8 +2300,8 @@ function FreestandingOvenAppliance({ W, H, D, finish = 'black' }) {
 
 function OvenTowerAppliance({ W, H, D, isDouble, shelves = { lower: 0, upper: 0 }, baseHeight, columns = 1, frontColor, frontMaterial, frontMaterialCode, textureMap = {}, carcassColor, carcassMaterial, carcassMatProps, hingeSide = 'left', finish = 'black' }) {
   const { body: bodyColor, hardware, glass: doorGlass } = applianceFinish(finish)
-  const { enabled: openMode, openKeys } = useContext(CabinetFrontsContext)
-  const showInterior = openMode && openKeys.length > 0
+  const { shownKeys } = useContext(CabinetFrontsContext)
+  const showInterior = shownKeys.length > 0
   const matProps = getMaterialProps(frontMaterial)
   const edgeGap = 0.003
   const ovenW = W - edgeGap * 2
@@ -2998,6 +3000,12 @@ function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMate
     [-W / 2 + 0.025, D / 2 - 0.025],
   ]
   const doorProps = { H, doorStyle, frontColor, frontMaterial, frontMaterialCode: cab.frontMaterialCode, textureMap, numDoors: 1, handlePosition, golaColor, hingeSide, openAngle: L_DOOR_OPEN_ANGLE }
+  // The doors are the cut list's (lShapeDoorWidths), each flush with its arm's
+  // outer end less half the gap, so the side panel and the rest of the gap
+  // show at the inside corner. DoorPanel draws 2mm in from each slot edge.
+  const [doorA, doorB] = lShapeDoorWidths(cab).map(w => w / 1000)
+  const doorEnd = L_DOOR_GAP / 2 / 1000
+  const DOOR_REVEAL = 0.004
   const nShelves = Number.isFinite(Number(cab.shelves)) ? Math.max(0, Number(cab.shelves)) : 1
   const sf = ND + 0.010
   const part = (key, args, pos) => (
@@ -3050,11 +3058,11 @@ function LShapeCabinet({ cab, W, H, D, legH, showLegs, carcassColor, carcassMate
           </group>
         )
       })}
-      <group position={[leg / 2, H / 2, -D / 2 + leg / 2]}>
-        <CabinetDoors {...doorProps} W={W - leg} D={leg} hingeSide="right" keyPrefix="a-" />
+      <group position={[W / 2 - doorEnd - doorA / 2, H / 2, -D / 2 + leg / 2]}>
+        <CabinetDoors {...doorProps} W={doorA + DOOR_REVEAL} D={leg} hingeSide="right" keyPrefix="a-" />
       </group>
-      <group position={[-W / 2 + leg / 2, H / 2, leg / 2]} rotation={[0, Math.PI / 2, 0]}>
-        <CabinetDoors {...doorProps} W={D - leg} D={leg} hingeSide="left" keyPrefix="b-" />
+      <group position={[-W / 2 + leg / 2, H / 2, D / 2 - doorEnd - doorB / 2]} rotation={[0, Math.PI / 2, 0]}>
+        <CabinetDoors {...doorProps} W={doorB + DOOR_REVEAL} D={leg} hingeSide="left" keyPrefix="b-" />
       </group>
       <group position={[0, H, 0]}>
         <Countertop W={W} D={D} material={countertopMat} thickness={countertopThickness / 1000} textureMap={textureMap} overhang={o} outline={outline} />
@@ -3136,17 +3144,20 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
 
   const cabId = cab.id
   const drawerBoxColor = cab.drawerBoxConstruction === 'metal_sided' ? (METAL_BOX_COLORS[cab.drawerBoxColor] || METAL_BOX_COLORS.lightgrey) : null
+  const shownKeys = useShownKeys(openMode ? openKeys : NO_OPEN_KEYS)
+  const edgeColor = usePhotoEdgeColor(textureMap[cab.frontMaterialCode]?.texture_image, frontColor)
   const frontsCtx = useMemo(() => ({
     enabled: openMode,
     openKeys,
+    shownKeys,
     toggle: (key) => onToggleFront && onToggleFront(cabId, key),
     carcassColor,
-    edgeColor: frontColor,
+    edgeColor,
     drawerBoxColor,
-  }), [openMode, openKeys, onToggleFront, cabId, carcassColor, frontColor, drawerBoxColor])
+  }), [openMode, openKeys, shownKeys, onToggleFront, cabId, carcassColor, edgeColor, drawerBoxColor])
   // An opened cabinet shows its real panels (sides, bottom, top or rails, back,
   // shelves) instead of the solid block every closed cabinet is drawn as.
-  const showInterior = openMode && openKeys.length > 0
+  const showInterior = shownKeys.length > 0
   const shapes = useMemo(() => kitchenShapes(cab), [cab])
   const isSinkCabinet = cab.subtype === 'Sink' || cab.subtype === 'Single Sink' || cab.subtype === 'Double Sink'
 
@@ -3325,12 +3336,12 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
         )
       })()}
       {showInterior && isBlindCab && (
-        <BlindFrontPanel W={W} H={H} D={D} blindSide={cab.blindSide || 'left'} color={carcassColor} matProps={carcassMatProps} />
+        <BlindFrontPanel W={W} H={H} D={D} blindSide={cab.blindSide || 'left'} blindW={blindPanelWidth(cab) / 1000} color={carcassColor} matProps={carcassMatProps} />
       )}
       {showInterior && isBlindCab && cornerFittingEntry(cab) && (() => {
         const fitting = cornerFittingEntry(cab)
         const Trays = cornerFittingKind(fitting) === 'lemans' ? LeMansTrays : HalfMoonTrays
-        return <Trays W={W} H={H} D={D} hand={accessoryHand(cab, fitting)} />
+        return <Trays W={W} H={H} D={D} hand={accessoryHand(cab, fitting)} blindW={blindPanelWidth(cab) / 1000} />
       })()}
       {showLegs && !isLCab && cab.skirtingSides && cab.skirtingSides.length > 0 && (
         <SkirtingBoard sides={cab.skirtingSides} W={W} D={D} legH={legH} skirtingMaterial={cab.skirtingMaterial} countertopMat={countertopMat} />
@@ -3461,6 +3472,7 @@ const Cabinet = React.memo(function Cabinet({ cab, countertopMat, countertopThic
               splitEnabled={requestedDoorCount > 1}
               isBlind={isBlindCab}
               blindSide={cab.blindSide || 'left'}
+              blindWidthMm={blindPanelWidth(cab)}
               hingeSide={cab.hingeSide || 'left'}
               niche={niche}
               lift={liftFor3D(cab)}
@@ -3960,7 +3972,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
   const [doorsSettled, setDoorsSettled] = useState(true)
   useEffect(() => {
     if (openMode) { setDoorsSettled(false); return undefined }
-    const id = setTimeout(() => setDoorsSettled(true), 1200)
+    const id = setTimeout(() => setDoorsSettled(true), FRONT_CLOSE_MS + 200)
     return () => clearTimeout(id)
   }, [openMode])
   const toggleFront = useCallback((cabId, key) => {
@@ -4003,7 +4015,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
     try { localStorage.setItem(QUALITY_KEY, q) } catch { void 0 }
   }, [])
   const qs = QUALITY_SETTINGS[quality]
-  // Open fronts mode renders at 1x resolution without ambient occlusion, so the
+  // Open fronts mode renders without ambient occlusion, so the
   // extra panels of opened cabinets don't slow the view down.
   const aoWanted = qs.ao && !openMode
   const aoPass = useRef(null)
@@ -4069,7 +4081,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         </div>
       )}
       <Canvas shadows="percentage"
-        dpr={openMode ? 1 : qs.dpr}
+        dpr={qs.dpr}
         onCreated={({ gl }) => {
           gl.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); setContextLost(true) })
           if (!userQuality.current && weakGpu(gl)) setQualityState('low')
@@ -4128,6 +4140,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
           ?<WindowElement key={el.id} el={el}/>
           :<DoorElement key={el.id} el={el}/>)}
         {otherEls.map(el=><OtherElement key={el.id} el={el} roomH={ROOM_H}/>)}
+        <TextureLimitContext.Provider value={qs.texturePx}>
         <StaticBatch enabled={!openMode && doorsSettled} version={batchVersion}>
         {cabinets.map(cab=>{
           return <Cabinet key={cab.id} cab={cab} countertopMat={countertopMat} countertopThickness={countertopThickness} textureMap={textureMap} roomHeightMm={ROOM_H * 1000}
@@ -4140,6 +4153,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         ))}
         <SkirtingCornerJoins cabinets={cabinets} countertopMat={countertopMat} />
         </StaticBatch>
+        </TextureLimitContext.Provider>
         {placedModels.length > 0 && (
           <PlacedModels3D items={placedModels} cabinets={cabinets} countertopThickness={countertopThickness} quality={quality} share={share}
             selectedId={selectedModelId} onSelect={onSelectModel} onMove={onMoveModel} />

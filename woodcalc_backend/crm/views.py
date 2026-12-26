@@ -31,6 +31,7 @@ from .serializers import (
     RoomChangeLogSerializer, ImportJobSerializer,
 )
 from .dxf2020_importer import dxf_summary_to_planner_data
+from tenants.height_standards import default_height_standard
 
 
 def freeze_on_lock(room, fresh):
@@ -568,20 +569,8 @@ class RoomViewSet(TenantScopedMixin, ModelViewSet):
         if not isinstance(payload, dict):
             raise ValidationError('Expected a JSON object.')
 
-        # Resolve the company's height standard (same as the rest of the app)
-        from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS
         company = room.project.client.tenant
-        standard = None
-        try:
-            from tenants.models import Company
-            cs = getattr(company, 'construction_settings', None) or {}
-            height_id = cs.get('heightStandardId') if isinstance(cs, dict) else None
-            if height_id:
-                standard = next((s for s in BUILTIN_HEIGHT_STANDARDS if s['id'] == height_id), None)
-        except Exception:
-            pass
-        if standard is None:
-            standard = BUILTIN_HEIGHT_STANDARDS[0]
+        standard = default_height_standard(company)
 
         try:
             planner_data, stats, warnings_out = dxf_summary_to_planner_data(payload, standard)
@@ -589,8 +578,10 @@ class RoomViewSet(TenantScopedMixin, ModelViewSet):
             raise ValidationError(f'Import conversion failed: {exc}')
 
         with transaction.atomic():
+            before = snapshot(room)
             room.planner_data = planner_data
             room.save(update_fields=['planner_data', 'updated_at'])
+            log_room_edit(room, request.user, before)
 
             ImportJob.objects.create(
                 tenant=company,

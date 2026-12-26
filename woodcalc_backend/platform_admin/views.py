@@ -16,7 +16,7 @@ from billing.serializers import (
     InvoiceSerializer, PlanSerializer,
 )
 from feedback.models import Feedback
-from tenants.models import Company
+from tenants.models import KNOWN_FEATURES, Company, CompanySettings
 
 from .serializers import AdminCompanySerializer, AdminCompanyDetailSerializer, AdminFeedbackSerializer
 
@@ -76,6 +76,23 @@ class AdminCompanyViewSet(ModelViewSet):
             'account': BillingAccountSerializer(account).data,
             'quote': quote_payload(company, plan) if plan else None,
         })
+
+    @action(detail=True, methods=['get', 'patch'])
+    def features(self, request, pk=None):
+        """Optional modules for this company, e.g. {"quick_order": true}. Platform
+        staff only (ADMIN_PERMISSIONS); company owners can't change these."""
+        company = self.get_object()
+        settings, _ = CompanySettings.objects.get_or_create(company=company)
+        if request.method == 'PATCH':
+            data = request.data if isinstance(request.data, dict) else {}
+            unknown = [k for k in data if k not in KNOWN_FEATURES]
+            if unknown:
+                return Response({'detail': f'Unknown feature(s): {", ".join(unknown)}.'}, status=status.HTTP_400_BAD_REQUEST)
+            if any(not isinstance(v, bool) for v in data.values()):
+                return Response({'detail': 'Each feature must be true or false.'}, status=status.HTTP_400_BAD_REQUEST)
+            settings.features = {**(settings.features or {}), **data}
+            settings.save(update_fields=['features', 'updated_at'])
+        return Response({k: (settings.features or {}).get(k) is True for k in KNOWN_FEATURES})
 
     @action(detail=True, methods=['post'])
     def issue_invoice(self, request, pk=None):

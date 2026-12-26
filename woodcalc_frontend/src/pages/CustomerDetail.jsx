@@ -3,6 +3,7 @@ import Logo from '../components/Logo'
 import { authFetch, isReadOnly } from '../api/auth'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useTranslation } from '../i18n/LanguageContext'
+import NewQuickOrderButton from '../features/quick_order/NewQuickOrderButton'
 import {
   ActionsMenu, DeleteClientsModal, Toast, archiveClient, canArchiveClients, canDeleteClients,
 } from '../features/crm/customerArchive'
@@ -203,10 +204,13 @@ setProjects(Array.isArray(pData) ? pData : (pData.results || []))
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
           <div style={{ fontSize: 16, fontWeight: 700, color: DARK }}>{t('customerDetail.projectsTitle')}</div>
           {!readOnly && (
-            <button onClick={() => setShowAddProject(true)}
-              style={{ padding: '8px 16px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>
-              + {t('customerDetail.newProject')}
-            </button>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+              <NewQuickOrderButton client={id} />
+              <button onClick={() => setShowAddProject(true)}
+                style={{ padding: '8px 16px', background: ACCENT, color: '#fff', border: 'none', borderRadius: 7, cursor: 'pointer', fontSize: 12, fontWeight: 700 }}>
+                + {t('customerDetail.newProject')}
+              </button>
+            </div>
           )}
         </div>
 

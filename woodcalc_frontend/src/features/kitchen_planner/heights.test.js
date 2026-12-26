@@ -72,3 +72,15 @@ describe('L-shape legDepth via cabinetConfig', () => {
     expect(res.doors[0].width).toBe(289)
   })
 })
+
+describe('adjustable legs', () => {
+  const legs = (cab) => calculateCabinet(cabinetConfig({ width: 600, height: 720, depth: 560, doorStyle: 'Handle', ...cab })).hardware.legs
+  it('keeps 4 legs on base, tall and corner units', () => {
+    expect(legs({ category: 'base', subtype: 'Standard' })).toBe(4)
+    expect(legs({ category: 'tall', subtype: 'Pantry', height: 2220 })).toBe(4)
+    expect(legs({ category: 'corner', subtype: 'L-Shape', width: 900, depth: 900 })).toBe(4)
+  })
+  it('has none on wall units', () => {
+    expect(legs({ category: 'wall', subtype: 'Standard', depth: 320, elevation: 1470 })).toBe(0)
+  })
+})

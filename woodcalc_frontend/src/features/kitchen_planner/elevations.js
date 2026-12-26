@@ -7,6 +7,7 @@
 // its unrotated footprint's top-left corner, rotation is about its centre,
 // and unrotated it faces +y.
 
+import { blindPanelWidth } from './blindCorner';
 import { PLANNER_SCALE } from './wallGeometry';
 import {
   getDefaultDoorCount, resolveZonePreset, BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH,
@@ -138,10 +139,11 @@ export function cabinetFronts(cab) {
   }
   if (st === 'Blind') {
     const blindLeft = (cab.blindSide || 'left') === 'left';
-    const doorW = W - BLIND_PANEL_WIDTH;
-    const doorX = blindLeft ? BLIND_PANEL_WIDTH : 0;
-    const fasciaX = blindLeft ? BLIND_PANEL_WIDTH - BLIND_FILLER_WIDTH : doorW;
-    items.push({ kind: 'blind', x: blindLeft ? 0 : doorW + BLIND_FILLER_WIDTH, y: 0, w: BLIND_PANEL_WIDTH - BLIND_FILLER_WIDTH, h: frontTop });
+    const blindW = blindPanelWidth(cab);
+    const doorW = W - blindW;
+    const doorX = blindLeft ? blindW : 0;
+    const fasciaX = blindLeft ? blindW - BLIND_FILLER_WIDTH : doorW;
+    items.push({ kind: 'blind', x: blindLeft ? 0 : doorW + BLIND_FILLER_WIDTH, y: 0, w: blindW - BLIND_FILLER_WIDTH, h: frontTop });
     items.push(slot('fixed', fasciaX, 0, BLIND_FILLER_WIDTH, frontTop));
     items.push(slot('door', doorX, 0, doorW, frontTop, { hinge: blindLeft ? 'left' : 'right' }));
     return { items, handle, handlePos, golaTop };

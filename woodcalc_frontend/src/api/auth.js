@@ -85,6 +85,18 @@ export function isStaff() {
 
 export const FIELD_ROLES = ['field_manager', 'installer', 'driver'];
 
+// Optional modules WoodCalc staff switched on for this company (e.g.
+// 'quick_order'); off means no nav entry, no routes and no buttons for it.
+export function hasFeature(key) {
+  return (getCompany()?.features || []).includes(key);
+}
+
+// Costs, margins and rates on sales orders (server rule: owner/admin, or the
+// sales.view_costs permission; never field roles). The API strips them too.
+export function canSeeCosts() {
+  return getCompany()?.can_see_costs === true;
+}
+
 export function hasPermission(code) {
   const company = getCompany();
   if (!company) return false;
@@ -150,6 +162,8 @@ export async function refreshAccessToken() {
   return null
 }
 
+export const COMPANY_ACCESS_CODES = ['company_inactive', 'no_company']
+
 export async function authFetch(url, options = {}) {
   const token = localStorage.getItem('access_token')
   // Don't set Content-Type for FormData — the browser sets it with the multipart boundary
@@ -165,20 +179,16 @@ export async function authFetch(url, options = {}) {
     }
   }
   if (res.status === 403) {
-    // Distinguish "company access blocked" (trial expired/suspended, HasActiveCompany)
-    // from "missing a granular permission" (RequirePermission('hr.view_salary') etc.)
-    // — only the former should trigger the global trial/billing banner. Same for an
-    // auditor's blocked write ("Read-only access: ...").
-    let isPermissionDenied = false
+    // Only a company-level lockout (HasActiveCompany: trial over, past due beyond
+    // the grace period, suspended, or no company at all) raises the billing
+    // banner. The backend marks those 403s with a machine-readable `code`; role,
+    // permission and read-only refusals carry no code and are left to the screen.
+    let body = null
     try {
-      const body = await res.clone().json()
-      isPermissionDenied = typeof body?.detail === 'string' &&
-        (body.detail.startsWith('Missing permission:') || body.detail.startsWith('Read-only access:') ||
-          body.detail.startsWith('Locked:') || body.detail.startsWith('Field accounts') ||
-          body.detail.startsWith("You don't have permission") || body.detail.startsWith("This job isn't"))
+      body = await res.clone().json()
     } catch {}
-    if (!isPermissionDenied) {
-      window.dispatchEvent(new CustomEvent('woodcalc:access-denied'))
+    if (COMPANY_ACCESS_CODES.includes(body?.code)) {
+      window.dispatchEvent(new CustomEvent('woodcalc:access-denied', { detail: body }))
     }
   }
   return res
@@ -209,4 +219,43 @@ export async function markOnboardingComplete(moduleKey) {
     }
   }
   return data
+}
+
+// Refreshes the cached user (company status, role, permissions) from
+// /api/auth/me/ once per app load, so the trial/billing banner and permission
+// checks never run on what was true at login. Listeners of
+// 'woodcalc:user-updated' get the fresh user in event.detail.
+let currentUserRefresh = null
+
+export function refreshCurrentUserOnce() {
+  if (!currentUserRefresh) {
+    currentUserRefresh = authFetch(`${BASE_URL}/api/auth/me/`)
+      .then(res => (res.ok ? res.json() : null))
+      .then(fresh => {
+        if (fresh && localStorage.getItem('access_token')) {
+          localStorage.setItem('user', JSON.stringify(fresh))
+          window.dispatchEvent(new CustomEvent('woodcalc:user-updated', { detail: fresh }))
+        } else {
+          currentUserRefresh = null // failed: let the next private page try again
+        }
+        return fresh
+      })
+      .catch(() => {
+        currentUserRefresh = null
+        return null
+      })
+  }
+  return currentUserRefresh
+}
+
+// Test hook: forget that the refresh already ran.
+export function resetCurrentUserRefresh() {
+  currentUserRefresh = null
+}
+
+export function updateCachedCompany(company) {
+  const user = getUser()
+  if (!user) return
+  user.company = company ? { ...(user.company || {}), ...company } : null
+  localStorage.setItem('user', JSON.stringify(user))
 }

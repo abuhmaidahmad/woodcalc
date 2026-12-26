@@ -1,5 +1,6 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
+from .quick_orders import QuickOrderViewSet
 from .views import (
     PaymentTransactionViewSet,
     ClientViewSet, LeadViewSet, QuotationViewSet, QuotationItemViewSet,
@@ -16,6 +17,7 @@ router.register(r'projects', ProjectViewSet, basename='project')
 router.register(r'rooms', RoomViewSet, basename='room')
 router.register(r'payments', PaymentViewSet, basename='payment')
 router.register(r'transactions', PaymentTransactionViewSet, basename='transaction')
+router.register(r'quick-orders', QuickOrderViewSet, basename='quickorder')
 
 urlpatterns = [
     path('leads/public-capture/', public_lead_capture, name='public_lead_capture'),
