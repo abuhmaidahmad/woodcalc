@@ -591,6 +591,8 @@ export default function Dxf2020Preview({ roomId, projectDefaults, existingCabine
       parser_version: '1.0',
       cabinets,
       walls:    layout.walls,
+      wallSegments: layout.wallSegments,
+      ceilingHeight: layout.ceilingHeight,
       openings: layout.openings,
       appliances: layout.appliances,
       plinth:   { height: layout.plinthHeight },
@@ -892,7 +894,7 @@ export default function Dxf2020Preview({ roomId, projectDefaults, existingCabine
               {(() => {
                 const notImported = layout.cabinets.filter(c => c.panel && c.panelKind !== 'side_panel')
                 if (!notImported.length) return null
-                const reasonFor = kind => kind === 'shelf' ? 'Floating shelf' : kind === 'bulkhead' ? 'Overhead bulkhead' : 'Not a cabinet'
+                const reasonFor = kind => kind === 'shelf' ? 'Floating shelf' : kind === 'bulkhead' ? 'Overhead bulkhead' : kind === 'cladding' ? 'Wall cladding' : 'Not a cabinet'
                 return (
                   <div style={s.section}>
                     <div style={s.label}>Not imported</div>

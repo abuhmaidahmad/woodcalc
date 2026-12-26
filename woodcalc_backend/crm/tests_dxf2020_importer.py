@@ -1,6 +1,8 @@
 from django.test import SimpleTestCase
 
-from crm.dxf2020_importer import build_cabinet, _snap_panel, _find_adjacent_cabinet
+from crm.dxf2020_importer import (_find_adjacent_cabinet, _snap_panel, build_cabinet, drawer_zone_preset,
+                                  dxf_summary_to_planner_data)
+from crm.layout_import import SCALE
 from tenants.height_standards import BUILTIN_HEIGHT_STANDARDS
 
 STANDARD = BUILTIN_HEIGHT_STANDARDS[0]  # h720
@@ -208,3 +210,64 @@ class SnapPanelFootprintTests(SimpleTestCase):
         self.assertEqual((cab['width'], cab['depth'], cab['rotation']), (18, 652, 90))
         # Board centred on the DXF board (y 3680–3700 → 3681–3699 at 18 mm).
         self._assert_phys(cab, 9078, 3681, 9730, 3699)
+
+
+class FaceWallTests(SimpleTestCase):
+    PAYLOAD = {
+        'file_name': 't.dxf',
+        'walls': [{'id': 'A', 'from': [0, 4050], 'to': [4100, 4050], 'thickness': 100},
+                  {'id': 'C', 'from': [4050, 0], 'to': [4050, 4100], 'thickness': 100}],
+        'wallSegments': [{'from': [0, 4000], 'to': [4000, 4000], 'thickness': 100, 'out': [0, 1]},
+                         {'from': [4000, 4000], 'to': [4000, 0], 'thickness': 100, 'out': [1, 0]}],
+        'cabinets': [{'code': 'B', 'blockName': 'B-1', 'category': 'base', 'subtype': 'Standard',
+                      'W': 600, 'H': 740, 'D': 590, 'z0': 130, 'cx': 1300, 'cy': 3705, 'rotation': 180}],
+        'openings': [{'openingType': 'window', 'code': 'W', 'W': 1000, 'H': 1500, 'sill': 910, 'cx': 1000, 'cy': 4040, 'wall': 'A'}],
+        'appliances': [], 'plinth': {'height': 130}, 'materials': {}, 'ceilingHeight': 3270,
+    }
+
+    def convert(self, **changes):
+        return dxf_summary_to_planner_data({**self.PAYLOAD, **changes}, STANDARD)[0]
+
+    def test_walls_are_room_faces_the_planner_leaves_alone(self):
+        data = self.convert()
+        a, c = data['walls']
+        self.assertNotIn('lengthMode', a)
+        self.assertEqual((a['thickness'], a['thicknessSide'], c['thicknessSide']), (100, 'right', 'right'))
+        self.assertEqual((a['x2'], a['y2']), (c['x1'], c['y1']))
+        self.assertAlmostEqual(data['cabinets'][0]['y'], a['y1'] / SCALE, places=1)
+        self.assertEqual(data['room']['ceilingHeight'], 3270)
+
+    def test_walls_without_segments_use_the_side_away_from_the_cabinets(self):
+        a = self.convert(wallSegments=None)['walls'][0]
+        self.assertAlmostEqual(a['y1'], self.convert()['walls'][0]['y1'], places=2)
+        self.assertEqual(a['thicknessSide'], 'right')
+
+    def test_opening_sits_in_the_middle_of_its_wall(self):
+        data = self.convert()
+        el = data['elements'][0]
+        self.assertEqual((el['wallIndex'], el['wallThickness'], el['elevation']), (0, 100, 910))
+        self.assertAlmostEqual(el['y'], data['walls'][0]['y1'] / SCALE - 50, places=1)
+
+    def test_cladding_is_listed_not_imported(self):
+        panel = {'code': 'WTESP', 'blockName': 'WTESP-1', 'panel': True, 'panelKind': 'cladding', 'category': 'accessories',
+                 'subtype': 'Side Panel', 'W': 1580, 'H': 1800, 'D': 20, 'z0': 1470, 'cx': 1000, 'cy': 3990, 'rotation': 0}
+        data, _, warnings = dxf_summary_to_planner_data(
+            {**self.PAYLOAD, 'cabinets': self.PAYLOAD['cabinets'] + [panel]}, STANDARD)
+        self.assertEqual(len(data['cabinets']), 1)
+        self.assertTrue(any('cladding' in w for w in warnings))
+
+
+class DrawerZoneTests(SimpleTestCase):
+    def zones(self, count, heights, kind='drawer'):
+        preset = drawer_zone_preset({'H': 740, 'drawerCount': count, 'frontSizes': [{'H': h, 'kind': kind} for h in heights]})
+        return preset and [z['h'] for z in preset['zones']]
+
+    def test_merged_boxes_become_two_small_and_one_deep(self):
+        self.assertEqual(self.zones(3, [360, 170, 180], 'door'), [185, 185, 370])
+
+    def test_two_deep_drawers(self):
+        self.assertEqual(self.zones(2, [358, 370]), [370, 370])
+
+    def test_unknown_stack_is_left_to_the_planner(self):
+        self.assertIsNone(self.zones(3, [240, 240, 240]))
+        self.assertIsNone(self.zones(5, [140] * 5))

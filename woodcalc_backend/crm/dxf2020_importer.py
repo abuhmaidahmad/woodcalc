@@ -256,6 +256,91 @@ def build_planner_walls(walls_in, ox, oy, max_y_dxf):
     return planner_walls, wall_meta
 
 
+def wall_segments(payload):
+    """
+    Room-face wall runs {from, to, thickness, out} in DXF mm. `out` is the unit
+    vector from the room face into the wall body. Falls back to the labelled
+    centre-line walls, taking the side away from the cabinets as the body.
+    """
+    segments = payload.get('wallSegments')
+    if segments:
+        return segments
+    walls = payload.get('walls') or []
+    items = payload.get('cabinets') or [{'cx': p[0], 'cy': p[1]} for w in walls for p in (w['from'], w['to'])]
+    if not walls or not items:
+        return []
+    mx = sum(float(c.get('cx', 0)) for c in items) / len(items)
+    my = sum(float(c.get('cy', 0)) for c in items) / len(items)
+    result = []
+    for w in walls:
+        (fx, fy), (tx, ty) = w['from'], w['to']
+        length = math.hypot(tx - fx, ty - fy)
+        if not length:
+            continue
+        thickness = float(w.get('thickness') or WALL_THICKNESS)
+        nx, ny = -(ty - fy) / length, (tx - fx) / length
+        if (mx - fx) * nx + (my - fy) * ny > 0:
+            nx, ny = -nx, -ny
+        half = thickness / 2
+        result.append({'from': [fx - nx * half, fy - ny * half], 'to': [tx - nx * half, ty - ny * half],
+                       'thickness': thickness, 'out': [nx, ny]})
+    return result
+
+
+def build_face_walls(segments, ox, oy, max_y_dxf):
+    """
+    Planner walls in its current model (wallGeometry.js): x1..y2 = the room face
+    in canvas px, `thickness` in mm and `thicknessSide` = the side of the body
+    seen along x1 -> x2. No lengthMode, or the planner would take them for old
+    centre-line walls and move them.
+    """
+    result = []
+    for i, seg in enumerate(segments):
+        x1, y1 = ((seg['from'][0] + ox) * SCALE, (max_y_dxf - seg['from'][1] + oy) * SCALE)
+        x2, y2 = ((seg['to'][0] + ox) * SCALE, (max_y_dxf - seg['to'][1] + oy) * SCALE)
+        out_x, out_y = seg['out'][0], -seg['out'][1]
+        right = out_x * (y2 - y1) - out_y * (x2 - x1) >= 0
+        result.append({
+            'id': f'w-2020-{i + 1}',
+            'x1': round(x1, 4), 'y1': round(y1, 4), 'x2': round(x2, 4), 'y2': round(y2, 4),
+            'thickness': _r(float(seg['thickness'])),
+            'thicknessSide': 'right' if right else 'left',
+        })
+    return result
+
+
+# ── Drawer layout ─────────────────────────────────────────────────────────
+
+def drawer_zone_preset(c):
+    """
+    The planner's interior layout (formulaEngine buildZonePresets) for an
+    imported drawer unit, from its 2020 fronts, sized to its own height: a small
+    drawer is a quarter of the carcass and a big one half. None when the fronts
+    don't match a drawer stack; the planner then uses its default.
+    """
+    height = float(c.get('H') or 0)
+    fronts = [f for f in c.get('frontSizes') or [] if f.get('kind') != 'fixed']
+    count = int(c.get('drawerCount') or 0)
+    if height <= 0 or count != len(fronts):
+        return None
+    small, big = _r(height / 4), _r(height / 2)
+    if count == 3:
+        heights = sorted(float(f.get('H') or 0) for f in fronts)
+        if heights[2] < 1.5 * heights[1]:
+            return None
+    presets = {
+        1: ('1_big_drawer', 'preset1BigDrawer', [height]),
+        2: ('2_drawers', 'preset2Drawers', [big, big]),
+        3: ('2_small_1_big_drawer', 'preset2Small1BigDrawer', [small, small, big]),
+        4: ('4_drawers', 'preset4Drawers', [small] * 4),
+    }
+    if count not in presets:
+        return None
+    preset_id, label, zones = presets[count]
+    return {'id': preset_id, 'labelKey': f'zonePresetPicker.{label}',
+            'zones': [{'type': 'drawer', 'h': h} for h in zones]}
+
+
 # ── Cabinet conversion ────────────────────────────────────────────────────
 
 ICON_MAP = {
@@ -399,6 +484,9 @@ def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id, skirting_h
         cab['doorCount'] = int(c['doorCount'])
     if c.get('drawerCount'):
         cab['drawerCount'] = int(c['drawerCount'])
+    if subtype == 'Drawers':
+        cab['zonePreset'] = drawer_zone_preset(c)
+        cab['drawerSmall'], cab['drawerBig'] = _r(H / 4), _r(H / 2)
 
     if c.get('corner'):
         if c.get('legDepth'):
@@ -419,41 +507,37 @@ ROOM_ELEMENT_DEFAULTS = {
 }
 
 
-def build_element(op, wall_meta, ox, oy, max_y_dxf, next_id):
+def build_element(op, planner_walls, ox, oy, max_y_dxf, next_id):
     """
     op: opening dict from dxf2020Analyze output.
-    Places the opening ON its wall by projecting the DXF centre onto the wall
-    line in canvas-pixel space (after Y-flip).
-    Returns a planner element dict, or None if the wall is unknown.
+    Places the opening on the nearest planner wall, centred across its thickness
+    like a hand-placed one (wallGeometry.js getWallMidlinePoint). x/y are in
+    planner mm-with-offset.
     """
     etype = op.get('openingType', 'window')
     defaults = ROOM_ELEMENT_DEFAULTS.get(etype, ROOM_ELEMENT_DEFAULTS['window'])
 
-    cx_mm = float(op.get('cx', 0))
-    cy_mm = float(op.get('cy', 0))
-
-    wall_id = op.get('wall')
-    wm = wall_meta.get(wall_id) if wall_id else None
-
-    if wm:
-        # Project opening centre onto the wall line in canvas pixels,
-        # then divide by SCALE to get planner mm-with-offset.
-        cx_px, cy_px = world_to_canvas_px(cx_mm, cy_mm, ox, oy, max_y_dxf)
-        wx1, wy1 = wm['x1_px'], wm['y1_px']
-        wx2, wy2 = wm['x2_px'], wm['y2_px']
-        wdx, wdy = wx2 - wx1, wy2 - wy1
-        wlen2 = wdx * wdx + wdy * wdy
-        if wlen2 > 0:
-            t = ((cx_px - wx1) * wdx + (cy_px - wy1) * wdy) / wlen2
-            t = max(0.0, min(1.0, t))
-            ex_px = _r(wx1 + t * wdx)
-            ey_px = _r(wy1 + t * wdy)
-        else:
-            ex_px, ey_px = wx1, wy1
-        ex_mm = _r(ex_px / SCALE)
-        ey_mm = _r(ey_px / SCALE)
+    ex_mm, ey_mm = world_to_planner_mm(float(op.get('cx', 0)), float(op.get('cy', 0)), ox, oy, max_y_dxf)
+    best = None
+    for index, w in enumerate(planner_walls):
+        x1, y1, x2, y2 = (w[k] / SCALE for k in ('x1', 'y1', 'x2', 'y2'))
+        length = math.hypot(x2 - x1, y2 - y1)
+        if not length:
+            continue
+        ux, uy = (x2 - x1) / length, (y2 - y1) / length
+        side = 1 if w['thicknessSide'] == 'right' else -1
+        half = w['thickness'] / 2
+        mx, my = x1 + uy * side * half, y1 - ux * side * half
+        t = max(0.0, min(length, (ex_mm - mx) * ux + (ey_mm - my) * uy))
+        px, py = mx + ux * t, my + uy * t
+        dist = math.hypot(ex_mm - px, ey_mm - py)
+        if best is None or dist < best[0]:
+            best = (dist, index, px, py, round(math.degrees(math.atan2(uy, ux)), 2), w['thickness'])
+    if best:
+        _, wall_index, px, py, angle, thickness = best
+        ex_mm, ey_mm = _r(px), _r(py)
     else:
-        ex_mm, ey_mm = world_to_planner_mm(cx_mm, cy_mm, ox, oy, max_y_dxf)
+        wall_index, angle, thickness = 0, 0, WALL_THICKNESS
 
     return {
         'id': 100000 + next_id,
@@ -466,10 +550,10 @@ def build_element(op, wall_meta, ox, oy, max_y_dxf, next_id):
         'x': ex_mm,
         'y': ey_mm,
         'elevation': int(op.get('sill', 0)),
-        'wallAngle':     wm['angle']   if wm else 0,
-        'wallThickness': WALL_THICKNESS,
+        'wallAngle':     angle,
+        'wallThickness': thickness,
         'embeddedInWall': True,
-        'wallIndex':     wm['index']   if wm else 0,
+        'wallIndex':     wall_index,
     }
 
 
@@ -570,6 +654,9 @@ def dxf_summary_to_planner_data(payload, standard=None):
     for w in payload.get('walls') or []:
         all_xs += [w['from'][0], w['to'][0]]
         all_ys += [w['from'][1], w['to'][1]]
+    for w in payload.get('wallSegments') or []:
+        all_xs += [w['from'][0], w['to'][0]]
+        all_ys += [w['from'][1], w['to'][1]]
     for op in payload.get('openings') or []:
         all_xs.append(float(op.get('cx', 0)))
         all_ys.append(float(op.get('cy', 0)))
@@ -584,6 +671,7 @@ def dxf_summary_to_planner_data(payload, standard=None):
     oy = MARGIN   # fixed top margin after Y-flip
 
     # ── Walls ──
+    synth = []
     planner_walls, wall_meta = build_planner_walls(payload.get('walls') or [], ox, oy, max_y_dxf)
 
     if not planner_walls:
@@ -603,6 +691,9 @@ def dxf_summary_to_planner_data(payload, standard=None):
     skirting_h = plinth.get('height') or standard.get('skirting_height_mm', 150)
     base_height = standard.get('base_height_mm', 720)
 
+    planner_walls = build_face_walls(
+        wall_segments({**payload, 'walls': payload.get('walls') or synth}), ox, oy, max_y_dxf)
+
     # ── Cabinets (two passes: non-panels first, then panels for snapping) ──
     planner_cabinets = []
     next_cab_id = 1
@@ -618,7 +709,7 @@ def dxf_summary_to_planner_data(payload, standard=None):
 
         if c.get('panel'):
             pk = c.get('panelKind', '')
-            if pk in ('bulkhead', 'shelf'):
+            if pk in ('bulkhead', 'shelf', 'cladding'):
                 not_imported.append(
                     f'{c.get("code","?")} ({pk} {c.get("W","?")}×{c.get("H","?")}×{c.get("D","?")}mm '
                     f'z={c.get("z0","?")} wall {c.get("wall","?")})'
@@ -696,7 +787,7 @@ def dxf_summary_to_planner_data(payload, standard=None):
     next_el_id = 1
     for op in payload.get('openings') or []:
         try:
-            el = build_element(op, wall_meta, ox, oy, max_y_dxf, next_el_id)
+            el = build_element(op, planner_walls, ox, oy, max_y_dxf, next_el_id)
             if el:
                 planner_elements.append(el)
                 next_el_id += 1
@@ -716,9 +807,9 @@ def dxf_summary_to_planner_data(payload, standard=None):
         room_w, room_d = 4000, 3000
 
     planner_data = {
-        'room': {'width': room_w, 'depth': room_d, 'ceilingHeight': 2800},
+        'room': {'width': room_w, 'depth': room_d, 'ceilingHeight': int(payload.get('ceilingHeight') or 0) or 2800},
         'walls': planner_walls,
-        'wallThickness': WALL_THICKNESS,
+        'wallThickness': planner_walls[0]['thickness'] if planner_walls else WALL_THICKNESS,
         'elements': planner_elements,
         'cabinets': planner_cabinets,
         'baseHeight': base_height,
