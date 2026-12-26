@@ -203,7 +203,18 @@ export function nicheShelfSplit(c) {
 // Shelves a cabinet gets: its own count, else the standard (4 in a tall cabinet,
 // otherwise as many as the 300mm gap allows), never more than fit at 250mm.
 export const OVEN_TOWER_SHELVES = { 'Oven Tower': { lower: 1, upper: 2 }, 'Double Oven': { lower: 0, upper: 1 } };
-export const ovenTowerShelves = (c) => OVEN_TOWER_SHELVES[c?.subtype] || { lower: 0, upper: 0 };
+const OVEN_HEIGHT = 595;
+const OVEN_TOWER_MIN_SHELF_GAP = 200;
+// The standard count, less any shelf a short section has no room for.
+export function ovenTowerShelves(c) {
+  const std = OVEN_TOWER_SHELVES[c?.subtype];
+  if (!std) return { lower: 0, upper: 0 };
+  const isDouble = c.subtype === 'Double Oven';
+  const bottom = isDouble ? DOUBLE_OVEN_BOTTOM : (Number(c.baseHeight) || 800);
+  const fits = (sectionH) => Math.max(0, Math.floor((sectionH - 2 * T + T) / (OVEN_TOWER_MIN_SHELF_GAP + T)) - 1);
+  const upperH = Number(c.height) > 0 ? Number(c.height) - bottom - OVEN_HEIGHT * (isDouble ? 2 : 1) : Infinity;
+  return { lower: Math.min(std.lower, fits(bottom)), upper: Math.min(std.upper, fits(upperH)) };
+}
 const ovenTowerShelfTotal = (c) => { const s = ovenTowerShelves(c); return s.lower + s.upper; };
 
 export function shelfCountFor(c) {

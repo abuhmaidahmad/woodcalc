@@ -65,6 +65,7 @@ const QUALITY_SETTINGS = {
   standard:  { ao: true,  msaa: LOW_POWER ? 0 : 4, dpr: LOW_POWER ? [1, 1.25] : [1, 1.5], shadows: true, halfRes: true, aoSamples: 16, denoiseSamples: 4, texturePx: LOW_POWER ? 1024 : 2048 },
   realistic: { ao: true,  msaa: 4, dpr: [1, 2],    shadows: true,  halfRes: false, aoSamples: 32, denoiseSamples: 8, texturePx: LOW_POWER ? 1024 : 3072 },
 }
+import { chooseViewDirection } from './viewDirection'
 import { computeWallBodies } from './wallGeometry'
 import { computeStairSteps } from './stairGeometry'
 import { liftEntry, liftSubtype, liftIsBiFold, liftSplit, STAY_LIFT_OPEN_DEG, BI_FOLD_OPEN_DEG, BI_FOLD_LOWER_BACK_DEG, cornerFittingEntry, cornerFittingKind, accessoryHand, pullOutEntry, pullOutTiers, pullOutMount, isBottlePullOut, wasteBinEntry, sinkMatEntry, cutleryTrayEntry } from './accessories'
@@ -3839,19 +3840,22 @@ function PerfProbe({ active }) {
 
 const VIEW_FOV = 35
 
-function initialView(cx, cz, width, depth) {
+function initialView(cx, cz, roomW, roomD, viewDir) {
+  // Seen from a side wall, the room's depth is what fills the picture.
+  const sideways = Math.abs(viewDir[0]) > Math.abs(viewDir[1])
+  const width = sideways ? roomD : roomW, depth = sideways ? roomW : roomD
   const aspect = typeof window !== 'undefined' ? Math.max(1, Math.min(2.2, window.innerWidth / Math.max(1, window.innerHeight - 180))) : 1.6
   const halfV = THREE.MathUtils.degToRad(VIEW_FOV / 2)
   const halfH = Math.atan(Math.tan(halfV) * aspect)
   const fitW = (width / 2) / Math.tan(halfH)
   const fitH = 1.4 / Math.tan(halfV)
   const dist = Math.max(3, Math.max(fitW, fitH) + depth * 0.3)
-  const dir = new THREE.Vector3(0.38, 0.32, 1).normalize()
+  const dir = new THREE.Vector3(viewDir[0], 0.32, viewDir[1]).normalize()
   const target = new THREE.Vector3(cx, 0.9, cz)
   return { position: target.clone().addScaledVector(dir, dist), target }
 }
 
-function InitialView({ active, cx, cz, width, depth }) {
+function InitialView({ active, cx, cz, width, depth, walls, cabinets }) {
   const camera = useThree(state => state.camera)
   const controls = useThree(state => state.controls)
   const invalidate = useThree(state => state.invalidate)
@@ -3859,14 +3863,16 @@ function InitialView({ active, cx, cz, width, depth }) {
   useEffect(() => {
     if (!active || done.current || !controls) return
     done.current = true
-    const { position, target } = initialView(cx, cz, width, depth)
+    const segments = walls.map(w => [[w.x1 / SCALE, w.y1 / SCALE], [w.x2 / SCALE, w.y2 / SCALE]])
+    const viewDir = chooseViewDirection(segments, cabinets, [cx * 1000, cz * 1000], (width + depth) * 1000)
+    const { position, target } = initialView(cx, cz, width, depth, viewDir)
     camera.fov = VIEW_FOV
     camera.position.copy(position)
     camera.updateProjectionMatrix()
     controls.target.copy(target)
     controls.update()
     invalidate()
-  }, [active, controls, camera, cx, cz, width, depth, invalidate])
+  }, [active, controls, camera, cx, cz, width, depth, walls, cabinets, invalidate])
   return null
 }
 
@@ -4105,7 +4111,7 @@ function KitchenPlanner3D({ cabinets, room, walls = NO_ITEMS, stairs = NO_ITEMS,
         // one-off hack.
         performance={{ min: 0.5, debounce: 250 }}>
         <RedrawOnActivate active={active} />
-        <InitialView active={active} cx={cx} cz={cz} width={maxX - minX} depth={maxZ - minZ} />
+        <InitialView active={active} cx={cx} cz={cz} width={maxX - minX} depth={maxZ - minZ} walls={walls} cabinets={cabinets} />
         {PERF_PROBE && <PerfProbe active={active} />}
         <PrecompileWhileHidden active={active} cabinets={cabinets} />
         <ShadowMapOnDemand cabinets={cabinets} walls={walls} stairs={stairs} room={room} quality={quality} />

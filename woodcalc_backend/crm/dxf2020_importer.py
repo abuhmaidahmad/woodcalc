@@ -348,6 +348,10 @@ ICON_MAP = {
     ('base', 'Sink'):        'base_sink',
     ('base', 'Hob + Oven'):  'base_hob_oven',
     ('base', 'Drawers'):     'base_drawers',
+    ('base', 'Glass Door'):  'wall_glass',
+    ('wall', 'Glass Door'):  'wall_glass',
+    ('tall', 'Glass Door'):  'wall_glass',
+    ('tall', 'Oven Tower'):  'tall_oven',
     ('corner', 'L-Shape'):   'corner_l',
     ('corner', 'Blind'):     'corner_blind',
     ('wall', 'Standard'):    'wall_standard',
@@ -484,6 +488,16 @@ def build_cabinet(c, ox, oy, max_y_dxf, materials, standard, next_id, skirting_h
         cab['doorCount'] = int(c['doorCount'])
     if c.get('drawerCount'):
         cab['drawerCount'] = int(c['drawerCount'])
+    if c.get('shelfCount') is not None and subtype in ('Standard', 'Glass Door', 'L-Shape'):
+        cab['shelfCount'] = int(c['shelfCount'])
+    if subtype == 'Sink':
+        cab['sinkKind'] = 'double' if c.get('sinkKind') == 'double' else 'single'
+    if subtype == 'Oven Tower':
+        # The planner puts the oven at baseHeight: keep the oven where 2020 has
+        # it, right above the door under it.
+        lower = next((float(f.get('H') or 0) for f in c.get('frontSizes') or [] if f.get('kind') == 'door'), 0)
+        if lower >= 300 and lower + 3 + 595 <= H:
+            cab['baseHeight'] = _r(lower + 3)
     if subtype == 'Drawers':
         cab['zonePreset'] = drawer_zone_preset(c)
         cab['drawerSmall'], cab['drawerBig'] = _r(H / 4), _r(H / 2)

@@ -405,6 +405,12 @@ if (!wC) {
   if (win?.sill === 910 && win?.H === 1500) orientPass('Window sill 910, height 1500')
   else orientFail(`Window sill ${win?.sill}, height ${win?.H} (expected 910, 1500)`)
   const clad = items.filter(c => c.panelKind === 'cladding').map(c => c.blockName).join()
+  const special = items.filter(c => ['Glass Door', 'Oven Tower', 'Sink'].includes(c.mappedSubtype))
+    .map(c => `${c.blockName}:${c.mappedSubtype}`).sort().join()
+  const expected = ['BF90-8:Sink', 'TAS60-OV-80:Oven Tower', 'WE60-140:Glass Door', 'WE60-142:Glass Door',
+    'WE60-145:Glass Door', 'WE60-146:Glass Door', 'WE60-147:Glass Door'].sort().join()
+  if (special === expected) orientPass('Sink, oven tower and 5 glass-door units recognised')
+  else orientFail(`Special units: ${special}`)
   if (clad === 'WTESP-29') orientPass('WTESP-29 is wall cladding')
   else orientFail(`Cladding: "${clad}", expected WTESP-29`)
 }

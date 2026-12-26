@@ -924,6 +924,22 @@ export function analyze(blocks, inserts, companyMaps) {
     }
   }
 
+  // ── Glass doors, oven towers and sink units → WoodCalc's own cabinet types ──
+  // Only where the code maps to a plain cabinet, so a company mapping still wins.
+  const sinks = appliances.filter(a => a.appType === 'sink')
+  for (const cab of cabinets) {
+    if (cab.panel || cab.mappedSubtype !== 'Standard') continue
+    const bb = cab.bbox
+    const sink = cab.mappedCategory === 'base' && bb && sinks.find(s =>
+      s.cx > bb.minX && s.cx < bb.maxX && s.cy > bb.minY && s.cy < bb.maxY)
+    if (cab.glassDoorCount > 0 && cab.glassDoorCount === cab.doorCount) cab.mappedSubtype = 'Glass Door'
+    else if (cab.mappedCategory === 'tall' && /^TAS.*-OV/.test(cab.code)) cab.mappedSubtype = 'Oven Tower'
+    else if (sink) {
+      cab.mappedSubtype = 'Sink'
+      cab.sinkKind = /2TUB/.test(sink.code) ? 'double' : 'single'
+    }
+  }
+
   // ── Stats ──
   const stats = {
     cabinetCount: cabinets.filter(c => !c.panel).length,
