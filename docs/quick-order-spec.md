@@ -161,6 +161,8 @@ Usable on tablet and phone (rows as cards on narrow screens). Show the front mat
 - On send: set `price_locked` = current price, `original_cost` = `current_cost` = current cost, status `sent_to_factory`, create a `WorkOrder` (tenant-scoped) with `source = "quick_order"` and the BOM rows saved to the backend (frozen copy — later changes to catalog prices or the formula engine must not change a sent order).
 - After send, sales can no longer edit lines (read-only); changes go through the factory BOM edit or a cancel/re-issue.
 
+**Changed Dec 26 2026:** an order follows the kitchen planner's sequence: order → proposal → contract → confirm → factory. Confirming (contract signed) locks the price; only a confirmed order can be sent; an owner or admin can reopen it before it is sent.
+
 ## 9. Factory BOM edit (cost only)
 
 On the work order detail for `source = "quick_order"` orders:

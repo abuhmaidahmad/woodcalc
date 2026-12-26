@@ -17,8 +17,8 @@ class SendToFactoryTests(TestCase):
         self.totals, self.result = self.w.browser_totals(self.order['id'])
 
     def send(self, user=None, totals=None, order_id=None):
-        return self.w.api(user or self.w.owner).post(f"{URL}{order_id or self.order['id']}/send/",
-                                                     totals if totals is not None else self.totals, format='json')
+        return self.w.confirm_and_send(user or self.w.owner, order_id or self.order['id'],
+                                       totals if totals is not None else self.totals)
 
     def test_send_locks_price_and_creates_frozen_work_order(self):
         res = self.send()
@@ -112,7 +112,7 @@ class SendValidationTests(TestCase):
     def issues_for(self, **extra):
         order = self.w.create_order(**extra)
         totals, result = self.w.browser_totals(order['id'])
-        res = self.w.api(self.w.owner).post(f"{URL}{order['id']}/send/", totals, format='json')
+        res = self.w.confirm_and_send(self.w.owner, order['id'], totals)
         self.assertEqual(res.status_code, 400, res.content)
         self.assertEqual(QuickOrder.objects.get(pk=order['id']).status, 'draft')
         self.assertFalse(WorkOrder.objects.exists())
@@ -197,7 +197,7 @@ class EngineVersionTests(TestCase):
 
     def send(self, **changes):
         body = {k: v for k, v in {**self.totals, **changes}.items() if v is not None}
-        return self.w.api(self.w.owner).post(f"{URL}{self.order['id']}/send/", body, format='json')
+        return self.w.confirm_and_send(self.w.owner, self.order['id'], body)
 
     def test_old_or_missing_engine_version_asks_for_a_refresh(self):
         from crm.quick_order_engine import engine_version
@@ -240,7 +240,7 @@ class UnpricedMaterialTests(TestCase):
         self.totals, self.result = self.w.browser_totals(self.order['id'])
 
     def send(self, user, **extra):
-        return self.w.api(user).post(f"{URL}{self.order['id']}/send/", {**self.totals, **extra}, format='json')
+        return self.w.confirm_and_send(user, self.order['id'], {**self.totals, **extra})
 
     def test_the_quote_lists_them(self):
         self.assertEqual(self.result['unpriced'], [{'id': self.w.grey.id, 'sku': 'GRY', 'name': 'Grey'}])
@@ -301,3 +301,69 @@ class EngineCheckCommandTests(TestCase):
         with mock.patch('crm.management.commands.check_quick_order_engine.node_binary', return_value=None):
             with self.assertRaisesRegex(CommandError, 'Node.js not found'):
                 call_command('check_quick_order_engine')
+
+
+class ConfirmTests(TestCase):
+    """Order, proposal, contract, then the factory: nothing is sent before the
+    customer confirms, and the confirmed price is the one that stays."""
+
+    def setUp(self):
+        self.w = QuickOrderWorld()
+        self.order = self.w.create_order()
+        self.totals, _ = self.w.browser_totals(self.order['id'])
+
+    def post(self, action, user=None, body=None):
+        return self.w.api(user or self.w.owner).post(f"{URL}{self.order['id']}/{action}/", self.totals if body is None else body, format='json')
+
+    def saved(self):
+        return QuickOrder.objects.get(pk=self.order['id'])
+
+    def test_a_draft_cannot_go_to_the_factory(self):
+        res = self.post('send')
+        self.assertEqual((res.status_code, res.json()['code']), (409, 'not_confirmed'))
+        self.assertFalse(WorkOrder.objects.exists())
+
+    def test_confirm_locks_the_price_without_a_work_order(self):
+        res = self.post('confirm', self.w.sales)
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()['status'], 'confirmed')
+        self.assertNotIn('cost_total', res.json())
+        order = self.saved()
+        self.assertEqual(order.price_locked, Decimal(str(self.totals['price_total'])))
+        self.assertEqual(order.confirmed_by, self.w.sales)
+        self.assertIsNotNone(order.confirmed_at)
+        self.assertIsNone(order.original_cost)
+        self.assertFalse(WorkOrder.objects.exists())
+        self.assertEqual(self.post('confirm').json()['code'], 'already_confirmed')
+        api = self.w.api(self.w.owner)
+        self.assertEqual(api.patch(f"{URL}{self.order['id']}/", {'notes': 'x'}, format='json').status_code, 403)
+        self.assertEqual(api.delete(f"{URL}{self.order['id']}/").status_code, 403)
+
+    def test_a_price_change_after_confirming_moves_the_cost_only(self):
+        self.post('confirm')
+        confirmed = self.saved()
+        self.w.front.price_per_board = 200
+        self.w.front.save()
+        res = self.post('send')
+        self.assertEqual(res.status_code, 200, res.content)
+        order = self.saved()
+        self.assertEqual((order.price_locked, order.price_total), (confirmed.price_locked, confirmed.price_total))
+        self.assertGreater(order.original_cost, confirmed.cost_total)
+        self.assertEqual(self.post('send').json()['code'], 'already_sent')
+
+    def test_reopen_is_for_owners_and_only_before_the_factory(self):
+        self.assertEqual(self.post('reopen').status_code, 409)
+        self.post('confirm')
+        self.assertEqual(self.post('reopen', self.w.sales).status_code, 403)
+        res = self.post('reopen')
+        self.assertEqual((res.status_code, res.json()['status']), (200, 'draft'))
+        order = self.saved()
+        self.assertEqual((order.price_locked, order.confirmed_by, order.confirmed_at), (None, None, None))
+        self.assertEqual(self.post('confirm').status_code, 200)
+        self.assertEqual(self.post('send').status_code, 200)
+        self.assertEqual(self.post('reopen').status_code, 409)
+
+    def test_other_company_cannot_touch_it(self):
+        other = QuickOrderWorld('other')
+        for action in ('confirm', 'reopen', 'send'):
+            self.assertEqual(self.post(action, other.owner).status_code, 404, action)

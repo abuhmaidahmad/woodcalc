@@ -324,6 +324,8 @@ class ImportJob(models.Model):
 class QuickOrder(models.Model):
     class Status(models.TextChoices):
         DRAFT = 'draft', 'Draft'
+        # Contract signed: the price is locked and the order can go to the factory.
+        CONFIRMED = 'confirmed', 'Confirmed'
         SENT_TO_FACTORY = 'sent_to_factory', 'Sent to factory'
         IN_PRODUCTION = 'in_production', 'In production'
         COMPLETED = 'completed', 'Completed'
@@ -369,8 +371,9 @@ class QuickOrder(models.Model):
     cost_total = models.DecimalField(max_digits=12, decimal_places=2, default=0)
     vat_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
 
-    # Set on send to factory: the price never changes after this; factory BOM
-    # edits only move current_cost.
+    # Set when the customer confirms (contract signed): the price never changes
+    # after this. The costs are set on send to factory; factory BOM edits only
+    # move current_cost.
     price_locked = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     original_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
     current_cost = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
@@ -378,6 +381,8 @@ class QuickOrder(models.Model):
 
     notes = models.TextField(blank=True)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    confirmed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    confirmed_at = models.DateTimeField(null=True, blank=True)
     sent_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     sent_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
