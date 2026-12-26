@@ -8,6 +8,7 @@ const PART_NAMES_AR = {
   'Bottom panel': 'قاعدة',
   'Fixed panel': 'لوح ثابت',
   'Partition': 'قاطع',
+  'Front panel (under oven)': 'واجهة تحت الفرن',
   'Front panel (microwave filler)': 'سدة جانب المايكرويف',
   'Front rail': 'عارضة أمامية',
   'Back rail': 'عارضة خلفية',

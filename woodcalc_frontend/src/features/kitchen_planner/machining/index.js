@@ -9,7 +9,7 @@
 // (a confirmed room's frozen Room.construction_settings) when it has them.
 // Each rule adds schema.js ops to the parts' machining_ops; errors lists any op
 // that fails validation (empty when everything fits its board).
-import { calculateCabinet, withRoomBackPanel, isHoodCabinet, hoodCabinetSpec, isOvenMicroTower, ovenMicroTowerSpec } from '../formulaEngine';
+import { calculateCabinet, withRoomBackPanel, isHoodCabinet, hoodCabinetSpec, isOvenMicroTower, ovenMicroTowerSpec, ovenTowerFixedPanelZs } from '../formulaEngine';
 import { MACHINING_CONFIG, mergeConfig } from './config';
 import { buildParts } from './parts';
 import { validatePart } from './schema';
@@ -33,7 +33,8 @@ export function carcassLayout(result, config) {
   const bottomD = bottom ? bottom.depth : Number(config.depth);
   const fixedPanelZ = hoodCab ? hoodCabinetSpec(config).shelfZ : (Number(config.baseHeight) || 800) - 18;
   const omt = isOvenMicroTower(config) ? ovenMicroTowerSpec(config) : null;
-  const fixedPanelZs = omt ? omt.fixedPanelTops.map(t => t - 18) : null;
+  const fixedPanelZs = omt ? omt.fixedPanelTops.map(t => t - 18)
+    : ['Oven Tower', 'Double Oven'].includes(config.subtype) ? ovenTowerFixedPanelZs(config) : null;
   const g = result.backGroove;
   if (g) {
     // Grooved: the back's rear face sits on the groove's rear wall, its lower
