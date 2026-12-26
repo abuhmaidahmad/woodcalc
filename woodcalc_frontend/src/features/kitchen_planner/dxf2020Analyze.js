@@ -594,7 +594,11 @@ function analyzeItem(blockData, ins, blockName, walls = [], companyMaps) {
 
   // ── Opening (window / door) ──
   if (category === 'opening') {
-    const { dx, dy, dz } = bboxDims(blockBbox)
+    const { dx, dy } = bboxDims(blockBbox)
+    // The block also holds flat plan symbols at z = 0: only solid meshes give the height.
+    const solid = validWorld.filter(m => m.wbbox.maxZ - m.wbbox.minZ > 1)
+    const minZ = solid.length ? Math.min(...solid.map(m => m.wbbox.minZ)) : blockBbox.minZ
+    const maxZ = solid.length ? Math.max(...solid.map(m => m.wbbox.maxZ)) : blockBbox.maxZ
     const isWindow = code.startsWith('WIN')
     return {
       kind: 'opening',
@@ -602,8 +606,8 @@ function analyzeItem(blockData, ins, blockName, walls = [], companyMaps) {
       code,
       blockName,
       W: Math.round(Math.max(dx, dy)),
-      H: Math.round(dz),
-      sill: Math.round(blockBbox.minZ),
+      H: Math.round(maxZ - minZ),
+      sill: Math.round(minZ),
       cx: (blockBbox.minX + blockBbox.maxX) / 2,
       cy: (blockBbox.minY + blockBbox.maxY) / 2,
     }
@@ -790,6 +794,52 @@ function buildWalls(wallLines) {
   return labelWalls([...hW, ...vW])
 }
 
+// The walls as drawn, for the planner: one segment per straight room-face run,
+// so a stepped wall keeps its step (`walls` above merges it for the labels).
+// 2020 outlines a wall piece as a 4-point polygon whose first edge is the room
+// face; the body lies on the other side. `from`/`to` = room face.
+function buildWallSegments(wallLines, minThick = 50) {
+  const segs = []
+  for (const wl of wallLines) {
+    const { x = 0, y = 0, rot = 0, sx = 1, sy = 1 } = wl.ins || {}
+    const c = Math.cos((rot || 0) * Math.PI / 180), s = Math.sin((rot || 0) * Math.PI / 180)
+    for (const outline of wl.outlines || []) {
+      if (!outline || outline.length < 4) continue
+      const pts = outline.map(([bx, by]) => [
+        bx * (sx || 1) * c - by * (sy || 1) * s + x,
+        bx * (sx || 1) * s + by * (sy || 1) * c + y,
+      ])
+      const [from, to] = pts
+      const len = Math.hypot(to[0] - from[0], to[1] - from[1])
+      if (len < 1) continue
+      const n = [-(to[1] - from[1]) / len, (to[0] - from[0]) / len]
+      const depth = pts.slice(2).map(p => (p[0] - from[0]) * n[0] + (p[1] - from[1]) * n[1])
+        .reduce((a, b) => (Math.abs(b) > Math.abs(a) ? b : a), 0)
+      if (Math.abs(depth) < minThick) continue
+      const sign = depth > 0 ? 1 : -1
+      segs.push({ from, to, thickness: Math.round(Math.abs(depth)), out: [n[0] * sign, n[1] * sign] })
+    }
+  }
+  const near = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 1
+  const out = []
+  for (const seg of segs) {
+    const join = out.find(o => o.thickness === seg.thickness &&
+      o.out[0] * seg.out[0] + o.out[1] * seg.out[1] > 0.999 && (near(o.to, seg.from) || near(o.from, seg.to)))
+    if (!join) out.push({ ...seg })
+    else if (near(join.to, seg.from)) join.to = seg.to
+    else join.from = seg.from
+  }
+  return out
+}
+
+// A vertical board lying flat on a wall face is wall cladding, not a cabinet
+// end panel (which stands perpendicular to its wall).
+const CLADDING_MAX_GAP = 30
+function isCladding(panel, walls) {
+  const sides = panel.rotation === 90 ? ['minX', 'maxX'] : ['minY', 'maxY']
+  return sides.some(side => wallBehind(panel.bbox, side, walls)?.dist <= CLADDING_MAX_GAP)
+}
+
 export function analyze(blocks, inserts, companyMaps) {
   const cabinets  = []
   const wallLines = []
@@ -819,6 +869,8 @@ export function analyze(blocks, inserts, companyMaps) {
   }
 
   const walls = buildWalls(wallLines)
+  const wallSegments = buildWallSegments(wallLines)
+  const ceilingHeight = walls.length ? Math.round(Math.max(0, ...wallLines.map(w => w.bbox?.maxZ || 0))) : 0
 
   // Pass 2: everything else.
   for (const { ins, blockData } of pending) {
@@ -846,6 +898,7 @@ export function analyze(blocks, inserts, companyMaps) {
     if (cab.corner && cab.wall) continue   // corner units pick their wall themselves
     const w = assignWall(cab, walls)
     cab.wall = w ? w.id : null
+    if (cab.panelKind === 'side_panel' && isCladding(cab, walls)) cab.panelKind = 'cladding'
   }
   for (const op of openings) {
     const nearest = walls.reduce((best, w) => {
@@ -884,5 +937,5 @@ export function analyze(blocks, inserts, companyMaps) {
     plinthHeight,
   }
 
-  return { cabinets, walls, openings, appliances, worktops, plinthHeight, stats, warnings }
+  return { cabinets, walls, wallSegments, ceilingHeight, openings, appliances, worktops, plinthHeight, stats, warnings }
 }

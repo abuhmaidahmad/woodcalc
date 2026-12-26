@@ -322,7 +322,7 @@ const { blocks, inserts } = await parseDxf(DXF_PATH)
 const elapsed = ((Date.now() - t0) / 1000).toFixed(1)
 console.log(`Parsed in ${elapsed}s — ${Object.keys(blocks).length} blocks, ${inserts.length} inserts\n`)
 
-const { cabinets: items, walls, openings, appliances } = analyze(blocks, inserts)
+const { cabinets: items, walls, wallSegments, ceilingHeight, openings, appliances } = analyze(blocks, inserts)
 computeOffsets(items, walls)
 const cabinets       = items.filter(c => !c.panel)
 const panels         = items.filter(c => c.panel)
@@ -390,6 +390,23 @@ if (!wC) {
     if (Math.abs(cX - aXMax) < 200) orientPass(`Wall C (X≈${Math.round(cX)}) meets the east end of wall A`)
     else orientFail(`Wall C (X≈${Math.round(cX)}) should be near the east end of wall A (X≈${Math.round(aXMax)})`)
   }
+}
+
+// Walls as drawn: 6 faces incl. the step by the fridge, all joined end to end;
+// window and door heights; the cladding board is not an end panel.
+{
+  const joined = wallSegments.every((s, i) => i === 0 ||
+    Math.hypot(s.from[0] - wallSegments[i - 1].to[0], s.from[1] - wallSegments[i - 1].to[1]) < 1)
+  if (wallSegments.length === 6 && joined) orientPass('6 joined wall faces (step on wall B kept)')
+  else orientFail(`Expected 6 joined wall faces, got ${wallSegments.length}${joined ? '' : ' (not joined)'}`)
+  if (ceilingHeight === 3270) orientPass('Ceiling height 3270')
+  else orientFail(`Ceiling height ${ceilingHeight}, expected 3270`)
+  const win = openings.find(o => o.openingType === 'window')
+  if (win?.sill === 910 && win?.H === 1500) orientPass('Window sill 910, height 1500')
+  else orientFail(`Window sill ${win?.sill}, height ${win?.H} (expected 910, 1500)`)
+  const clad = items.filter(c => c.panelKind === 'cladding').map(c => c.blockName).join()
+  if (clad === 'WTESP-29') orientPass('WTESP-29 is wall cladding')
+  else orientFail(`Cladding: "${clad}", expected WTESP-29`)
 }
 
 // BFC90 corner unit must be on wall A (or A|C) at the high-X end of wall A
