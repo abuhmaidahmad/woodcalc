@@ -439,6 +439,20 @@ function nicheSectionsClearH(c) {
 	const { lower, upper } = nicheDoorHeights(c);
 	return [Math.max(0, lower - T$2), Math.max(0, upper + 3 - T$2)];
 }
+function ovenTowerFixedPanelZs(c) {
+	const isDouble = c.subtype === "Double Oven";
+	const bottom = isDouble ? 450 : Number(c.baseHeight) || 800;
+	const top = bottom + OVEN_HEIGHT * (isDouble ? 2 : 1);
+	return [
+		round2$3(bottom - T$2),
+		...isDouble ? [round2$3(bottom + OVEN_HEIGHT - T$2)] : [],
+		...Number(c.height) - top >= 3 * T$2 ? [round2$3(top)] : []
+	];
+}
+function hobOvenFrontH(c) {
+	const h = round2$3(Number(c.height) - OVEN_HEIGHT - (c.doorStyle === "Gola" ? GOLA_FRONT_REDUCTION_MM : 3));
+	return h >= 40 ? h : 0;
+}
 var OVEN_TOWER_SHELVES = {
 	"Oven Tower": {
 		lower: 1,
@@ -1374,6 +1388,32 @@ function calculateCabinet(config) {
 			notes: `Fixed filler each side of the ${omt.microW}mm microwave`
 		});
 	}
+	if (isOvenTower) {
+		const zs = ovenTowerFixedPanelZs(config);
+		panels.push({
+			name: "Fixed panel",
+			qty: zs.length,
+			width: bottomW,
+			depth: grooved ? grooveFrontD : bottomD,
+			thickness: T$2,
+			notes: `(W - 2T) × ${grooved ? `(D - ${backGroove.setback} - ${backGroove.width})` : bottomFormula}, under and over the oven${zs.length > 2 ? "s" : ""}, undersides at ${zs.join(" / ")}mm`
+		});
+	}
+	if (config.subtype === "Hob + Oven" && hobOvenFrontH({
+		height: H,
+		doorStyle
+	}) > 0) panels.push({
+		name: "Front panel (under oven)",
+		qty: 1,
+		width: round2$3(W - 3),
+		depth: hobOvenFrontH({
+			height: H,
+			doorStyle
+		}),
+		thickness: T$2,
+		faceMaterial: "front",
+		notes: "Fixed front under the 595mm oven"
+	});
 	const shelfW = round2$3(bottomW - 1);
 	const shelfD = round2$3((grooved ? grooveFrontD - grooveCfg.shelfClearance : bottomD - 10) - (hasBlindPanel ? BLIND_STILE_DEPTH : 0));
 	if (shelves > 0 && woodShelfOpenBox) {
@@ -1669,6 +1709,7 @@ function calculateCabinet(config) {
 	hardware.confirmats = isSink && !boxBoardBack ? 12 : 10;
 	if (hasBlindPanel) hardware.confirmats += 16;
 	if (hasPantryFixedPanel) hardware.confirmats += 4;
+	if (isOvenTower) hardware.confirmats += ovenTowerFixedPanelZs(config).length * 2 * confirmatCount(grooved ? grooveFrontD : bottomD);
 	if (isOvenMicro) {
 		const fixedD = grooved ? grooveFrontD : bottomD;
 		hardware.confirmats += 6 * confirmatCount(fixedD) + (omt.hasSides && omt.sideMode === "doors" ? 4 * confirmatCount(round2$3(fixedD - 10)) : 0);
@@ -1919,6 +1960,7 @@ var PART_NAMES_AR = {
 	"Bottom panel": "قاعدة",
 	"Fixed panel": "لوح ثابت",
 	"Partition": "قاطع",
+	"Front panel (under oven)": "واجهة تحت الفرن",
 	"Front panel (microwave filler)": "سدة جانب المايكرويف",
 	"Front rail": "عارضة أمامية",
 	"Back rail": "عارضة خلفية",
@@ -2745,7 +2787,7 @@ function carcassLayout(result, config) {
 	const bottomD = bottom ? bottom.depth : Number(config.depth);
 	const fixedPanelZ = hoodCab ? hoodCabinetSpec(config).shelfZ : (Number(config.baseHeight) || 800) - 18;
 	const omt = isOvenMicroTower(config) ? ovenMicroTowerSpec(config) : null;
-	const fixedPanelZs = omt ? omt.fixedPanelTops.map((t) => t - 18) : null;
+	const fixedPanelZs = omt ? omt.fixedPanelTops.map((t) => t - 18) : ["Oven Tower", "Double Oven"].includes(config.subtype) ? ovenTowerFixedPanelZs(config) : null;
 	const g = result.backGroove;
 	if (g) {
 		const grooveRear = (side ? side.depth : Number(config.depth)) - g.setback;
@@ -6895,7 +6937,7 @@ function bomCost(pieces, inputs, rates) {
 }
 //#endregion
 //#region src/features/quick_order/server/engineCli.js
-var ENGINE_VERSION = "6b94f92e8a58";
+var ENGINE_VERSION = "9171d1228e00";
 function run(req) {
 	if (req.op === "quote") {
 		const { _totals, _cabinets, ...out } = quoteOrder(req.order, req.inputs, { woNumber: req.wo_number || null });

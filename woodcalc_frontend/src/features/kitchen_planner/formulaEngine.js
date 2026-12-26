@@ -200,6 +200,26 @@ export function nicheShelfSplit(c) {
   return { lower: counts[0], upper: counts[1], clearLower: clear[0], clearUpper: clear[1] };
 }
 
+// Where an oven tower's fixed boards start (from the carcass bottom): one under
+// each oven, its top level with the oven's lower edge, and one over the top oven.
+export function ovenTowerFixedPanelZs(c) {
+  const isDouble = c.subtype === 'Double Oven';
+  const bottom = isDouble ? DOUBLE_OVEN_BOTTOM : (Number(c.baseHeight) || 800);
+  const top = bottom + OVEN_HEIGHT * (isDouble ? 2 : 1);
+  return [
+    round2(bottom - T),
+    ...(isDouble ? [round2(bottom + OVEN_HEIGHT - T)] : []),
+    ...(Number(c.height) - top >= 3 * T ? [round2(top)] : []),
+  ];
+}
+
+// The front under the oven of a Hob + Oven unit: what the 595mm oven, right under
+// the worktop (or its Gola channel), leaves of the front. 0 = nothing to cut.
+export function hobOvenFrontH(c) {
+  const h = round2(Number(c.height) - OVEN_HEIGHT - (c.doorStyle === 'Gola' ? GOLA_FRONT_REDUCTION_MM : 3));
+  return h >= 40 ? h : 0;
+}
+
 // Shelves a cabinet gets: its own count, else the standard (4 in a tall cabinet,
 // otherwise as many as the 300mm gap allows), never more than fit at 250mm.
 export const OVEN_TOWER_SHELVES = { 'Oven Tower': { lower: 1, upper: 2 }, 'Double Oven': { lower: 0, upper: 1 } };
@@ -1163,6 +1183,30 @@ export function calculateCabinet(config) {
     }
   }
 
+  if (isOvenTower) {
+    const zs = ovenTowerFixedPanelZs(config);
+    panels.push({
+      name: 'Fixed panel',
+      qty: zs.length,
+      width: bottomW,
+      depth: grooved ? grooveFrontD : bottomD,
+      thickness: T,
+      notes: `(W - 2T) × ${grooved ? `(D - ${backGroove.setback} - ${backGroove.width})` : bottomFormula}, under and over the oven${zs.length > 2 ? 's' : ''}, undersides at ${zs.join(' / ')}mm`,
+    });
+  }
+
+  if (config.subtype === 'Hob + Oven' && hobOvenFrontH({ height: H, doorStyle }) > 0) {
+    panels.push({
+      name: 'Front panel (under oven)',
+      qty: 1,
+      width: round2(W - 3),
+      depth: hobOvenFrontH({ height: H, doorStyle }),
+      thickness: T,
+      faceMaterial: 'front',
+      notes: 'Fixed front under the 595mm oven',
+    });
+  }
+
   // 1mm narrower than the bottom panel so the shelf drops in between the sides.
   const shelfW = round2(bottomW - 1);
   // Shelves are 10mm shallower than the top/bottom panels; a blind corner's also
@@ -1470,6 +1514,9 @@ export function calculateCabinet(config) {
   if (hasBlindPanel) hardware.confirmats += 16;
   // A pantry's fixed panel takes two confirmats per side.
   if (hasPantryFixedPanel) hardware.confirmats += 4;
+  if (isOvenTower) {
+    hardware.confirmats += ovenTowerFixedPanelZs(config).length * 2 * confirmatCount(grooved ? grooveFrontD : bottomD);
+  }
   if (isOvenMicro) {
     const fixedD = grooved ? grooveFrontD : bottomD;
     hardware.confirmats += 3 * 2 * confirmatCount(fixedD)

@@ -1,5 +1,5 @@
 import { Canvas, useFrame, useLoader, useThree } from '@react-three/fiber'
-import { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH, detectCornerJoins, isShelfEligible, getDefaultDoorCount, resolveZonePreset, golaNeedsChannelAbove, golaFrontReductionMm, DOUBLE_OVEN_BOTTOM, shelfCountFor, shelfThicknessFor, OPEN_BOX_BACK_GAP, hasBoxBoardBack, hasGlassShelves, isGolaBaseFiller, APPLIANCE_NICHE, nicheDoorHeights, nicheShelfSplit, isHoodCabinet, hoodCabinetSpec, hasHob, isOvenMicroTower, ovenMicroTowerSpec, ovenTowerShelves } from './formulaEngine'
+import { BLIND_PANEL_WIDTH, BLIND_FILLER_WIDTH, detectCornerJoins, isShelfEligible, getDefaultDoorCount, resolveZonePreset, golaNeedsChannelAbove, golaFrontReductionMm, DOUBLE_OVEN_BOTTOM, shelfCountFor, shelfThicknessFor, OPEN_BOX_BACK_GAP, hasBoxBoardBack, hasGlassShelves, isGolaBaseFiller, APPLIANCE_NICHE, nicheDoorHeights, nicheShelfSplit, isHoodCabinet, hoodCabinetSpec, hasHob, isOvenMicroTower, ovenMicroTowerSpec, ovenTowerShelves, hobOvenFrontH } from './formulaEngine'
 import { OrbitControls, ContactShadows, Environment, RoundedBox, AdaptiveDpr, AdaptiveEvents } from '@react-three/drei'
 import { EffectComposer, N8AO, ToneMapping } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
@@ -2487,22 +2487,17 @@ function HobOvenAppliance({ W, H, D, frontColor, frontMaterial, frontMaterialCod
   const doorZ1 = D / 2 + stripT + 0.0335
   const doorZ2 = D / 2 + stripT + 0.037
 
-  // Plain control fascia band up top (the hob's own knobs sit on the hob itself,
-  // see HobPlate), then the oven cavity door below it, then whatever's left down
-  // to the toe kick as a plain filler. On Gola-style kitchens the fascia sits
-  // directly under the worktop just like a door front does, so it loses the same
-  // GOLA_CH sliver off its top to the milled L-channel (GolaProfile) -- otherwise
-  // the continuous handleless groove running along the rest of the run would
-  // visibly stop dead at this cabinet.
+  // The oven sits right under the worktop, or under the milled Gola channel so the
+  // handleless groove runs on past it; the front under it fills the rest, the same
+  // piece the cut list has (formulaEngine.js hobOvenFrontH).
   const isGola = doorStyle === 'Gola'
   const golaHex = GOLA_COLORS[golaColor] || GOLA_COLORS.black
   const golaRecess = isGola ? GOLA_CH : 0
-  const fasciaH = Math.max(0.01, Math.min(H * 0.14, 0.09) - golaRecess)
-  const ovenH = Math.min(0.595, Math.max(0.3, H - fasciaH - golaRecess - 0.05))
-  const fasciaBottom = H - golaRecess - fasciaH
-  const fasciaCenter = (H - golaRecess + fasciaBottom) / 2
-  const doorBottom = fasciaBottom - ovenH
-  const doorCenter = (fasciaBottom + doorBottom) / 2
+  const ovenH = Math.min(0.595, Math.max(0.3, H - golaRecess))
+  const doorTop = H - golaRecess
+  const doorBottom = doorTop - ovenH
+  const doorCenter = (doorTop + doorBottom) / 2
+  const fillH = hobOvenFrontH({ height: H * 1000, doorStyle }) / 1000
 
   const frontPiece = (key, w, h, cy) => texEntry ? (() => {
     const physW = (texEntry.texture_physical_width_mm || 600) / 1000
@@ -2536,8 +2531,7 @@ function HobOvenAppliance({ W, H, D, frontColor, frontMaterial, frontMaterialCod
           <GolaProfile W={W} D={D} golaHex={golaHex} golaColor={golaColor} />
         </group>
       )}
-      {frontPiece('fascia', frontW, fasciaH, fasciaCenter)}
-      {doorBottom > 0 && frontPiece('fill', frontW, doorBottom, doorBottom / 2)}
+      {fillH > 0 && frontPiece('fill', frontW, fillH, fillH / 2)}
       <mesh position={[0, doorCenter, doorZ0]} castShadow>
         <boxGeometry args={[frontW, ovenH, 0.03]} />
         <meshPhysicalMaterial color={bodyColor} metalness={0.5} roughness={0.35} envMapIntensity={1.2} />
