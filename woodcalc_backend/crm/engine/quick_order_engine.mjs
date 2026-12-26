@@ -449,10 +449,22 @@ var OVEN_TOWER_SHELVES = {
 		upper: 1
 	}
 };
-var ovenTowerShelves = (c) => OVEN_TOWER_SHELVES[c?.subtype] || {
-	lower: 0,
-	upper: 0
-};
+var OVEN_HEIGHT = 595;
+function ovenTowerShelves(c) {
+	const std = OVEN_TOWER_SHELVES[c?.subtype];
+	if (!std) return {
+		lower: 0,
+		upper: 0
+	};
+	const isDouble = c.subtype === "Double Oven";
+	const bottom = isDouble ? 450 : Number(c.baseHeight) || 800;
+	const fits = (sectionH) => Math.max(0, Math.floor((sectionH - 2 * T$2 + T$2) / 218) - 1);
+	const upperH = Number(c.height) > 0 ? Number(c.height) - bottom - OVEN_HEIGHT * (isDouble ? 2 : 1) : Infinity;
+	return {
+		lower: Math.min(std.lower, fits(bottom)),
+		upper: Math.min(std.upper, fits(upperH))
+	};
+}
 var ovenTowerShelfTotal = (c) => {
 	const s = ovenTowerShelves(c);
 	return s.lower + s.upper;
@@ -6883,7 +6895,7 @@ function bomCost(pieces, inputs, rates) {
 }
 //#endregion
 //#region src/features/quick_order/server/engineCli.js
-var ENGINE_VERSION = "59a128be5a1e";
+var ENGINE_VERSION = "6b94f92e8a58";
 function run(req) {
 	if (req.op === "quote") {
 		const { _totals, _cabinets, ...out } = quoteOrder(req.order, req.inputs, { woNumber: req.wo_number || null });

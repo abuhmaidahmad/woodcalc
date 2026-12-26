@@ -271,3 +271,25 @@ class DrawerZoneTests(SimpleTestCase):
     def test_unknown_stack_is_left_to_the_planner(self):
         self.assertIsNone(self.zones(3, [240, 240, 240]))
         self.assertIsNone(self.zones(5, [140] * 5))
+
+
+class SpecialUnitTests(SimpleTestCase):
+    def build(self, **changes):
+        return build_cabinet(_base_payload(**changes), 0, 0, 5000, {}, STANDARD, 1)
+
+    def test_oven_tower_keeps_the_2020_oven_height(self):
+        fronts = [{'H': 737, 'kind': 'door'}, {'H': 161, 'kind': 'fixed'}]
+        cab = self.build(category='tall', subtype='Oven Tower', H=1500, frontSizes=fronts)
+        self.assertEqual(cab['baseHeight'], 740)
+        too_low = self.build(category='tall', subtype='Oven Tower', H=1200, frontSizes=fronts)
+        self.assertEqual(too_low['baseHeight'], STANDARD['base_height_mm'])
+
+    def test_sink_kind(self):
+        self.assertEqual(self.build(subtype='Sink')['sinkKind'], 'single')
+        self.assertEqual(self.build(subtype='Sink', sinkKind='double')['sinkKind'], 'double')
+        self.assertNotIn('sinkKind', self.build())
+
+    def test_shelf_count_comes_from_2020(self):
+        self.assertEqual(self.build(category='wall', subtype='Glass Door', shelfCount=3)['shelfCount'], 3)
+        self.assertEqual(self.build(category='wall', shelfCount=0)['shelfCount'], 0)
+        self.assertNotIn('shelfCount', self.build(subtype='Sink', shelfCount=2))
